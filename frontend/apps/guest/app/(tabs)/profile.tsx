@@ -4,7 +4,7 @@ import { Alert, Linking, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@bookdan/api-client';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, useTranslation } from '@bookdan/i18n';
-import { currencyInfo, maskId } from '@bookdan/domain';
+import { currencyInfo, currencyName, maskId } from '@bookdan/domain';
 import { Badge, Button, Chip, PressableScale, Reveal, T, colors, radius, spacing } from '@bookdan/ui';
 import { api, isMockApi, publicSiteUrl } from '../../src/api';
 import { useAuth } from '../../src/auth';
@@ -44,7 +44,7 @@ export default function Profile() {
     <SafeAreaView style={{ flex: 1, padding: spacing.lg }} edges={['top']}>
       <Reveal><T variant="h1">{t('profile.title')}</T></Reveal>
 
-      {identity ? <LoyaltyCard /> : null}
+      <LoyaltyCard />
 
       {identity ? (
         <Reveal index={1}>
@@ -106,7 +106,7 @@ export default function Profile() {
         style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface }}
       >
         <Ionicons name="cash-outline" size={22} color={colors.primaryInk} />
-        <T variant="h3" style={{ flex: 1 }}>{shown === 'ETB' ? t('currency.etb_name') : currencyInfo(shown).name}</T>
+        <T variant="h3" style={{ flex: 1 }}>{shown === 'ETB' ? t('currency.etb_name') : currencyName(currencyInfo(shown), i18n.language)}</T>
         <T color={colors.muted}>{shown}</T>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </PressableScale>

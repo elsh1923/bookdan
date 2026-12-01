@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PropertyType, SearchItem } from '@bookdan/domain';
@@ -12,7 +12,7 @@ import { useTranslation } from '@bookdan/i18n';
 import { Chip, EmptyState, PressableScale, Reveal, Skeleton, T, colors, gradients, radius, shadow, spacing } from '@bookdan/ui';
 import { CurrencyChip } from '../../src/CurrencyChip';
 import { StayCard } from '../../src/StayCard';
-import { useAllProperties } from '../../src/queries';
+import { useAllProperties, useServerCheck } from '../../src/queries';
 import { usePrefs } from '../../src/store';
 import { useDisplay } from '../../src/display';
 
@@ -139,6 +139,12 @@ export default function Home() {
   const [shuffleSeed, setShuffleSeed] = useState(() => Math.random());
   const all = useAllProperties({ check_in: today, check_out: checkOut, guests: 1, types: category === 'all' ? [] : [category] });
 
+  // The lists can come from the copy saved on the phone, so Home checks the server each time it is shown and says when it cannot reach it.
+  const server = useServerCheck();
+  const { refetch: checkServer } = server;
+  useEffect(() => { if (focused) void checkServer(); }, [focused, checkServer]);
+  const showingSaved = all.items.length > 0 && (all.isError || server.isError);
+
   const { featured, more } = useMemo(() => {
     const shuffled = [...all.items]
       .map((item) => ({ item, key: hashUnit(item.id, shuffleSeed) }))
@@ -173,7 +179,7 @@ export default function Home() {
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                 <Image source={require('../../assets/icon.png')} accessibilityLabel="BookDan" style={{ width: 36, height: 36, borderRadius: 11 }} />
-                <T variant="h2" color="#FFFFFF">Bookdan</T>
+                <T variant="h2" color="#FFFFFF">BookDan</T>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                 <CurrencyChip onDark />
@@ -207,7 +213,7 @@ export default function Home() {
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <SearchField icon="calendar-outline" label={t('search.check_in')} value={t('home.dates')} onPress={() => router.push('/search')} style={{ flex: 1 }} />
                 <View style={{ width: 1, height: 40, backgroundColor: colors.hairline, marginHorizontal: spacing.sm }} />
-                <SearchField icon="person-outline" label={t('search.guests')} value="1" onPress={() => router.push('/search')} style={{ flex: 1 }} />
+                <SearchField icon="person-outline" label={t('search.guests')} value="2" onPress={() => router.push('/search')} style={{ flex: 1 }} />
               </View>
               <View style={{ marginTop: spacing.lg }}>
                 <Pressable
@@ -229,7 +235,7 @@ export default function Home() {
         {/* Quick actions: the three things most guests come here for. */}
         <View style={{ flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, marginTop: spacing.xl }}>
           <QuickTile icon="search-outline" label={t('search.submit')} onPress={() => router.push('/search')} />
-          <QuickTile icon="navigate-outline" label={t('search.use_gps')} onPress={() => router.push('/search')} />
+          <QuickTile icon="navigate-outline" label={t('search.use_gps')} onPress={() => router.push({ pathname: '/search', params: { gps: '1' } })} />
           <QuickTile icon="receipt-outline" label={t('bookings.title')} onPress={() => router.navigate('/bookings')} />
         </View>
 
@@ -249,12 +255,25 @@ export default function Home() {
           </ScrollView>
         </View>
 
+        {showingSaved ? (
+          <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.lg, marginTop: spacing.xl, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.warningSoft }}>
+            <Ionicons name="cloud-offline-outline" size={22} color={colors.warning} />
+            <View style={{ flex: 1 }}>
+              <T variant="h3">{t('common.stale')}</T>
+              <T variant="small" color={colors.inkSoft}>{t('results.offline_body')}</T>
+            </View>
+            <Pressable accessibilityRole="button" onPress={() => { void checkServer(); all.refetch(); }} hitSlop={12}>
+              <T variant="small" color={colors.primaryInk} style={{ fontWeight: '700' }}>{t('common.retry')}</T>
+            </Pressable>
+          </View>
+        ) : null}
+
         {all.isPending ? (
           <View style={{ flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, marginTop: spacing.xl }}>
             <Skeleton width={wideWidth} height={Math.round(wideWidth * 0.5625)} radius={radius.lg} />
             <Skeleton width={wideWidth} height={Math.round(wideWidth * 0.5625)} radius={radius.lg} />
           </View>
-        ) : all.isError ? (
+        ) : all.isError && all.items.length === 0 ? (
           <EmptyState icon="⚠️" title={t('results.error_title')} body={t('results.error_body')} actionLabel={t('common.retry')} onAction={() => all.refetch()} />
         ) : featured.length === 0 ? (
           <EmptyState icon="🔎" title={t('results.empty_title')} body={t('results.empty_body')} />

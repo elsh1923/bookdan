@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { currencyInfo } from '@bookdan/domain';
+import { currencyInfo, currencyName } from '@bookdan/domain';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, pickLanguage, useTranslation, type Language } from '@bookdan/i18n';
 import { Pop, PressableScale, Reveal, T, colors, fonts, radius, shadow, spacing } from '@bookdan/ui';
 import { usePrefs } from '../src/store';
@@ -160,7 +160,7 @@ export default function Welcome() {
                 <T style={{ fontFamily: fonts.display, fontSize: 24, lineHeight: 28, color: '#FFFFFF' }}>{currency === 'ETB' ? 'Br' : currencyInfo(currency).symbol ?? currency}</T>
               </LinearGradient>
               <View style={{ flex: 1 }}>
-                <T variant="h3" numberOfLines={1}>{currency === 'ETB' ? t('currency.etb_name') : currencyInfo(currency).name}</T>
+                <T variant="h3" numberOfLines={1}>{currency === 'ETB' ? t('currency.etb_name') : currencyName(currencyInfo(currency), current)}</T>
                 <T variant="small" color={colors.muted}>{currency}</T>
               </View>
               <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' }}>

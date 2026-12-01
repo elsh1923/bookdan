@@ -15,6 +15,9 @@ interface PrefsState {
   savedRemoved: string[]; // removed on this phone and not yet told to the server
   viewed: string[]; // property ids the guest opened, newest first
   draftGuestName: string; // typed at checkout; survives a session expiry
+  ownerKey: string | null; // whose saved and viewed lists these are; null while nobody has signed in
+  claimFor: (key: string) => void;
+  forgetGuest: () => void;
   setLanguage: (l: Language) => void;
   setCurrency: (c: ShownCurrency) => void;
   finishOnboarding: () => void;
@@ -25,6 +28,9 @@ interface PrefsState {
   addViewed: (id: string) => void;
   setDraftGuestName: (name: string) => void;
 }
+
+// Everything on the phone that says something about one person. Language and currency are the phone's, so they stay.
+const NOTHING_PERSONAL = { recentSearches: [], saved: [], savedRemoved: [], viewed: [], draftGuestName: '', ownerKey: null };
 
 export const usePrefs = create<PrefsState>()(
   persist(
@@ -38,6 +44,10 @@ export const usePrefs = create<PrefsState>()(
       savedRemoved: [],
       viewed: [],
       draftGuestName: '',
+      ownerKey: null,
+      // At sign-in. What was saved while signed out stays; what belonged to someone else is dropped before it can be sent to the new account.
+      claimFor: (ownerKey) => set((s) => (s.ownerKey && s.ownerKey !== ownerKey ? { ...NOTHING_PERSONAL, ownerKey } : { ownerKey })),
+      forgetGuest: () => set(NOTHING_PERSONAL),
       setLanguage: (language) => set({ language }),
       setCurrency: (currency) => set({ currency }),
       finishOnboarding: () => set({ onboarded: true }),
@@ -76,6 +86,7 @@ export const usePrefs = create<PrefsState>()(
         savedRemoved: s.savedRemoved,
         viewed: s.viewed,
         draftGuestName: s.draftGuestName,
+        ownerKey: s.ownerKey,
       }),
       onRehydrateStorage: () => () => usePrefs.setState({ hydrated: true }),
     },

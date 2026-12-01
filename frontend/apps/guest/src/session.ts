@@ -1,12 +1,16 @@
 import { api, queryClient } from './api';
 import { useAuth } from './auth';
+import { clearPendingPayment } from './payment';
+import { usePrefs } from './store';
 import { clearAllVouchers } from './voucherStore';
 
-/** Sign out and remove everything that belongs to the guest: token, cached data, saved vouchers. */
+/** Sign out and remove everything that belongs to the guest: token, cached data, saved vouchers, saved and viewed hotels, and what they typed. */
 export async function signOutAndWipe(): Promise<void> {
   await endServerSession();
   useAuth.getState().signOut();
   queryClient.clear();
+  usePrefs.getState().forgetGuest();
+  await clearPendingPayment();
   await clearAllVouchers();
 }
 

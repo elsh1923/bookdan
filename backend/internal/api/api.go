@@ -62,11 +62,19 @@ type apiError struct {
 	status  int
 	code    string
 	message string
+	details any // optional facts the app can word itself, in the reader's language
 }
 
 func (e *apiError) Error() string { return e.code + ": " + e.message }
 
-func fail(status int, code, message string) error { return &apiError{status, code, message} }
+func fail(status int, code, message string) error {
+	return &apiError{status: status, code: code, message: message}
+}
+
+// failWith is fail with facts beside the English message.
+func failWith(status int, code, message string, details any) error {
+	return &apiError{status, code, message, details}
+}
 
 var (
 	errNotFound = fail(http.StatusNotFound, httpx.CodeNotFound, "Not found")
@@ -230,7 +238,7 @@ func (s *Server) h(fn handler) http.HandlerFunc {
 		}
 		var ae *apiError
 		if errors.As(err, &ae) {
-			httpx.Error(w, r, ae.status, ae.code, ae.message, nil)
+			httpx.Error(w, r, ae.status, ae.code, ae.message, ae.details)
 			return
 		}
 		if r.Context().Err() != nil {

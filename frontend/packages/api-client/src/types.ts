@@ -335,6 +335,8 @@ export class ApiError extends Error {
       | (string & {}),
     message: string,
     public request_id?: string,
+    /** Facts the server sends beside some errors, for the app to word in the person's language. */
+    public details?: unknown,
   ) {
     super(message);
   }

@@ -76,6 +76,11 @@ export function useBookings(enabled: boolean) {
   return useQuery({ queryKey: ['bookings'], queryFn: () => api.listBookings(), enabled, staleTime: 0 });
 }
 
+/** Whether the server can be reached right now: a small request that is never answered from a saved copy. */
+export function useServerCheck() {
+  return useQuery({ queryKey: ['server-check'], queryFn: () => api.getAppConfig(), retry: 1, staleTime: 0, gcTime: 0 });
+}
+
 /** Every property for the given stay, fetched page by page. Used by the home carousels and wishlists. */
 export function useAllProperties(c: Omit<SearchCriteria, 'q' | 'amenities'>) {
   const query = useSearch({ q: '', amenities: [], ...c });

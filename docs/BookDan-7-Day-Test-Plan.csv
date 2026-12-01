@@ -68,7 +68,7 @@
 "2","Guest app","Home screen","C7","Read ""Why book with BookDan"" (safe payments, fast answers, pay your way).","Three cards, readable, nothing cut off.","",""
 "2","Guest app","Home screen","C8","Open two hotels, then return to Home.","""Recently viewed"" lists them, newest first.","",""
 "2","Guest app","Home screen","C9","Scroll to ""More stays"" and pull down to refresh.","More hotels listed; the page reloads without errors.","",""
-"2","Guest app","Home screen","C10","Look at ""rooms left"" and ""best price"" badges on cards and the heart button.","Badges only where true; the heart saves and unsaves.","",""
+"2","Guest app","Home screen","C10","Look at the heart button on cards, and at any ""Sold out"" mark.","The heart saves and unsaves. A hotel with no room tonight is marked sold out.","",""
 "2","Guest app","Searching","D1","Tap the place box and type part of a hotel name, an area or a city.","Suggestions appear as you type: landmarks, areas, cities and hotels. Tapping a hotel opens it directly.","",""
 "2","Guest app","Searching","D2","Type a landmark (for example a well-known square) and search.","Hotels within about 3 km of the landmark are listed, with the distance (""0.4 km to ..."").","",""
 "2","Guest app","Searching","D3","Tap ""Use my location"" and allow location.","Results are sorted nearest first with ""x km from you"". If you refuse: ""Allow location to find hotels near you, or type a place instead.""","",""

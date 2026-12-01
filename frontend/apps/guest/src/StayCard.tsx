@@ -42,6 +42,11 @@ export function StayCard({ item, width, height, large, onPress }: {
           </View>
         ) : null}
         <View style={{ position: 'absolute', left: spacing.md, right: spacing.md, bottom: spacing.md }}>
+          {item.available ? null : (
+            <View style={{ alignSelf: 'flex-start', marginBottom: spacing.xs, paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: 'rgba(184,67,47,0.95)' }}>
+              <T variant="label" color="#FFFFFF">{t('results.sold_out')}</T>
+            </View>
+          )}
           <T variant={large ? 'displaySm' : 'h3'} color={dark.text} numberOfLines={2}>{item.name}</T>
           <T variant="small" color={dark.textSoft}>
             {t('common.from')} <T variant="small" color={dark.text} style={{ fontFamily: fonts.bold }}>{price(item.from_price_santim, item.currency)}</T>

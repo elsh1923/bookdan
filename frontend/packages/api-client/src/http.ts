@@ -48,7 +48,7 @@ export interface HttpOptions {
   fetchImpl?: typeof fetch;
 }
 
-const ErrorBody = z.object({ error: z.object({ code: z.string(), message: z.string(), request_id: z.string().optional() }) });
+const ErrorBody = z.object({ error: z.object({ code: z.string(), message: z.string(), request_id: z.string().optional(), details: z.unknown().optional() }) });
 
 function createCore(o: HttpOptions) {
   let token: string | null = null;
@@ -97,8 +97,8 @@ function createCore(o: HttpOptions) {
     if (!res.ok) {
       const parsed = ErrorBody.safeParse(json);
       if (parsed.success) {
-        const { code, message, request_id } = parsed.data.error;
-        throw new ApiError(code === 'INTERNAL' ? 'SERVER' : code, message, request_id);
+        const { code, message, request_id, details } = parsed.data.error;
+        throw new ApiError(code === 'INTERNAL' ? 'SERVER' : code, message, request_id, details);
       }
       throw new ApiError(res.status >= 500 ? 'SERVER' : 'INVALID_STATE', `Unexpected response (${res.status})`);
     }

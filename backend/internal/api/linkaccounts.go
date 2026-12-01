@@ -228,8 +228,8 @@ func (s *Server) linkConfirm(w http.ResponseWriter, r *http.Request) error {
 		}
 		if !in.Merge {
 			label := map[string]string{"email": "address", "phone": "number"}[id.Type]
-			return fail(http.StatusConflict, codeIdentityInUse, fmt.Sprintf("That %s already has a BookDan account with %s. Merge it into this account? Its bookings, saved hotels and details move here, and the other account is closed.",
-				label, plural(facts.bookings, "booking", "bookings")))
+			return failWith(http.StatusConflict, codeIdentityInUse, fmt.Sprintf("That %s already has a BookDan account with %s. Merge it into this account? Its bookings, saved hotels and details move here, and the other account is closed.",
+				label, plural(facts.bookings, "booking", "bookings")), map[string]any{"bookings": facts.bookings})
 		}
 		if err := s.mergeGuests(r, tx, uid, other, id); err != nil {
 			return err

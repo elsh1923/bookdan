@@ -113,6 +113,9 @@ func TestTwoAccountsOfOnePersonAreMergedWhenTheyAgree(t *testing.T) {
 	if ask.status != 409 || ask.str("error", "code") != "IDENTITY_IN_USE" || !strings.Contains(ask.str("error", "message"), "1 booking") {
 		t.Fatalf("the person is asked first: %d %s", ask.status, ask.raw)
 	}
+	if !strings.Contains(string(ask.raw), `"details":{"bookings":1}`) {
+		t.Fatalf("the app is told how many bookings would move: %s", ask.raw)
+	}
 	var owner string
 	pool.QueryRow(ctx, `SELECT user_id::text FROM bookings WHERE id = $1`, pb.str("id")).Scan(&owner)
 	if owner != pid {

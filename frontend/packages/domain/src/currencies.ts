@@ -15,6 +15,8 @@ export type ShownCurrency = 'ETB' | DisplayCurrency;
 export interface CurrencyInfo {
   code: DisplayCurrency;
   name: string;
+  /** The name in Amharic. */
+  name_am: string;
   /** Written before the amount; a currency without a well-known sign is written with its code. */
   symbol: string;
   /** 0 for a currency whose amounts are written without a fraction (yen, shillings of East Africa). */
@@ -55,11 +57,49 @@ const NAMES: Record<DisplayCurrency, [string, string, 0 | 2]> = {
   ZAR: ['South African Rand', 'ZAR ', 2],
 };
 
+const AMHARIC: Record<DisplayCurrency, string> = {
+  AED: 'የተባበሩት አረብ ኤሚሬቶች ዲርሃም',
+  SAR: 'የሳዑዲ ሪያል',
+  QAR: 'የኳታር ሪያል',
+  KWD: 'የኩዌት ዲናር',
+  OMR: 'የኦማን ሪያል',
+  BHD: 'የባህሬን ዲናር',
+  USD: 'የአሜሪካ ዶላር',
+  GBP: 'የእንግሊዝ ፓውንድ',
+  EUR: 'ዩሮ',
+  AUD: 'የአውስትራሊያ ዶላር',
+  BRL: 'የብራዚል ሪያል',
+  CAD: 'የካናዳ ዶላር',
+  CHF: 'የስዊዝ ፍራንክ',
+  CNY: 'የቻይና ዩዋን',
+  DJF: 'የጅቡቲ ፍራንክ',
+  DKK: 'የዴንማርክ ክሮን',
+  EGP: 'የግብፅ ፓውንድ',
+  ILS: 'የእስራኤል ሼከል',
+  INR: 'የህንድ ሩፒ',
+  JPY: 'የጃፓን የን',
+  KES: 'የኬንያ ሺሊንግ',
+  MYR: 'የማሌዥያ ሪንጊት',
+  NOK: 'የኖርዌይ ክሮን',
+  NZD: 'የኒው ዚላንድ ዶላር',
+  SEK: 'የስዊድን ክሮና',
+  SGD: 'የሲንጋፖር ዶላር',
+  TRY: 'የቱርክ ሊራ',
+  TZS: 'የታንዛኒያ ሺሊንግ',
+  UGX: 'የኡጋንዳ ሺሊንግ',
+  ZAR: 'የደቡብ አፍሪካ ራንድ',
+};
+
 const POPULAR = 9;
 
 export const DISPLAY_CURRENCIES: readonly CurrencyInfo[] = DISPLAY_CURRENCY_CODES.map((code, i) => ({
-  code, name: NAMES[code][0], symbol: NAMES[code][1], decimals: NAMES[code][2], popular: i < POPULAR,
+  code, name: NAMES[code][0], name_am: AMHARIC[code], symbol: NAMES[code][1], decimals: NAMES[code][2], popular: i < POPULAR,
 }));
+
+/** The currency's name in the app's language. */
+export function currencyName(c: CurrencyInfo, language: string): string {
+  return language === 'am' ? c.name_am : c.name;
+}
 
 export function isDisplayCurrency(code: string): code is DisplayCurrency {
   return (DISPLAY_CURRENCY_CODES as readonly string[]).includes(code);

@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
-import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { addDays, nightsBetween, todayAddis, type Suggestion } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
@@ -143,7 +143,7 @@ export default function SearchSheet() {
 
   // GPS permission is only requested when this button is tapped. The hotels come back nearest first, each with its distance.
   const [locating, setLocating] = useState(false);
-  const useGps = async () => {
+  const findNearMe = async () => {
     setLocating(true);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -159,6 +159,15 @@ export default function SearchSheet() {
       setLocating(false);
     }
   };
+
+  // Home's "Use my location" button opens this screen and asks straight away, once.
+  const { gps } = useLocalSearchParams<{ gps?: string }>();
+  const asked = useRef(false);
+  useEffect(() => {
+    if (gps !== '1' || asked.current) return;
+    asked.current = true;
+    void findNearMe();
+  }, [gps]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const typed = debouncedQ.length > 0;
@@ -183,7 +192,7 @@ export default function SearchSheet() {
             <Row icon="search" label={t('search.heading')} onPress={() => setPickPlace(true)}>
               <T variant="h3" numberOfLines={1} color={q.trim() ? colors.ink : colors.muted} style={{ flex: 1 }}>{q.trim() || t('search.placeholder')}</T>
             </Row>
-            <Pressable onPress={useGps} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingHorizontal: spacing.md, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line }}>
+            <Pressable onPress={findNearMe} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingHorizontal: spacing.md, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line }}>
               <Ionicons name="locate-outline" size={16} color={colors.inkSoft} />
               <T variant="small" color={colors.inkSoft}>{locating ? t('search.locating') : t('search.use_gps')}</T>
             </Pressable>

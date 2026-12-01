@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { DISPLAY_CURRENCIES, type CurrencyInfo, type ShownCurrency } from '@bookdan/domain';
+import { DISPLAY_CURRENCIES, currencyName, type CurrencyInfo, type ShownCurrency } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { ScreenHeader, T, colors, fonts, radius, shadow, spacing } from '@bookdan/ui';
 import { useDisplay } from '../src/display';
@@ -13,7 +13,7 @@ import { usePrefs } from '../src/store';
  * has a fresh rate for are listed. It is a guide only: the guest is always charged and refunded in birr, and the screen says so.
  */
 export default function CurrencyScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const shown = useDisplay((s) => s.currency);
   const available = useDisplay((s) => s.available);
@@ -23,10 +23,11 @@ export default function CurrencyScreen() {
 
   const { popular, more } = useMemo(() => {
     const n = needle.trim().toLowerCase();
-    const list = DISPLAY_CURRENCIES.filter((c) => available.includes(c.code)).filter((c) => !n || c.name.toLowerCase().includes(n) || c.code.toLowerCase().includes(n));
+    // The search finds a currency by its English or Amharic name, or its code.
+    const list = DISPLAY_CURRENCIES.filter((c) => available.includes(c.code)).filter((c) => !n || [c.name, c.name_am, c.code].some((v) => v.toLowerCase().includes(n)));
     return { popular: list.filter((c) => c.popular), more: list.filter((c) => !c.popular) };
   }, [available, needle]);
-  const etbMatches = !needle.trim() || 'ethiopian birr'.includes(needle.trim().toLowerCase()) || 'etb'.includes(needle.trim().toLowerCase());
+  const etbMatches = !needle.trim() || ['ethiopian birr', 'etb', t('currency.etb_name')].some((v) => v.toLowerCase().includes(needle.trim().toLowerCase()));
 
   const choose = (c: ShownCurrency) => {
     setCurrency(c);
@@ -52,7 +53,7 @@ export default function CurrencyScreen() {
       </Pressable>
     );
   };
-  const rows = (list: CurrencyInfo[]) => list.map((c) => <Row key={c.code} code={c.code} name={c.name} />);
+  const rows = (list: CurrencyInfo[]) => list.map((c) => <Row key={c.code} code={c.code} name={currencyName(c, i18n.language)} />);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>

@@ -309,7 +309,7 @@ Every screen of the guest app and hotel app, every menu page of both portals, th
 | C7 | Read "Why book with BookDan" (safe payments, fast answers, pay your way). | Three cards, readable, nothing cut off. | ☐ |
 | C8 | Open two hotels, then return to Home. | "Recently viewed" lists them, newest first. | ☐ |
 | C9 | Scroll to "More stays" and pull down to refresh. | More hotels listed; the page reloads without errors. | ☐ |
-| C10 | Look at "rooms left" and "best price" badges on cards and the heart button. | Badges only where true; the heart saves and unsaves. | ☐ |
+| C10 | Look at the heart button on cards, and at any "Sold out" mark. | The heart saves and unsaves. A hotel with no room tonight is marked sold out. | ☐ |
 | Z16 | General checks for this page. | Phone Back button works. Amharic text complete. Largest text size: nothing cut off. Airplane mode: clear message. Loading shows, no endless spinner. | ☐ |
 
 ### 4.6 Guest app: Currency

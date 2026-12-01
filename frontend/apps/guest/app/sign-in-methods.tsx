@@ -24,7 +24,7 @@ export default function SignInMethods() {
   const [text, setText] = useState('');
   const [sent, setSent] = useState<Identity | null>(null); // set once the code was sent
   const [code, setCode] = useState('');
-  const [mergeAsk, setMergeAsk] = useState<string | null>(null); // the server's description of what would be merged
+  const [mergeAsk, setMergeAsk] = useState<{ bookings: number | null } | null>(null); // set when the other account would have to be merged
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,7 +36,7 @@ export default function SignInMethods() {
   function describe(e: unknown): string {
     if (e instanceof ApiError) {
       if (e.code === 'NETWORK') return t('results.offline_body');
-      if (e.code === 'INVALID_OTP') return t('auth.invalid_code');
+      if (e.code === 'INVALID_OTP') return t('auth.invalid_code_resend');
       if (e.code === 'INVALID_PHONE') return t('auth.invalid_phone');
       if (e.code === 'INVALID_EMAIL') return t('auth.invalid_email');
       if (e.code === 'PHONE_SIGNIN_OFF') return t('link.phone_off');
@@ -66,9 +66,26 @@ export default function SignInMethods() {
     }
   }
 
+  async function resend() {
+    if (!sent) return;
+    setError(null);
+    setNote(null);
+    setBusy(true);
+    try {
+      await api.sendLinkCode(sent);
+      setCode('');
+      setNote(t('auth.resent'));
+    } catch (e) {
+      setError(describe(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function confirm(merge: boolean) {
     if (!sent) return;
     setError(null);
+    setNote(null);
     setBusy(true);
     try {
       const res = await api.confirmLink(sent, code.trim(), merge);
@@ -78,7 +95,10 @@ export default function SignInMethods() {
       setNote(t(res.merged ? 'link.merged' : 'link.done'));
       reset();
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'IDENTITY_IN_USE') setMergeAsk(e.message);
+      if (e instanceof ApiError && e.code === 'IDENTITY_IN_USE') {
+        const n = (e.details as { bookings?: unknown } | undefined)?.bookings;
+        setMergeAsk({ bookings: typeof n === 'number' ? n : null });
+      }
       else setError(describe(e));
     } finally {
       setBusy(false);
@@ -136,6 +156,7 @@ export default function SignInMethods() {
               <T color={colors.inkSoft} style={{ marginTop: spacing.xl }}>{t('auth.code_sent', { to: sent.value })}</T>
               <Field label={t('auth.code')} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" autoComplete="sms-otp" textContentType="oneTimeCode" maxLength={6} error={error} onSubmitEditing={() => confirm(false)} />
               <Button title={t('auth.verify')} onPress={() => confirm(false)} loading={busy} disabled={code.length < 6} style={{ marginTop: spacing.xl }} />
+              <Button variant="ghost" title={t('auth.resend')} onPress={resend} disabled={busy} style={{ marginTop: spacing.sm }} />
               <Button variant="ghost" title={t('common.cancel')} onPress={reset} style={{ marginTop: spacing.sm }} />
             </>
           ) : null}
@@ -143,7 +164,7 @@ export default function SignInMethods() {
           {mergeAsk ? (
             <View style={{ marginTop: spacing.xl, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft }}>
               <T variant="h3">{t('link.merge_title')}</T>
-              <T color={colors.inkSoft} style={{ marginTop: spacing.sm }}>{mergeAsk}</T>
+              <T color={colors.inkSoft} style={{ marginTop: spacing.sm }}>{mergeAsk.bookings === null ? t('link.merge_body_plain') : t('link.merge_body', { count: mergeAsk.bookings })}</T>
               {error ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.sm }}>✕ {error}</T> : null}
               <Button title={t('link.merge_yes')} onPress={() => confirm(true)} loading={busy} style={{ marginTop: spacing.lg }} />
               <Button variant="ghost" title={t('common.cancel')} onPress={reset} style={{ marginTop: spacing.sm }} />

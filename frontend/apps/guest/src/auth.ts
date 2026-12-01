@@ -4,6 +4,7 @@ import type { Tokens } from '@bookdan/api-client';
 import type { Identity } from '@bookdan/domain';
 import { api, bindSession } from './api';
 import { secureStorage } from './secureStorage';
+import { usePrefs } from './store';
 
 interface AuthState {
   token: string | null;
@@ -21,6 +22,7 @@ export const useAuth = create<AuthState>()(
       refreshToken: null,
       identity: null,
       signIn: (tokens, identity) => {
+        usePrefs.getState().claimFor(`${identity.type}:${identity.value}`); // first: the saved list is sent as soon as there is a token
         api.setToken(tokens.token);
         set({ token: tokens.token, refreshToken: tokens.refresh_token, identity });
       },
