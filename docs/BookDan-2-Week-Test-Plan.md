@@ -365,7 +365,7 @@ Every screen of the guest app and hotel app, every menu page of both portals, th
 | E7 | Tap Map (needs the new build). | A map with price labels; tapping a price opens that hotel card. An old build shows "Update the app to see these hotels on a map." | ☐ |
 | E8 | Turn on airplane mode, then search. | "No internet connection" with Try again, or the last results marked as saved. | ☐ |
 | E9 | Tap the heart on a result card. | The heart fills and the hotel appears in Saved (see M). | ☐ |
-| X26 | Search dates when Hotel C is full. | "Other dates that work" suggests dates; tapping one updates the search. | ☐ |
+| X26 | Search dates when Hotel C is full. | "Other dates that work" suggests dates; tapping one opens the hotel with those dates. | ☐ |
 | Y13 | Use each price band, the rating choices, "Breakfast available", "Cheaper non-refundable rates", property type and amenities, then Reset. | Results match each filter; Reset clears all; the count "Showing N properties" is right. | ☐ |
 | Y14 | Switch between list and map; tap a price on the map. | The hotel card opens. | ☐ |
 | Y15 | Look for the "Lowest price in these results", "Only N left" and distance badges. | Shown only where true. | ☐ |

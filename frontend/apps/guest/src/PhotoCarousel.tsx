@@ -78,7 +78,7 @@ export function PhotoGallery({ photos, visible, accent, name, onClose }: { photo
           ))}
         </ScrollView>
         {photos.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs, padding: spacing.md }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: spacing.xs, padding: spacing.md, alignItems: 'center' }}>
             {photos.map((uri, i) => (
               <Pressable key={uri} accessibilityRole="button" accessibilityLabel={t('property.gallery_of', { i: i + 1, n: photos.length })} onPress={() => jump(i)} style={{ borderWidth: 2, borderColor: i === index ? '#fff' : 'transparent', borderRadius: 6, opacity: i === index ? 1 : 0.6 }}>
                 <Photo uri={uri} accent={accent} name={name} style={{ width: 64, height: 48, borderRadius: 4 }} />

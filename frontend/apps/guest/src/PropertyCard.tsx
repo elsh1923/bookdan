@@ -88,6 +88,7 @@ export function PropertyCard({ item, bestPrice, onPress }: { item: SearchItem; b
               )}
             </View>
             <View style={{ alignItems: 'flex-end' }}>
+              <T variant="label" color={colors.muted}>{t('common.from')}</T>
               <T variant="h1" color={item.available ? colors.ink : colors.muted}>{price(item.from_price_santim, item.currency)}</T>
               <T variant="label" color={colors.muted}>{t('common.per_night')}</T>
               <T variant="label" color={colors.muted}>{t('common.taxes_extra')}</T>

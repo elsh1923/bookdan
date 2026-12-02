@@ -226,7 +226,7 @@ export default function SearchSheet() {
           <View style={{ marginTop: spacing.xl }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <T variant="h3">{t('search.recent')}</T>
-              <Pressable onPress={clearRecent} hitSlop={12}><T variant="small" color={colors.primaryInk}>{t('search.clear_recent')}</T></Pressable>
+              <Pressable accessibilityRole="button" onPress={clearRecent} hitSlop={12}><T variant="small" color={colors.primaryInk}>{t('search.clear_recent')}</T></Pressable>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm }}>
               {recentSearches.map((r) => <Chip key={r} label={r} onPress={() => go(r)} />)}

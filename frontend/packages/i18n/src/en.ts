@@ -131,7 +131,7 @@ const en = {
     hotels: 'Popular hotels',
     guesthouses: 'Popular guesthouses',
     guest_favorite: 'Guest favorite',
-    price_night: '{{price}} night',
+    price_night: '{{price}} per night',
   },
   wishlist: {
     title: 'Wishlists',

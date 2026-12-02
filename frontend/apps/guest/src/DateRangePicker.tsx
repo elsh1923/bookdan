@@ -38,8 +38,9 @@ export function DateRangePicker({ start, end, today, maxNights = 30, onChange, o
     if (iso < today) return;
     if (!start || end || iso <= start) return onChange(iso, null);
     if (nightsBetween(start, iso) > maxNights) {
-      onTooLong?.();
-      return onChange(start, addDays(start, maxNights));
+      onChange(start, addDays(start, maxNights));
+      onTooLong?.(); // after the change, because a change clears the message
+      return;
     }
     onChange(start, iso);
   };
