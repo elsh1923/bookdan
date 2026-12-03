@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import type { Booking, BookingStatus } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { T, colors, spacing } from '@bookdan/ui';
+import { shortDate } from './format';
 
 type Step = 'requested' | 'confirmed' | 'checked_in' | 'completed' | 'declined' | 'cancelled' | 'expired';
 
@@ -18,9 +19,11 @@ const STEP_OF: Partial<Record<BookingStatus, Step>> = {
 const PATH: Step[] = ['requested', 'confirmed', 'checked_in', 'completed'];
 const LAST_ON_PATH: Partial<Record<BookingStatus, number>> = { PAID_AWAITING_HOTEL: 0, CONFIRMED: 1, CHECKED_IN: 2, COMPLETED: 3 };
 
-function when(iso: string): string {
+// The date and time on the phone's clock, with the month named in the app's language (not the phone's).
+function when(iso: string, months: string[]): string {
   const d = new Date(iso);
-  return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${shortDate(`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, months)}, ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
 /**
@@ -30,6 +33,7 @@ function when(iso: string): string {
 export function TripTimeline({ booking }: { booking: Booking }) {
   const { t } = useTranslation();
   if (booking.status === 'HELD') return null;
+  const months = t('months.short', { returnObjects: true }) as unknown as string[];
 
   const reached = new Map<Step, string | null>();
   for (const e of booking.timeline) {
@@ -62,7 +66,7 @@ export function TripTimeline({ booking }: { booking: Booking }) {
               </View>
               <View style={{ flex: 1, paddingLeft: spacing.sm, paddingBottom: spacing.md }}>
                 <T color={s.done ? colors.ink : colors.muted}>{t(`booking.step_${s.step}`)}</T>
-                {s.at ? <T variant="label" color={colors.muted}>{when(s.at)}</T> : null}
+                {s.at ? <T variant="label" color={colors.muted}>{when(s.at, months)}</T> : null}
               </View>
             </View>
           );

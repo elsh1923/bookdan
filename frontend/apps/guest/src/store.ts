@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import type { ShownCurrency } from '@bookdan/domain';
+import { mergeSaved, type ShownCurrency } from '@bookdan/domain';
 import type { Language } from '@bookdan/i18n';
 
 // Only small UI state lives here. Server data lives in TanStack Query.
@@ -24,7 +24,8 @@ interface PrefsState {
   addRecent: (q: string) => void;
   clearRecent: () => void;
   toggleSaved: (id: string) => void;
-  setSaved: (ids: string[], sent: { add: string[]; remove: string[] }) => void;
+  /** Applies the server's list after a sync. True when the guest changed something meanwhile that still has to be sent. */
+  setSaved: (ids: string[], sent: { add: string[]; remove: string[] }) => boolean;
   addViewed: (id: string) => void;
   setDraftGuestName: (name: string) => void;
 }
@@ -34,7 +35,7 @@ const NOTHING_PERSONAL = { recentSearches: [], saved: [], savedRemoved: [], view
 
 export const usePrefs = create<PrefsState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       hydrated: false,
       onboarded: false,
       language: null,
@@ -66,13 +67,13 @@ export const usePrefs = create<PrefsState>()(
             ? { saved: st.saved.filter((x) => x !== id), savedRemoved: [id, ...st.savedRemoved.filter((x) => x !== id)] }
             : { saved: [id, ...st.saved], savedRemoved: st.savedRemoved.filter((x) => x !== id) },
         ),
-      // The server's list replaces the phone's, except for what the guest changed while the sync was on its way.
-      setSaved: (ids, sent) =>
-        set((st) => {
-          const addedSince = st.saved.filter((x) => !sent.add.includes(x) && !ids.includes(x));
-          const removedSince = st.savedRemoved.filter((x) => !sent.remove.includes(x));
-          return { saved: [...addedSince, ...ids.filter((x) => !removedSince.includes(x))], savedRemoved: removedSince };
-        }),
+      // The server's list replaces the phone's, except for what the guest changed while the sync was on its way. An unchanged list keeps the same
+      // array, so nothing that watches it (the sync itself) runs again.
+      setSaved: (ids, sent) => {
+        const { unsent, ...next } = mergeSaved(get(), ids, sent);
+        set(next);
+        return unsent;
+      },
     }),
     {
       name: 'guest-prefs',

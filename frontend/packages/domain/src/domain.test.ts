@@ -9,6 +9,7 @@ import { DateChangeQuoteSchema, VoucherSchema } from './schemas.ts';
 import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisplayCurrency } from './currencies.ts';
 import { normalizeEmail } from './identity.ts';
 import { isOlderVersion, parseVersion } from './version.ts';
+import { mergeSaved } from './saved.ts';
 import { PartnerBookingSchema, DECLINE_REASONS, isAwaitingAnswer, sortInbox } from './partner.ts';
 import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
 import { BookingGuestSchema, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
@@ -392,4 +393,30 @@ test('every booking alert the server sends opens its booking, and a review alert
   assert.equal(isReviewAlert({ type: 'new_review', booking_id: 'b-1' }), true);
   assert.equal(isReviewAlert({ type: 'new_booking' }), false);
   assert.equal(isReviewAlert(null), false);
+});
+
+test('a saved-hotels sync that changes nothing keeps the same lists, so it is not sent again', () => {
+  const local = { saved: ['a', 'b'], savedRemoved: [] as string[] };
+  const same = mergeSaved(local, ['a', 'b'], { add: ['a', 'b'], remove: [] });
+  assert.equal(same.saved, local.saved);
+  assert.equal(same.savedRemoved, local.savedRemoved);
+  assert.equal(same.unsent, false);
+  // The server's list wins once (another phone saved 'c'), and the next answer changes nothing.
+  const first = mergeSaved(local, ['c', 'a', 'b'], { add: ['a', 'b'], remove: [] });
+  assert.deepEqual(first.saved, ['c', 'a', 'b']);
+  assert.equal(mergeSaved(first, ['c', 'a', 'b'], { add: first.saved, remove: [] }).saved, first.saved);
+});
+
+test('a hotel saved or removed while a sync was on its way is kept and still to be sent', () => {
+  const added = mergeSaved({ saved: ['new', 'a'], savedRemoved: [] }, ['a'], { add: ['a'], remove: [] });
+  assert.deepEqual(added.saved, ['new', 'a']);
+  assert.equal(added.unsent, true);
+  const removed = mergeSaved({ saved: [], savedRemoved: ['a'] }, ['a'], { add: ['a'], remove: [] });
+  assert.deepEqual(removed.saved, []);
+  assert.deepEqual(removed.savedRemoved, ['a']);
+  assert.equal(removed.unsent, true);
+  // Once the server has been told, the removal is forgotten.
+  const told = mergeSaved(removed, [], { add: [], remove: ['a'] });
+  assert.deepEqual(told.savedRemoved, []);
+  assert.equal(told.unsent, false);
 });

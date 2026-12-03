@@ -12,3 +12,4 @@ export * from './alerts';
 export * from './currencies';
 export * from './guestIdentity';
 export * from './version';
+export * from './saved';

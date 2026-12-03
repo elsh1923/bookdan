@@ -31,7 +31,10 @@ type couponRule struct {
 	firstOnly                  bool
 }
 
-func couponProblem(msg string) error { return fail(http.StatusBadRequest, codeCouponInvalid, msg) }
+// couponProblem refuses a code. The reason lets the app say it in the guest's language; the message is the English fallback.
+func couponProblem(reason, msg string) error {
+	return failWith(http.StatusBadRequest, codeCouponInvalid, msg, map[string]any{"reason": reason})
+}
 
 // loadCoupon finds a coupon by code and checks everything that does not depend on the price: it is active, in its dates, for this hotel,
 // not used up, not used too often by this guest, and (when it says so) the guest's first booking.
@@ -41,7 +44,7 @@ func (s *Server) loadCoupon(ctx context.Context, q interface {
 }, userID, code, propertyID string, lock bool) (*couponRule, error) {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	if !couponCodeRE.MatchString(code) {
-		return nil, couponProblem("That coupon code is not valid")
+		return nil, couponProblem("invalid", "That coupon code is not valid")
 	}
 	var c couponRule
 	var prop *string
@@ -55,7 +58,7 @@ func (s *Server) loadCoupon(ctx context.Context, q interface {
 		FROM coupons WHERE code = $1`+suffix, code).
 		Scan(&c.id, &c.code, &c.kind, &c.value, &c.maxDiscount, &c.minSubtotal, &starts, &ends, &c.maxUses, &c.perUser, &c.firstOnly, &prop, &active)
 	if err == pgx.ErrNoRows {
-		return nil, couponProblem("That coupon code is not valid")
+		return nil, couponProblem("invalid", "That coupon code is not valid")
 	}
 	if err != nil {
 		return nil, err
@@ -63,13 +66,13 @@ func (s *Server) loadCoupon(ctx context.Context, q interface {
 	now := s.now()
 	switch {
 	case !active:
-		return nil, couponProblem("That coupon is no longer available")
+		return nil, couponProblem("unavailable", "That coupon is no longer available")
 	case starts != nil && now.Before(*starts):
-		return nil, couponProblem("That coupon is not valid yet")
+		return nil, couponProblem("not_yet", "That coupon is not valid yet")
 	case ends != nil && !now.Before(*ends):
-		return nil, couponProblem("That coupon has expired")
+		return nil, couponProblem("expired", "That coupon has expired")
 	case prop != nil && *prop != propertyID:
-		return nil, couponProblem("That coupon is not valid for this hotel")
+		return nil, couponProblem("other_hotel", "That coupon is not valid for this hotel")
 	}
 	// A use counts until its booking ends without the guest keeping the stay (expired hold, hotel declined, or cancelled with a refund).
 	var total, mine int
@@ -80,10 +83,10 @@ func (s *Server) loadCoupon(ctx context.Context, q interface {
 		return nil, err
 	}
 	if c.maxUses != nil && total >= *c.maxUses {
-		return nil, couponProblem("That coupon has been used up")
+		return nil, couponProblem("used_up", "That coupon has been used up")
 	}
 	if mine >= c.perUser {
-		return nil, couponProblem("You have already used that coupon")
+		return nil, couponProblem("already_used", "You have already used that coupon")
 	}
 	if c.firstOnly {
 		var had bool
@@ -92,7 +95,7 @@ func (s *Server) loadCoupon(ctx context.Context, q interface {
 			return nil, err
 		}
 		if had {
-			return nil, couponProblem("That coupon is for a first booking only")
+			return nil, couponProblem("first_only", "That coupon is for a first booking only")
 		}
 	}
 	return &c, nil
@@ -101,7 +104,7 @@ func (s *Server) loadCoupon(ctx context.Context, q interface {
 // discount is how much comes off the room charges (before service and VAT).
 func (c *couponRule) discount(base int64) (int64, error) {
 	if base < c.minSubtotal {
-		return 0, couponProblem("That coupon needs a larger booking")
+		return 0, couponProblem("larger_booking", "That coupon needs a larger booking")
 	}
 	var d int64
 	if c.kind == "percent" {

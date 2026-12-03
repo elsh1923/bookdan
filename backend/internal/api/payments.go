@@ -174,6 +174,7 @@ func (s *Server) payBooking(w http.ResponseWriter, r *http.Request) error {
 // processPaymentEvent applies one gateway result. It is safe to call twice with the same event: the second call changes nothing.
 func (s *Server) processPaymentEvent(ctx context.Context, provider, eventID, providerRef, status string, raw []byte) error {
 	var notifyID, movedID string
+	lateID := "" // a booking whose payment arrived after its hold had ended
 	err := s.tx(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO payment_events (provider, event_id, payload) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, provider, eventID, json.RawMessage(raw))
 		if err != nil {
@@ -231,9 +232,14 @@ func (s *Server) processPaymentEvent(ctx context.Context, provider, eventID, pro
 						return err
 					}
 					notifyID = bookingID
-				} else if err := accrueRefund(ctx, tx, bookingID, payID, cur, amount); err != nil {
+				} else {
 					// The hold had already ended and the rooms were released: the money goes back (see runRefunds).
-					return err
+					if err := accrueRefund(ctx, tx, bookingID, payID, cur, amount); err != nil {
+						return err
+					}
+					if bookingStatus == "EXPIRED" {
+						lateID = bookingID
+					}
 				}
 			}
 		}
@@ -246,6 +252,9 @@ func (s *Server) processPaymentEvent(ctx context.Context, provider, eventID, pro
 	if notifyID != "" {
 		s.notifyHotel(ctx, notifyID)
 		s.emailGuest(ctx, notifyID, "requested")
+	}
+	if lateID != "" {
+		s.emailGuest(ctx, lateID, "late_payment")
 	}
 	if movedID != "" {
 		s.alertHotelOfDateChange(ctx, movedID)

@@ -12,6 +12,7 @@ import { api } from '../src/api';
 import { useAuth } from '../src/auth';
 import { usePrefs } from '../src/store';
 import { CouponBox } from '../src/CouponBox';
+import { couponMessage } from '../src/couponMessage';
 import { Field } from '../src/Field';
 import { PolicyCard } from '../src/RoomOptions';
 import { Photo } from '../src/Photo';
@@ -113,6 +114,7 @@ export default function Checkout() {
   const name = usePrefs((s) => s.draftGuestName);
   const setName = usePrefs((s) => s.setDraftGuestName);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [rooms, setRooms] = useState(Math.min(9, Math.max(1, Number(p.rooms) || 1)));
   const [step, setStep] = useState(0); // 0 review, 1 guest details, 2 pay
   const [busy, setBusy] = useState(false);
@@ -138,9 +140,9 @@ export default function Checkout() {
   useEffect(() => {
     if (coupon && quote.error instanceof ApiError && quote.error.code === 'COUPON_INVALID') {
       setCoupon(null);
-      setCouponNote(quote.error.message);
+      setCouponNote(couponMessage(quote.error, t));
     }
-  }, [coupon, quote.error]);
+  }, [coupon, quote.error]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The hotel receives the guest's name and ID with the request, so the guest must have saved them.
   const profile = useProfile(!!token);
@@ -197,18 +199,20 @@ export default function Checkout() {
       setCoupon(code);
       return null;
     } catch (e) {
-      return e instanceof ApiError && e.code === 'COUPON_INVALID' ? e.message : t('checkout.coupon_failed');
+      return e instanceof ApiError && e.code === 'COUPON_INVALID' ? couponMessage(e, t) : t('checkout.coupon_failed');
     }
   }
   // The name the hotel sees for the stay: the guest's own, or the person they are booking for.
   const stayName = forOther ? otherName.trim() : name.trim();
   function checkDetails(): boolean {
+    setNameError(null);
+    setPhoneError(null);
     if (stayName.length < 2) {
       setNameError(t(forOther ? 'checkout.other_name_required' : 'checkout.name_required'));
       return false;
     }
     if (forOther && otherPhone.trim() && !/^\+?[0-9 ()-]{7,20}$/.test(otherPhone.trim())) {
-      setNameError(t('checkout.other_phone_bad'));
+      setPhoneError(t('checkout.other_phone_bad'));
       return false;
     }
     return true;
@@ -218,9 +222,11 @@ export default function Checkout() {
     attemptKey.current = null;
     set(v);
   };
-  const addRequest = (label: string) => {
-    if (requests.includes(label)) return;
-    edit(setRequests)(((requests ? requests + ', ' : '') + label).slice(0, 400));
+  // A tap adds the request to the text, a second tap takes it out again.
+  const toggleRequest = (label: string) => {
+    const parts = requests.split(',').map((x) => x.trim()).filter(Boolean);
+    const next = parts.includes(label) ? parts.filter((x) => x !== label) : [...parts, label];
+    edit(setRequests)(next.join(', ').slice(0, 400));
   };
   const removeCoupon = () => {
     attemptKey.current = null;
@@ -259,7 +265,7 @@ export default function Checkout() {
     } catch (e) {
       if (e instanceof ApiError && e.code === 'SOLD_OUT') setHoldError(t('checkout.sold_out_title'));
       else if (e instanceof ApiError && e.code === 'PROFILE_INCOMPLETE') router.push('/guest-details');
-      else if (e instanceof ApiError && e.code === 'COUPON_INVALID') { attemptKey.current = null; setCoupon(null); setCouponNote(e.message); }
+      else if (e instanceof ApiError && e.code === 'COUPON_INVALID') { attemptKey.current = null; setCoupon(null); setCouponNote(couponMessage(e, t)); }
       else if (e instanceof ApiError && e.code === 'QUOTE_EXPIRED') { attemptKey.current = null; setHoldError(t('checkout.expired')); quote.refetch(); }
       else setHoldError(t('results.error_body'));
     } finally {
@@ -347,13 +353,13 @@ export default function Checkout() {
                 {forOther ? (
                   <>
                     <Field label={t('checkout.other_name')} value={otherName} onChangeText={edit(setOtherName)} autoCapitalize="words" error={nameError} />
-                    <Field label={t('checkout.other_phone')} value={otherPhone} onChangeText={edit(setOtherPhone)} keyboardType="phone-pad" hint={t('checkout.other_note')} />
+                    <Field label={t('checkout.other_phone')} value={otherPhone} onChangeText={(v) => { setPhoneError(null); edit(setOtherPhone)(v); }} keyboardType="phone-pad" hint={t('checkout.other_note')} error={phoneError} />
                   </>
                 ) : null}
 
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xl }}>
                   {(['req_late', 'req_early', 'req_high', 'req_quiet', 'req_pickup', 'req_extra_bed'] as const).map((k) => (
-                    <Chip key={k} label={t(`checkout.${k}`)} selected={requests.includes(t(`checkout.${k}`))} onPress={() => addRequest(t(`checkout.${k}`))} />
+                    <Chip key={k} label={t(`checkout.${k}`)} selected={requests.includes(t(`checkout.${k}`))} onPress={() => toggleRequest(t(`checkout.${k}`))} />
                   ))}
                 </View>
                 <Field label={t('checkout.requests_title')} hint={t('checkout.requests_hint')} value={requests} onChangeText={edit(setRequests)} multiline maxLength={400} style={{ minHeight: 88, textAlignVertical: 'top', paddingTop: spacing.md }} />
@@ -365,7 +371,7 @@ export default function Checkout() {
                     <T variant="label" color={colors.muted}>{t(forOther ? 'checkout.staying' : 'checkout.guest_name').toUpperCase()}</T>
                     <T variant="h3">{stayName}</T>
                     {forOther && otherPhone.trim() ? <T variant="small" color={colors.inkSoft}>{otherPhone.trim()}</T> : null}
-                    {profile.data ? <T variant="small" color={colors.inkSoft}>{t(`idType.${profile.data.id_type}`)} {maskId(profile.data.id_last4)}</T> : null}
+                    {profile.data ? <T variant="small" color={colors.inkSoft}>{forOther ? t('checkout.booked_by_id', { type: t(`idType.${profile.data.id_type}`), masked: maskId(profile.data.id_last4) }) : `${t(`idType.${profile.data.id_type}`)} ${maskId(profile.data.id_last4)}`}</T> : null}
                     {requests.trim() ? <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t('checkout.your_requests')}: {requests.trim()}</T> : null}
                   </View>
                 ) : null}

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
@@ -8,6 +8,7 @@ import { formatCountdown, holdRemainingMs, shouldResumeOnLaunch, type Booking, t
 import { useTranslation } from '@bookdan/i18n';
 import { Badge, Button, EmptyState, Pop, Reveal, ScreenHeader, T, colors, fonts, radius, shadow, spacing } from '@bookdan/ui';
 import { api, isMockApi } from '../../src/api';
+import { useAuth } from '../../src/auth';
 import { CancelCard } from '../../src/CancelCard';
 import { PendingChangeCard } from '../../src/PendingChangeCard';
 import { NotifyMeCard } from '../../src/NotifyMeCard';
@@ -70,6 +71,7 @@ export default function BookingScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const token = useAuth((s) => s.token);
   const query = useBooking(id);
   const remaining = useHoldRemaining(query.data, query.dataUpdatedAt);
   // Coming back from the payment page: ask the server right away instead of waiting for the next poll.
@@ -98,6 +100,8 @@ export default function BookingScreen() {
   };
   const goBookings = () => router.replace('/bookings');
   const header = <ScreenHeader compact title={t('tabs.bookings')} onBack={goBookings} backLabel={t('common.back')} />;
+
+  if (!token) return <Redirect href={{ pathname: '/signin', params: { next: `/booking/${id}` } }} />;
 
   if (query.isPending) {
     return <View style={{ flex: 1, backgroundColor: colors.background }}>{header}<View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator size="large" color={colors.primary} /></View></View>;
@@ -137,17 +141,19 @@ export default function BookingScreen() {
     }
   }
 
+  // "You have not been charged" is only true when no payment arrived; one that came too late is being returned.
+  const expiredBody = b.late_refund_santim > 0 ? t('booking.expired_refunded', { amount: price(b.late_refund_santim, b.currency) }) : t('booking.expired_body');
   const hero = ((): { icon: keyof typeof Ionicons.glyphMap; color: string; title: string; body: string } => {
     switch (b.status) {
       case 'HELD':
         return held
           ? { icon: 'timer-outline', color: colors.primary, title: t('booking.held_title'), body: t('booking.held_body') }
-          : { icon: 'time-outline', color: colors.muted, title: t('booking.expired_title'), body: t('booking.expired_body') };
+          : { icon: 'time-outline', color: colors.muted, title: t('booking.expired_title'), body: expiredBody };
       case 'PAID_AWAITING_HOTEL': return { icon: 'hourglass-outline', color: colors.warning, title: t('booking.awaiting_title'), body: t('booking.awaiting_body') };
       case 'CONFIRMED':
       case 'CHECKED_IN':
       case 'COMPLETED': return { icon: 'checkmark-circle', color: colors.success, title: t('booking.confirmed_title'), body: t('booking.confirmed_body') };
-      case 'EXPIRED': return { icon: 'time-outline', color: colors.muted, title: t('booking.expired_title'), body: t('booking.expired_body') };
+      case 'EXPIRED': return { icon: 'time-outline', color: colors.muted, title: t('booking.expired_title'), body: expiredBody };
       case 'DECLINED_REFUNDED': return { icon: 'arrow-undo-outline', color: colors.danger, title: t('booking.declined_title'), body: t('booking.declined_body') };
       case 'CANCELLED_REFUNDED': return { icon: 'arrow-undo-outline', color: colors.muted, title: t('booking.cancelled_title'), body: b.refund_santim ? t('booking.cancelled_refunded', { amount: price(b.refund_santim, b.currency) }) : b.payment_method === 'pay_at_hotel' ? t('booking.cancelled_nothing_paid') : t('booking.cancelled_no_refund') };
       default: return { icon: 'ellipse-outline', color: colors.muted, title: t(`status.${b.status}`), body: '' };

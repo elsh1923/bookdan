@@ -279,6 +279,8 @@ export const BookingSchema = z.object({
   pending_date_change: PendingDateChangeSchema.nullable().default(null),
   /** The part of the payment already returned while the booking stands (a dispute settled in part, or a goodwill credit). */
   partially_refunded_santim: z.number().int().default(0),
+  /** A payment that arrived after the hold had ended: the room was released, so this much goes back. 0 otherwise. */
+  late_refund_santim: z.number().int().default(0),
   original_check_in: z.string().nullable().default(null),
   original_check_out: z.string().nullable().default(null),
   /** The hotel's check-in and check-out times (HH:MM). */

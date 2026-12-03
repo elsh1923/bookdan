@@ -739,7 +739,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     if (c.min_subtotal_santim) bits.push('from ' + birr(c.min_subtotal_santim) + ' ETB');
     if (c.first_booking_only) bits.push('first booking only');
     bits.push(c.per_user_limit + ' per guest');
-    if (c.max_uses) bits.push(c.max_uses + ' uses in all');
+    if (c.max_uses) bits.push(c.max_uses + (c.max_uses === 1 ? ' use' : ' uses') + ' in all');
     if (c.starts_on || c.ends_on) bits.push((c.starts_on || '…') + ' to ' + (c.ends_on || '…'));
     bits.push(c.property_name || 'every hotel');
     return bits.join(' · ');
@@ -805,8 +805,16 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       value: h('input', { inputmode: 'decimal', placeholder: '10 (percent) or 200 (birr)' }), max: h('input', { inputmode: 'decimal', placeholder: 'optional, birr' }),
       min: h('input', { inputmode: 'decimal', placeholder: 'optional, birr' }), starts: h('input', { type: 'date' }), ends: h('input', { type: 'date' }),
       uses: h('input', { inputmode: 'numeric', placeholder: 'optional' }), per: h('input', { inputmode: 'numeric', value: '1' }),
-      first: h('input', { type: 'checkbox' }), hotel: h('input', { placeholder: 'optional: a hotel id; empty = every hotel' }), desc: h('input', { placeholder: 'optional note for your team' })
+      first: h('input', { type: 'checkbox' }), hotel: select([['', 'Every hotel']], ''), desc: h('input', { placeholder: 'optional note for your team' })
     };
+    call('GET', '/admin/hotels').then(function (res) {
+      res.items.forEach(function (x) { add(f.hotel, h('option', { value: x.id }, x.name + ' (' + x.city + ')')); });
+    }, function () { /* the coupon can still be made for every hotel */ });
+    // Nothing is carried over from one coupon to the next: a limit or "first booking only" left behind would silently shape the new one.
+    function blank() {
+      ['code', 'value', 'max', 'min', 'starts', 'ends', 'uses', 'desc', 'hotel'].forEach(function (k) { f[k].value = ''; });
+      f.kind.value = 'percent'; f.per.value = '1'; f.first.checked = false;
+    }
     var out = h('div', {});
     var btn = h('button', { type: 'submit' }, 'Create coupon');
     var form = h('form', { onsubmit: function (e) {
@@ -818,7 +826,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         starts_on: f.starts.value, ends_on: f.ends.value, max_uses: parseInt(f.uses.value, 10) || null, per_user_limit: parseInt(f.per.value, 10) || 1,
         first_booking_only: f.first.checked, property_id: f.hotel.value.trim(), active: true
       };
-      call('POST', '/admin/coupons', body).then(function () { btn.disabled = false; load(); }, function (err) { btn.disabled = false; add(out, msg('err', err.message)); });
+      call('POST', '/admin/coupons', body).then(function () { btn.disabled = false; blank(); toast('Coupon created.'); load(); }, function (err) { btn.disabled = false; add(out, msg('err', err.message)); });
     } },
       h('div', { class: 'grid' }, field('Code', f.code, 'Letters and digits. Guests type it at checkout.'), field('Type', f.kind), field('Value', f.value, 'Percent: 10 means 10%. Fixed: an amount in birr.'),
         field('Most it can take off (birr)', f.max), field('Smallest booking it applies to (birr)', f.min), field('First day', f.starts), field('Last day', f.ends),

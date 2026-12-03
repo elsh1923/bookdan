@@ -263,6 +263,9 @@ func TestAudit_S6_01_PaymentAfterTheHoldEndedIsRefundedNotKept(t *testing.T) {
 	if payStatus != "refunded" {
 		t.Errorf("S6: the late payment must be refunded; payment status is %q", payStatus)
 	}
+	if raw := string(c.do("GET", "/bookings/"+id, nil).raw); strings.Contains(raw, `"late_refund_santim":0`) || !strings.Contains(raw, `"late_refund_santim":`) {
+		t.Errorf("S6: the guest must be told that the late payment goes back: %s", raw)
+	}
 }
 
 func TestAudit_S6_02_NoCardDataColumnsExist(t *testing.T) {

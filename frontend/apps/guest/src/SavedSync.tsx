@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { useAuth } from './auth';
 import { usePrefs } from './store';
@@ -14,6 +14,7 @@ export function SavedSync() {
   const removed = usePrefs((s) => s.savedRemoved);
   const hydrated = usePrefs((s) => s.hydrated);
   const busy = useRef(false);
+  const [again, setAgain] = useState(0); // bumped when something changed while a sync was on its way
 
   useEffect(() => {
     if (!signedIn || !hydrated) return;
@@ -23,7 +24,7 @@ export function SavedSync() {
       const sent = { add: usePrefs.getState().saved, remove: usePrefs.getState().savedRemoved };
       try {
         const ids = await api.syncSaved(sent);
-        usePrefs.getState().setSaved(ids, sent);
+        if (usePrefs.getState().setSaved(ids, sent)) setAgain((n) => n + 1);
       } catch {
         // Offline or a server problem: it is sent again with the next change.
       } finally {
@@ -31,7 +32,7 @@ export function SavedSync() {
       }
     }, 800);
     return () => clearTimeout(timer);
-  }, [signedIn, hydrated, saved, removed]);
+  }, [signedIn, hydrated, saved, removed, again]);
 
   return null;
 }

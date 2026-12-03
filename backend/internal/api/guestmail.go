@@ -114,6 +114,9 @@ func (s *Server) emailGuest(ctx context.Context, bookingID, kind string) {
 	case "needs_relocation":
 		subject, title = g.hotel+" cannot host you", "Your hotel cannot host you"
 		intro = g.hotel + " told us it cannot host you on your dates. BookDan support is finding you another place and will write to you in the app. You can also cancel the booking now and get a full refund."
+	case "late_payment":
+		subject, title = "Your payment for "+g.hotel+" is being refunded", "Your payment arrived too late"
+		intro = "Your payment for " + g.hotel + " arrived after the 15-minute hold had ended and the room had been released. You get all of " + formatETB(g.total) + " back to the way you paid."
 	case "dates_changed":
 		subject, title = "Dates changed at "+g.hotel, "Your booking has new dates"
 		intro = "Your booking at " + g.hotel + " was moved to the new dates below. The total below is the price of the new dates; if it differs from before, the difference was paid or refunded. You can still cancel for free until 48 hours before check-in."

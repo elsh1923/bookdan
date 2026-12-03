@@ -347,7 +347,9 @@ type bookingOut struct {
 	// Dates: whether the guest may move the booking to other dates now (once, same price: see datechange.go), and the dates it first had.
 	// PartiallyRefunded is the part of the payment already returned while the booking stands (a dispute settled in part, or a goodwill credit).
 	PartiallyRefunded int64 `json:"partially_refunded_santim"`
-	CanChangeDates    bool  `json:"can_change_dates"`
+	// A payment that arrived after the hold had ended: the room was already released, so this much goes back. 0 otherwise.
+	LateRefund     int64 `json:"late_refund_santim"`
+	CanChangeDates bool  `json:"can_change_dates"`
 	// A change of dates waiting for its payment (the difference to pay): the new dates and the payment page. Only on the single-booking view.
 	PendingDateChange *pendingChange `json:"pending_date_change"`
 	OriginalCheckIn   *string        `json:"original_check_in"`
@@ -380,7 +382,8 @@ const bookingSelect = `
 	       b.meal, b.refundable, cp.code, b.discount_santim, b.children, b.special_requests, b.booked_for_other, b.guest_phone,
 	       (SELECT dt.id FROM support_tickets dt WHERE dt.booking_id = b.id AND dt.kind = 'dispute' ORDER BY dt.created_at DESC LIMIT 1),
 	       b.date_changes, b.original_check_in, b.original_check_out,
-	       COALESCE((SELECT sum(r.amount_santim) FROM partial_refunds r WHERE r.booking_id = b.id), 0)::bigint
+	       COALESCE((SELECT sum(r.amount_santim) FROM partial_refunds r WHERE r.booking_id = b.id), 0)::bigint,
+	       COALESCE((SELECT sum(lp.amount_santim) FROM payments lp WHERE lp.booking_id = b.id AND lp.kind <> 'date_change' AND lp.status IN ('succeeded', 'refunded')), 0)::bigint
 	FROM bookings b JOIN properties p ON p.id = b.property_id JOIN room_types rt ON rt.id = b.room_type_id
 	LEFT JOIN reviews rv ON rv.booking_id = b.id LEFT JOIN coupons cp ON cp.id = b.coupon_id`
 
@@ -388,7 +391,7 @@ func (s *Server) scanBooking(row pgx.Row) (bookingOut, error) {
 	var b bookingOut
 	var in, out time.Time
 	var hold *time.Time
-	var paid int64
+	var paid, onlinePaid int64
 	var reviewRating *int
 	var reviewText *string
 	var replyText *string
@@ -398,7 +401,7 @@ func (s *Server) scanBooking(row pgx.Row) (bookingOut, error) {
 	if err := row.Scan(&b.ID, &b.Reference, &b.Status, &b.PropertyID, &b.PropertyName, &b.PropertyPhone, &b.Address, &b.RoomName,
 		&in, &out, &b.Guests, &b.Rooms, &b.GuestName, &b.Total, &b.Currency, &b.PaymentMethod, &b.PayAtHotel, &hold, &b.Payment,
 		&paid, &b.RefundSantim, &reviewRating, &reviewText, &replyText, &replyAt, &b.CheckInTime, &b.CheckOutTime,
-		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded); err != nil {
+		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded, &onlinePaid); err != nil {
 		return b, err
 	}
 	if !phoneVisible(b.Status) {
@@ -427,6 +430,9 @@ func (s *Server) scanBooking(row pgx.Row) (bookingOut, error) {
 	}
 	if b.Status != "HELD" {
 		b.Payment = "none"
+	}
+	if b.Status == "EXPIRED" {
+		b.LateRefund = onlinePaid // money taken for a room that had already been released
 	}
 	// A guest whose hotel cannot host them can always cancel, for a full refund.
 	if b.Status == "NEEDS_RELOCATION" {

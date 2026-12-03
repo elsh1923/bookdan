@@ -1,6 +1,6 @@
 # BookDan: checks left for your phone
 
-**Updated:** 2 December 2026, after Day 5. A new section is added after each test day.
+**Updated:** 3 December 2026, after Day 6. A new section is added after each test day.
 
 **Before you start:** commit and push the code, wait for Render to show Live, then publish the app update (`npx eas-cli@latest update --channel preview --environment preview --message "..."`). Close and reopen the app twice so it has the new version. Use an Android phone with the preview app, not Expo Go.
 
@@ -56,3 +56,30 @@
 | F2 | After the fix: the small-picture strip in the full-screen gallery looks right; swipe the photos and tap a small picture. |
 | F4 | A hotel with many amenities shows "View all (n)", which expands them. |
 | HX1 | The tabs Overview, Amenities, Reviews and Rules slide and jump to the right part; the top bar stays. |
+
+## Day 6: checkout, your details, coupons and paying
+
+Use **Chapa test keys** on the live server. Create the test coupons (TEST10, FLAT200, BIG50, FIRSTONLY) in the live admin portal first, and switch them off afterwards.
+
+### Not tried yet
+
+| ID | What to do on the phone |
+|---|---|
+| I1 | Pay online: the Chapa page opens inside the app with Telebirr, CBE Birr, M-Pesa, bank or card. |
+| Y25 | With a member level and no coupon, a "member: you save" line appears. **Do this after Day 9**, when you have a completed stay. |
+| Z21, Z22, Z23 | Checkout, My details and ID, and payment: Back button, largest text size, airplane mode, Amharic complete, no endless loading. |
+
+### Repeat on the phone (these were simulated or only partly checked)
+
+| ID | What to check |
+|---|---|
+| I2, X28 | Complete a Chapa test payment: you return to the right booking, "Confirming your payment", then "Waiting for the hotel". |
+| I3, I6 | Close the payment page, tap "Open the payment page again". Tap Pay twice quickly: one page, one charge. |
+| I4 | Start paying, close the app fully, reopen: it returns to that booking. |
+| I5 | Cancel on the Chapa page: "The payment did not go through. You have not been charged." and you can try again. |
+| I10 | Let the 15-minute hold run out with the payment page open, then pay: the money is refunded, the booking says so (not "You have not been charged"), and an email arrives. |
+| I11 | The "Your booking request at ..." email arrives. |
+| G12 | Two phones hold the last room at the same moment: one succeeds, the other is told it was just taken. |
+| G8, G9, H5 | In the hotel app: special requests, the other guest's name and phone, the masked ID, and "Show ID number". |
+| G5 | A first-booking coupon is refused for a guest who already has a booking. |
+| B9 (Day 4) | After 20 minutes idle, you are still signed in. Report it if you are signed out. |
