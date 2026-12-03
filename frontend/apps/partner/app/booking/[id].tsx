@@ -16,6 +16,7 @@ import { DisputePanel } from '../../src/DisputePanel';
 import { HotelProblemSheet } from '../../src/HotelProblemSheet';
 import { GuestProfileCard } from '../../src/GuestProfileCard';
 import { useInbox } from '../../src/queries';
+import { StaleNotice } from '../../src/StaleNotice';
 import { useAnswers } from '../../src/useAnswers';
 
 /** One booking, full screen. A tapped new-booking alert opens this, so the hotel can answer straight away. */
@@ -100,7 +101,7 @@ export default function BookingScreen() {
   let body;
   if (inbox.isPending) {
     body = <View style={{ gap: spacing.md }}><Skeleton height={176} radius={radius.lg} /><Skeleton height={220} radius={radius.lg} /></View>;
-  } else if (inbox.isError) {
+  } else if (inbox.isError && !inbox.data) {
     body = (
       <EmptyState
         icon="⚠️"
@@ -127,7 +128,7 @@ export default function BookingScreen() {
   } else {
     body = (
       <View>
-        <BookingRow b={booking} />
+        <BookingRow b={booking} note={errors[booking.id] || null} />
         {booking.status === 'CONFIRMED' ? <Button title={t('partner.checkin_confirm')} icon="log-in-outline" onPress={() => checkIn(booking.id)} loading={checkingIn} /> : null}
         {canMarkNoShow(booking, todayAddis()) ? <Button variant="ghost" title={t('partner.no_show_button')} onPress={() => noShow(booking.id)} loading={markingNoShow} style={{ marginTop: spacing.sm }} /> : null}
         {booking.checked_in_at ? <T variant="small" color={colors.success}>{t('partner.checkin_done')}</T> : null}
@@ -154,6 +155,7 @@ export default function BookingScreen() {
     <View style={{ flex: 1 }}>
       {header}
       <ScrollView contentContainerStyle={{ padding: spacing.lg }}>
+        {inbox.isError && inbox.data ? <StaleNotice error={inbox.error} onRetry={() => inbox.refetch()} /> : null}
         <Reveal>{body}</Reveal>
         {booking ? <Reveal index={2} style={{ marginTop: spacing.lg }}><GuestProfileCard booking={booking} /></Reveal> : null}
       </ScrollView>
@@ -168,6 +170,7 @@ export default function BookingScreen() {
         onConfirm={(reason) => booking && reportProblem(booking.id, reason)}
       />
       <DeclineSheet
+        unpaid={!!booking && booking.balance_due_santim > 0}
         visible={declining && !!booking}
         busy={!!booking && busyId === booking.id}
         onClose={() => setDeclining(false)}

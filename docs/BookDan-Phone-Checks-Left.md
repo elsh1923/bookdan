@@ -1,6 +1,6 @@
 # BookDan: checks left for your phone
 
-**Updated:** 3 December 2026, after Day 6. A new section is added after each test day.
+**Updated:** 3 December 2026, after Day 7. A new section is added after each test day.
 
 **Before you start:** commit and push the code, wait for Render to show Live, then publish the app update (`npx eas-cli@latest update --channel preview --environment preview --message "..."`). Close and reopen the app twice so it has the new version. Use an Android phone with the preview app, not Expo Go.
 
@@ -83,3 +83,32 @@ Use **Chapa test keys** on the live server. Create the test coupons (TEST10, FLA
 | G8, G9, H5 | In the hotel app: special requests, the other guest's name and phone, the masked ID, and "Show ID number". |
 | G5 | A first-booking coupon is refused for a guest who already has a booking. |
 | B9 (Day 4) | After 20 minutes idle, you are still signed in. Report it if you are signed out. |
+
+## Day 7: the hotel app answers requests
+
+You need two phones (guest and hotel), or one phone for each app in turn.
+
+### Not tried yet
+
+| ID | What to do on the phone |
+|---|---|
+| X29 | Hotel app: pull down to refresh with no bookings (an empty message), then with several. |
+| J5 | Close the guest app while waiting: a phone alert still arrives when the hotel answers; tapping it opens that booking. |
+| J6, X30 | "Notify me" on the waiting screen: it asks once; after you turn notifications off in phone settings it offers "Open settings". With alerts set up, a message arrives. Mark S without Firebase. |
+| Z24 to Z27 | Hotel sign-in, bookings list, request, and the guest's waiting screen: Back button, largest text size, airplane mode, Amharic complete. |
+
+### Repeat on the phone (these were simulated)
+
+| ID | What to check |
+|---|---|
+| PA-B4 | A new request appears by itself with a 15-minute countdown, and a phone alert if set up. |
+| PA-B6 | "Show ID number", then "Hide". |
+| PA-B10 | Answer a request in the web portal, then tap Accept in the app: "This booking was already answered." |
+| PA-B11 | Airplane mode, then Accept: the bookings stay on screen and you are told answering needs internet. |
+| PA-B5 | A pay-at-hotel request says "Pay at hotel: collect ... ETB", never "Paid". |
+| Y27 | On a declined or expired booking, "Search again" opens Search. |
+| J1, J2 | Accept and decline: the guest sees it within seconds and the email arrives. |
+
+### Dated bookings for Days 8 onwards
+
+Create these on the live server **on the day before you test Day 8 on your phone** (see the table at the top of the 2-week test plan). Pay and have the hotel accept each one straight away.

@@ -6,8 +6,10 @@ import { useTranslation } from '@bookdan/i18n';
 import { Button, PressableScale, T, colors, radius, spacing } from '@bookdan/ui';
 
 /** Bottom sheet asking for the reason when a hotel declines. A reason is required. */
-export function DeclineSheet({ visible, busy, onClose, onConfirm }: {
+export function DeclineSheet({ visible, busy, unpaid, onClose, onConfirm }: {
   visible: boolean;
+  /** A pay-at-hotel request: the guest has paid nothing, so nothing is refunded. */
+  unpaid?: boolean;
   busy: boolean;
   onClose: () => void;
   onConfirm: (reason: DeclineReason) => void;
@@ -20,7 +22,7 @@ export function DeclineSheet({ visible, busy, onClose, onConfirm }: {
       <Pressable style={{ flex: 1, backgroundColor: 'rgba(10,20,40,0.45)' }} onPress={busy ? undefined : onClose} />
       <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: spacing.lg, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
         <T variant="displaySm">{t('partner.decline_title')}</T>
-        <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t('partner.decline_note')}</T>
+        <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t(unpaid ? 'partner.decline_note_unpaid' : 'partner.decline_note')}</T>
 
         <View style={{ marginTop: spacing.md }}>
           {DECLINE_REASONS.map((r) => {
@@ -45,9 +47,9 @@ export function DeclineSheet({ visible, busy, onClose, onConfirm }: {
           })}
         </View>
 
-        <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg }}>
-          <Button variant="secondary" title={t('common.cancel')} onPress={onClose} disabled={busy} style={{ flex: 1 }} />
-          <Button title={t('partner.decline_confirm')} onPress={() => reason && onConfirm(reason)} disabled={!reason} loading={busy} style={{ flex: 2 }} />
+        <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
+          <Button title={t('partner.decline_confirm')} onPress={() => reason && onConfirm(reason)} disabled={!reason} loading={busy} />
+          <Button variant="secondary" title={t('common.cancel')} onPress={onClose} disabled={busy} />
         </View>
       </View>
     </Modal>

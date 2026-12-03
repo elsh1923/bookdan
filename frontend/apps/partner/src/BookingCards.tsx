@@ -110,7 +110,7 @@ export function AwaitingCard({ b, receivedAt, busy, error, onAccept, onDecline, 
         <View style={{ marginTop: spacing.xs }}><StayLine b={b} /></View>
         <GuestLine b={b} onOpen={onOpen} />
         <T variant="h3" color={colors.primaryInk} style={{ marginTop: spacing.sm }}>
-          {t('partner.paid')} · {price(b.total_santim, b.currency)}
+          {b.balance_due_santim > 0 ? t('partner.pay_at_hotel_collect', { amount: price(b.balance_due_santim, b.currency) }) : `${t('partner.paid')} · ${price(b.total_santim, b.currency)}`}
         </T>
 
         {error ? (
@@ -130,18 +130,22 @@ export function AwaitingCard({ b, receivedAt, busy, error, onAccept, onDecline, 
 }
 
 /** A booking that is already answered (or answered for us when the time ran out). */
-export function BookingRow({ b, onOpen }: { b: PartnerBooking; onOpen?: () => void }) {
+export function BookingRow({ b, onOpen, note }: { b: PartnerBooking; onOpen?: () => void; /** Why the last answer from this phone did not count. */ note?: string | null }) {
   const { t } = useTranslation();
   const confirmed = b.status === 'CONFIRMED' || b.status === 'CHECKED_IN' || b.status === 'COMPLETED';
   const reason = b.decline_reason ? t(`partner.reason_${b.decline_reason}`) : null;
+  const unpaid = b.balance_due_santim > 0; // pay at hotel: the guest has paid nothing online
+  const status = unpaid && b.status === 'DECLINED_REFUNDED' ? t('status.DECLINED_NOTHING_PAID') : t(`status.${b.status}`);
   return (
     <View style={{ padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, marginBottom: spacing.sm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm }}>
         <T variant="h3" style={{ flex: 1 }} numberOfLines={1}>{b.guest_name}</T>
-        <Pop key={b.status}><Badge tone={confirmed ? 'success' : 'neutral'} icon={confirmed ? '✓' : '✕'} label={t(`status.${b.status}`)} /></Pop>
+        <Pop key={b.status}><Badge tone={confirmed ? 'success' : 'neutral'} icon={confirmed ? '✓' : '✕'} label={status} /></Pop>
       </View>
       <StayLine b={b} />
       {reason ? <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{reason}</T> : null}
+      {unpaid && b.status === 'CONFIRMED' ? <T variant="h3" color={colors.primaryInk} style={{ marginTop: spacing.xs }}>{t('partner.pay_at_hotel_collect', { amount: price(b.balance_due_santim, b.currency) })}</T> : null}
+      {note ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.xs }}>✕ {note}</T> : null}
       <GuestLine b={b} onOpen={onOpen} />
     </View>
   );

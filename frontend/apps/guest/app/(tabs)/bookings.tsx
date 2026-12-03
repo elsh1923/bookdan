@@ -113,7 +113,7 @@ export default function Bookings() {
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm }}>
                     <T variant="h3" style={{ flex: 1 }} numberOfLines={1}>{b.property_name}</T>
-                    <StatusBadge status={b.status} />
+                    <StatusBadge status={b.status} nothingPaid={b.payment_method === 'pay_at_hotel'} />
                   </View>
                   <T variant="small" color={colors.inkSoft} numberOfLines={1}>{b.room_name}</T>
                   <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>

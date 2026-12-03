@@ -143,6 +143,7 @@ export default function BookingScreen() {
 
   // "You have not been charged" is only true when no payment arrived; one that came too late is being returned.
   const expiredBody = b.late_refund_santim > 0 ? t('booking.expired_refunded', { amount: price(b.late_refund_santim, b.currency) }) : t('booking.expired_body');
+  const nothingPaid = b.payment_method === 'pay_at_hotel';
   const hero = ((): { icon: keyof typeof Ionicons.glyphMap; color: string; title: string; body: string } => {
     switch (b.status) {
       case 'HELD':
@@ -154,7 +155,7 @@ export default function BookingScreen() {
       case 'CHECKED_IN':
       case 'COMPLETED': return { icon: 'checkmark-circle', color: colors.success, title: t('booking.confirmed_title'), body: t('booking.confirmed_body') };
       case 'EXPIRED': return { icon: 'time-outline', color: colors.muted, title: t('booking.expired_title'), body: expiredBody };
-      case 'DECLINED_REFUNDED': return { icon: 'arrow-undo-outline', color: colors.danger, title: t('booking.declined_title'), body: t('booking.declined_body') };
+      case 'DECLINED_REFUNDED': return { icon: 'arrow-undo-outline', color: colors.danger, title: t(b.hotel_did_not_answer ? 'booking.no_answer_title' : 'booking.declined_title'), body: t(nothingPaid ? 'booking.declined_nothing_paid' : 'booking.declined_body') };
       case 'CANCELLED_REFUNDED': return { icon: 'arrow-undo-outline', color: colors.muted, title: t('booking.cancelled_title'), body: b.refund_santim ? t('booking.cancelled_refunded', { amount: price(b.refund_santim, b.currency) }) : b.payment_method === 'pay_at_hotel' ? t('booking.cancelled_nothing_paid') : t('booking.cancelled_no_refund') };
       default: return { icon: 'ellipse-outline', color: colors.muted, title: t(`status.${b.status}`), body: '' };
     }
@@ -173,7 +174,7 @@ export default function BookingScreen() {
           </Pop>
           <T variant="displaySm" style={{ textAlign: 'center', marginTop: spacing.md }}>{hero.title}</T>
           {hero.body ? <T color={colors.inkSoft} style={{ textAlign: 'center', marginTop: spacing.xs }}>{hero.body}</T> : null}
-          <View style={{ marginTop: spacing.md }}><StatusBadge status={expired ? 'EXPIRED' : b.status} /></View>
+          <View style={{ marginTop: spacing.md }}><StatusBadge status={expired ? 'EXPIRED' : b.status} nothingPaid={nothingPaid} /></View>
         </View>
 
         {held && remaining !== null ? (
@@ -244,7 +245,7 @@ export default function BookingScreen() {
           {b.coupon_code ? <Line label={t('booking.coupon_row', { code: b.coupon_code })} value={`− ${price(b.discount_santim, b.currency)}`} /> : null}
           <Line label={t('booking.check_in')} value={`${shortDate(b.check_in, months)} · ${b.check_in_time}`} />
           <Line label={t('booking.check_out')} value={`${shortDate(b.check_out, months)} · ${b.check_out_time}`} />
-          <Line label={t('booking.guests')} value={b.children > 0 ? t('booking.adults_children', { adults: b.guests - b.children, children: b.children }) : String(b.guests)} />
+          <Line label={t('booking.guests')} value={b.children > 0 ? `${t('search.adults', { count: b.guests - b.children })}, ${t('search.children', { count: b.children })}` : String(b.guests)} />
           {b.booked_for_other ? <Line label={t('checkout.staying')} value={`${b.guest_name}${b.guest_phone ? ` · ${b.guest_phone}` : ''}`} /> : null}
           {b.special_requests ? <Line label={t('checkout.your_requests')} value={b.special_requests} /> : null}
           {b.payment_method ? <Line label={t('booking.paid_with')} value={t(`booking.${b.payment_method}`)} /> : null}
@@ -264,7 +265,7 @@ export default function BookingScreen() {
         {b.can_cancel ? <CancelCard booking={b} months={months} onChanged={onBookingChanged} /> : null}
         <ReviewCard booking={b} onChanged={onBookingChanged} />
 
-        {expired ? <Button title={t('booking.try_again')} onPress={() => router.replace('/')} style={{ marginTop: spacing.xl }} /> : null}
+        {expired || b.status === 'DECLINED_REFUNDED' ? <Button title={t('booking.try_again')} onPress={() => router.replace('/search')} style={{ marginTop: spacing.xl }} /> : null}
         {confirmed ? (
           <Button
             variant="secondary"

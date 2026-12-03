@@ -281,6 +281,8 @@ export const BookingSchema = z.object({
   partially_refunded_santim: z.number().int().default(0),
   /** A payment that arrived after the hold had ended: the room was released, so this much goes back. 0 otherwise. */
   late_refund_santim: z.number().int().default(0),
+  /** The request was declined because the hotel did not answer in time. */
+  hotel_did_not_answer: z.boolean().default(false),
   original_check_in: z.string().nullable().default(null),
   original_check_out: z.string().nullable().default(null),
   /** The hotel's check-in and check-out times (HH:MM). */

@@ -94,6 +94,11 @@ func (s *Server) emailGuest(ctx context.Context, bookingID, kind string) {
 		return // no email address, or no such booking: nothing to send
 	}
 	text, table := g.summary()
+	// What a booking that falls through means for the guest's money: a pay-at-hotel booking never took any.
+	back := "You get a full refund of " + formatETB(g.total) + " to the way you paid."
+	if g.method == "pay_at_hotel" {
+		back = "You had not paid anything online, so there is nothing to refund."
+	}
 	var subject, title, intro string
 	switch kind {
 	case "requested":
@@ -104,16 +109,20 @@ func (s *Server) emailGuest(ctx context.Context, bookingID, kind string) {
 		intro = g.hotel + " has confirmed your room. This email is your receipt. Open the BookDan app to see your voucher with the QR code and PIN: it also works with no internet."
 	case "declined":
 		subject, title = "Booking not available at "+g.hotel, "The hotel could not accept your booking"
-		intro = g.hotel + " could not accept your request. You get a full refund of " + formatETB(g.total) + " to the way you paid."
+		intro = g.hotel + " could not accept your request. " + back
 	case "no_response":
 		subject, title = "Booking not confirmed at "+g.hotel, "The hotel did not answer in time"
-		intro = g.hotel + " did not answer in time. You get a full refund of " + formatETB(g.total) + " to the way you paid."
+		intro = g.hotel + " did not answer in time. " + back
 	case "hotel_cancelled":
 		subject, title = "Your booking at "+g.hotel+" was cancelled by the hotel", "The hotel cancelled your booking"
-		intro = g.hotel + " had to cancel your booking and is sorry for it. You get a full refund of " + formatETB(g.total) + " to the way you paid. BookDan support can help you find another place: open Help and support in the app."
+		intro = g.hotel + " had to cancel your booking and is sorry for it. " + back + " BookDan support can help you find another place: open Help and support in the app."
 	case "needs_relocation":
 		subject, title = g.hotel+" cannot host you", "Your hotel cannot host you"
-		intro = g.hotel + " told us it cannot host you on your dates. BookDan support is finding you another place and will write to you in the app. You can also cancel the booking now and get a full refund."
+		cancel := " You can also cancel the booking now and get a full refund."
+		if g.method == "pay_at_hotel" {
+			cancel = " You can also cancel the booking now; you had not paid anything online."
+		}
+		intro = g.hotel + " told us it cannot host you on your dates. BookDan support is finding you another place and will write to you in the app." + cancel
 	case "late_payment":
 		subject, title = "Your payment for "+g.hotel+" is being refunded", "Your payment arrived too late"
 		intro = "Your payment for " + g.hotel + " arrived after the 15-minute hold had ended and the room had been released. You get all of " + formatETB(g.total) + " back to the way you paid."

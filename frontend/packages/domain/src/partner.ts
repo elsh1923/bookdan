@@ -46,6 +46,8 @@ export const PartnerBookingSchema = z.object({
 
 export const PartnerBookingListSchema = z.object({
   property: z.object({ id: z.string(), name: z.string() }),
+  /** How many hotels the signed-in person works at (their bookings are listed together). */
+  hotel_count: z.number().int().default(1),
   items: z.array(PartnerBookingSchema),
   /** Set when there are older bookings after this page: pass it back as ?cursor=. The client below follows it. */
   next_cursor: z.string().nullable().optional(),

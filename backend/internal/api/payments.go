@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -463,6 +464,15 @@ var guestMessages = map[string][2]string{
 	"needs_relocation": {"Your hotel cannot host you", "%s cannot host you. BookDan support is finding you another place, or you can cancel for a full refund."},
 }
 
+// withoutRefund rewrites the refund promises of an alert for a pay-at-hotel booking, which took no money.
+func withoutRefund(text string) string {
+	return strings.NewReplacer(
+		" You will get a full refund.", " You had not paid anything online.",
+		" You are refunded in full.", " You had not paid anything online.",
+		", or you can cancel for a full refund.", ", or you can cancel; you had not paid anything online.",
+	).Replace(text)
+}
+
 // notifyGuest tells the guest what the hotel decided. kind is confirmed, declined or no_response.
 func (s *Server) notifyGuest(ctx context.Context, bookingID, kind string) {
 	msg, ok := guestMessages[kind]
@@ -470,7 +480,7 @@ func (s *Server) notifyGuest(ctx context.Context, bookingID, kind string) {
 		return
 	}
 	s.emailGuest(ctx, bookingID, kind) // the same news by email, with the receipt, for guests who signed in with an address
-	rows, err := s.pool.Query(ctx, `SELECT d.push_token, p.name FROM bookings b JOIN properties p ON p.id = b.property_id
+	rows, err := s.pool.Query(ctx, `SELECT d.push_token, p.name, coalesce(b.payment_method, '') = 'pay_at_hotel' FROM bookings b JOIN properties p ON p.id = b.property_id
 		JOIN devices d ON d.user_id = b.user_id AND d.app = 'guest' AND d.push_token IS NOT NULL AND d.revoked_at IS NULL
 		WHERE b.id = $1`, bookingID)
 	if err != nil {
@@ -480,16 +490,21 @@ func (s *Server) notifyGuest(ctx context.Context, bookingID, kind string) {
 	defer rows.Close()
 	var tokens []string
 	var hotel string
+	var unpaid bool
 	for rows.Next() {
 		var t string
-		if rows.Scan(&t, &hotel) == nil {
+		if rows.Scan(&t, &hotel, &unpaid) == nil {
 			tokens = append(tokens, t)
 		}
 	}
 	if len(tokens) == 0 {
 		return
 	}
-	s.push(ctx, tokens, msg[0], fmt.Sprintf(msg[1], hotel), map[string]string{"booking_id": bookingID, "type": "booking_update", "status": kind, "channel": "booking_updates"})
+	text := fmt.Sprintf(msg[1], hotel)
+	if unpaid {
+		text = withoutRefund(text)
+	}
+	s.push(ctx, tokens, msg[0], text, map[string]string{"booking_id": bookingID, "type": "booking_update", "status": kind, "channel": "booking_updates"})
 }
 
 // ---- voucher

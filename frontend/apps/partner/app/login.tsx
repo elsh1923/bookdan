@@ -19,6 +19,7 @@ export default function Login() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resent, setResent] = useState(false);
 
   function switchMethod(m: IdentityType) {
     if (m === method) return;
@@ -30,12 +31,20 @@ export default function Login() {
   async function sendCode() {
     const value = method === 'phone' ? normalizeEthiopianPhone(text) : normalizeEmail(text);
     if (!value) return setError(t(method === 'phone' ? 'auth.invalid_phone' : 'auth.invalid_email'));
-    const id: Identity = { type: method, value };
+    await request({ type: method, value }, false);
+  }
+
+  async function request(id: Identity, again: boolean) {
     setError(null);
+    setResent(false);
     setBusy(true);
     try {
       await api.requestOtp(id);
       setIdentity(id);
+      if (again) {
+        setCode('');
+        setResent(true);
+      }
     } catch (e) {
       setError(e instanceof ApiError && e.code === 'NETWORK' ? t('results.offline_body') : e instanceof ApiError && e.code === 'PHONE_SIGNIN_OFF' ? t('auth.phone_off') : e instanceof ApiError && e.code === 'SEND_FAILED' ? t('auth.send_failed') : e instanceof ApiError && e.code === 'TOO_MANY_REQUESTS' ? t('auth.too_many') : t('results.error_body'));
     } finally {
@@ -46,12 +55,13 @@ export default function Login() {
   async function verify() {
     if (!identity) return;
     setError(null);
+    setResent(false);
     setBusy(true);
     try {
       const res = await api.verifyOtp(identity, code.trim());
       signIn({ token: res.token, refresh_token: res.refresh_token }, res.identity); // the navigator then shows the inbox
     } catch (e) {
-      setError(e instanceof ApiError && e.code === 'INVALID_OTP' ? t('auth.invalid_code') : e instanceof ApiError && e.code === 'NOT_STAFF' ? t('auth.not_staff') : t('results.error_body'));
+      setError(e instanceof ApiError && e.code === 'INVALID_OTP' ? t('auth.invalid_code_resend') : e instanceof ApiError && e.code === 'NOT_STAFF' ? t('auth.not_staff') : t('results.error_body'));
       setBusy(false);
     }
   }
@@ -125,10 +135,12 @@ export default function Login() {
                 onSubmitEditing={verify}
               />
               <Button title={t('auth.verify')} onPress={verify} loading={busy} disabled={code.length < 6} style={{ marginTop: spacing.xl }} />
+              {resent ? <T variant="small" color={colors.success} style={{ marginTop: spacing.md, textAlign: 'center' }}>✓ {t('auth.resent')}</T> : null}
+              <Button variant="ghost" title={t('auth.resend')} onPress={() => request(identity, true)} disabled={busy} style={{ marginTop: spacing.sm }} />
               <Button
                 variant="ghost"
                 title={t(identity.type === 'email' ? 'auth.change_email' : 'auth.change_number')}
-                onPress={() => { setIdentity(null); setCode(''); setError(null); }}
+                onPress={() => { setIdentity(null); setCode(''); setError(null); setResent(false); }}
                 style={{ marginTop: spacing.sm }}
               />
             </>

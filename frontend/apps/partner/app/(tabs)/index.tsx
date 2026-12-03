@@ -11,6 +11,8 @@ import { AwaitingCard, BookingRow } from '../../src/BookingCards';
 import { DeclineSheet } from '../../src/DeclineSheet';
 import { HeaderBand, StatTile } from '../../src/HeaderBand';
 import { useInbox } from '../../src/queries';
+import { StaleNotice } from '../../src/StaleNotice';
+import { hotelHeading } from '../../src/hotelHeading';
 import { useAnswers } from '../../src/useAnswers';
 
 export default function Inbox() {
@@ -33,7 +35,7 @@ export default function Inbox() {
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
         refreshControl={<RefreshControl refreshing={inbox.isRefetching && !busyId} onRefresh={refresh} tintColor={colors.primary} />}
       >
-        <HeaderBand eyebrow={inbox.data?.property.name ?? ''} title={t('partner.tab_bookings')}>
+        <HeaderBand eyebrow={hotelHeading(inbox.data, t)} title={t('partner.tab_bookings')}>
           {inbox.data ? (
             <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md }}>
               <StatTile icon="timer-outline" value={waiting.length} label={t('partner.stat_waiting')} alert />
@@ -44,13 +46,14 @@ export default function Inbox() {
         </HeaderBand>
         <View style={{ padding: spacing.lg }}>
 
+        {inbox.isError && inbox.data ? <StaleNotice error={inbox.error} onRetry={() => inbox.refetch()} /> : null}
         {inbox.isPending ? (
           <View style={{ marginTop: spacing.lg, gap: spacing.md }}>
             <Skeleton height={176} radius={radius.lg} />
             <Skeleton height={96} radius={radius.md} />
             <Skeleton height={96} radius={radius.md} />
           </View>
-        ) : inbox.isError ? (
+        ) : inbox.isError && !inbox.data ? (
           <EmptyState
             icon="⚠️"
             title={t(inbox.error instanceof ApiError && inbox.error.code === 'NETWORK' ? 'results.offline_title' : 'results.error_title')}
@@ -87,7 +90,7 @@ export default function Inbox() {
                 <T variant="h3" style={{ marginBottom: spacing.sm }}>{t('partner.upcoming_title')}</T>
                 {others.map((b, i) => (
                   <Animated.View key={b.id} layout={LinearTransition.duration(260)} entering={FadeInDown.delay(Math.min(i, 6) * 70).duration(380)}>
-                    <BookingRow b={b} onOpen={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } })} />
+                    <BookingRow b={b} note={errors[b.id] || null} onOpen={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } })} />
                   </Animated.View>
                 ))}
               </View>
@@ -98,6 +101,7 @@ export default function Inbox() {
       </ScrollView>
 
       <DeclineSheet
+        unpaid={!!declining && declining.balance_due_santim > 0}
         visible={!!declining}
         busy={!!declining && busyId === declining.id}
         onClose={() => setDeclining(null)}

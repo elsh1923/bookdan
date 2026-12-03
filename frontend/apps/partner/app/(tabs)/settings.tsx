@@ -10,6 +10,7 @@ import { AlertsChecklist } from '../../src/AlertsChecklist';
 import { AlertPreferences } from '../../src/AlertPreferences';
 import { useAuth } from '../../src/auth';
 import { useInbox } from '../../src/queries';
+import { hotelHeading } from '../../src/hotelHeading';
 import { endSession } from '../../src/session';
 import { usePrefs } from '../../src/store';
 
@@ -24,12 +25,12 @@ export default function Settings() {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ paddingBottom: spacing.xxl }}>
-        <HeaderBand eyebrow={inbox.data?.property.name ?? ''} title={t('partner.settings_title')} />
+        <HeaderBand eyebrow={hotelHeading(inbox.data, t)} title={t('partner.settings_title')} />
         <View style={{ padding: spacing.lg }}>
 
         <Reveal index={1}>
           <T variant="label" color={colors.muted} style={{ marginTop: spacing.xl }}>{t('partner.hotel').toUpperCase()}</T>
-          <T variant="h3" style={{ marginTop: spacing.xs }}>{inbox.data?.property.name ?? '—'}</T>
+          <T variant="h3" style={{ marginTop: spacing.xs }}>{hotelHeading(inbox.data, t) || '—'}</T>
         </Reveal>
 
         <PressableScale scaleTo={0.98} onPress={() => router.push('/support')} accessibilityRole="button" style={{ marginTop: spacing.xl, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line }}>

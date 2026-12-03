@@ -348,8 +348,10 @@ type bookingOut struct {
 	// PartiallyRefunded is the part of the payment already returned while the booking stands (a dispute settled in part, or a goodwill credit).
 	PartiallyRefunded int64 `json:"partially_refunded_santim"`
 	// A payment that arrived after the hold had ended: the room was already released, so this much goes back. 0 otherwise.
-	LateRefund     int64 `json:"late_refund_santim"`
-	CanChangeDates bool  `json:"can_change_dates"`
+	LateRefund int64 `json:"late_refund_santim"`
+	// The request was declined because the hotel did not answer in time.
+	NoAnswer       bool `json:"hotel_did_not_answer"`
+	CanChangeDates bool `json:"can_change_dates"`
 	// A change of dates waiting for its payment (the difference to pay): the new dates and the payment page. Only on the single-booking view.
 	PendingDateChange *pendingChange `json:"pending_date_change"`
 	OriginalCheckIn   *string        `json:"original_check_in"`
@@ -383,7 +385,8 @@ const bookingSelect = `
 	       (SELECT dt.id FROM support_tickets dt WHERE dt.booking_id = b.id AND dt.kind = 'dispute' ORDER BY dt.created_at DESC LIMIT 1),
 	       b.date_changes, b.original_check_in, b.original_check_out,
 	       COALESCE((SELECT sum(r.amount_santim) FROM partial_refunds r WHERE r.booking_id = b.id), 0)::bigint,
-	       COALESCE((SELECT sum(lp.amount_santim) FROM payments lp WHERE lp.booking_id = b.id AND lp.kind <> 'date_change' AND lp.status IN ('succeeded', 'refunded')), 0)::bigint
+	       COALESCE((SELECT sum(lp.amount_santim) FROM payments lp WHERE lp.booking_id = b.id AND lp.kind <> 'date_change' AND lp.status IN ('succeeded', 'refunded')), 0)::bigint,
+	       coalesce(b.decline_reason, '') = 'no_response'
 	FROM bookings b JOIN properties p ON p.id = b.property_id JOIN room_types rt ON rt.id = b.room_type_id
 	LEFT JOIN reviews rv ON rv.booking_id = b.id LEFT JOIN coupons cp ON cp.id = b.coupon_id`
 
@@ -401,7 +404,7 @@ func (s *Server) scanBooking(row pgx.Row) (bookingOut, error) {
 	if err := row.Scan(&b.ID, &b.Reference, &b.Status, &b.PropertyID, &b.PropertyName, &b.PropertyPhone, &b.Address, &b.RoomName,
 		&in, &out, &b.Guests, &b.Rooms, &b.GuestName, &b.Total, &b.Currency, &b.PaymentMethod, &b.PayAtHotel, &hold, &b.Payment,
 		&paid, &b.RefundSantim, &reviewRating, &reviewText, &replyText, &replyAt, &b.CheckInTime, &b.CheckOutTime,
-		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded, &onlinePaid); err != nil {
+		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded, &onlinePaid, &b.NoAnswer); err != nil {
 		return b, err
 	}
 	if !phoneVisible(b.Status) {

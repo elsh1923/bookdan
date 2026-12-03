@@ -175,12 +175,14 @@ func (s *Server) partnerBookings(w http.ResponseWriter, r *http.Request) error {
 			ID   string `json:"id"`
 			Name string `json:"name"`
 		} `json:"property"`
+		// HotelCount lets the app say "2 hotels" in the reader's language; Property.Name carries the English form for older apps.
+		HotelCount int              `json:"hotel_count"`
 		Items      []partnerBooking `json:"items"`
 		NextCursor *string          `json:"next_cursor"`
 	}{httpx.NowMeta(), struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
-	}{propID, propName}, items, next})
+	}{propID, propName}, len(propIDs), items, next})
 	return nil
 }
 
