@@ -730,8 +730,19 @@ func (s *Server) adminUpdate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if in.Unlock || (in.Disabled != nil && !*in.Disabled) {
+		s.forgetAdminTries(ctx, id)
+	}
 	respond(w, http.StatusOK, httpx.NowMeta())
 	return nil
+}
+
+// forgetAdminTries clears the sign-in tries counted for an admin's email (see loginLimiter.forget).
+func (s *Server) forgetAdminTries(ctx context.Context, id string) {
+	var email string
+	if err := s.pool.QueryRow(ctx, `SELECT lower(email) FROM users WHERE id = $1`, id).Scan(&email); err == nil {
+		s.adminLimit.forget(email)
+	}
 }
 
 // adminResetPassword gives an admin a new generated password (shown once) that they must replace, and ends their sessions.
@@ -761,6 +772,7 @@ func (s *Server) adminResetPassword(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
+	s.forgetAdminTries(ctx, id)
 	respond(w, http.StatusOK, struct {
 		httpx.Meta
 		Password string `json:"temporary_password"`

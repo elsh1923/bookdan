@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -52,6 +53,18 @@ func (l *loginLimiter) allow(key string, now time.Time) bool {
 	}
 	l.m[key] = append(recent, now)
 	return true
+}
+
+// forget clears the tries made for one email from every address: a super admin who unlocks an account or resets its password lets the
+// person sign in at once, instead of waiting out the 10 minutes their own tries (some made while locked) started.
+func (l *loginLimiter) forget(email string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for k := range l.m {
+		if strings.HasSuffix(k, "|"+email) {
+			delete(l.m, k)
+		}
+	}
 }
 
 // adminEnabled says whether the admin page is on: the first-time shared password is set, hotel owners may use it, or someone has an admin account.

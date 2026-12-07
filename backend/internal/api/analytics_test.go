@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -114,5 +115,51 @@ func TestTheAdminDashboardCountsTheFunnelTheMoneyAndHowHotelsAnswer(t *testing.T
 	}
 	if r := hotel.do("GET", "/admin/analytics", nil); r.status != 401 && r.status != 403 {
 		t.Errorf("a hotel cannot read it: %d", r.status)
+	}
+}
+
+func TestABookingPutBackAfterARelocationIsNotSoldTwice(t *testing.T) {
+	n := time.Now().UnixNano()
+	admin := adminClient(t)
+	hotel := hotelFor(t)
+	g, _ := supportGuest(t, "anr")
+	id, _, _, _ := confirmedBooking(t, g, hotel, 127, 129, fmt.Sprintf("anr-%d", n))
+	// It was confirmed three days ago, so today's figures do not include it.
+	// (The events table is append-only; only this test steps around that, inside one transaction.)
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	for _, q := range []string{`SET LOCAL session_replication_role = replica`, `UPDATE booking_events SET created_at = now() - interval '3 days' WHERE booking_id = '`+id+`' AND to_status = 'CONFIRMED'`} {
+		if _, err := tx.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before := analyticsOf(t, admin, 1)
+
+	// The hotel says it cannot host the guest, then support puts the booking back: the hotel can host after all.
+	if r := hotel.do("POST", "/partner/bookings/"+id+"/relocate", map[string]string{"reason": "maintenance"}); r.status != 200 {
+		t.Fatalf("relocate: %d %s", r.status, r.raw)
+	}
+	var tid string
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM support_tickets WHERE booking_id = $1 AND kind = 'relocation'`, id).Scan(&tid); err != nil {
+		t.Fatal(err)
+	}
+	if r := admin.do("POST", "/admin/support/tickets/"+tid+"/relocation", map[string]string{"outcome": "restored", "note": "The repair is done, the room is ready"}); r.status != 200 {
+		t.Fatalf("restore: %d %s", r.status, r.raw)
+	}
+	if s := bookingStatus(g, id); s != "CONFIRMED" {
+		t.Fatalf("the booking is confirmed again: %s", s)
+	}
+	after := analyticsOf(t, admin, 1)
+	for _, k := range []string{"confirmed", "gmv_santim", "confirmed_paid_online"} {
+		if d := num(after, k) - num(before, k); d != 0 {
+			t.Errorf("%s must not grow when a booking is put back: +%d", k, d)
+		}
 	}
 }

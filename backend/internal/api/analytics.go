@@ -101,7 +101,9 @@ func (s *Server) adminAnalytics(w http.ResponseWriter, r *http.Request) error {
 	count(&a.Quotes, `SELECT count(*)::int FROM quotes WHERE `+day("created_at"))
 	count(&a.Holds, `SELECT count(*)::int FROM bookings WHERE `+day("created_at"))
 	count(&a.Paid, `SELECT count(*)::int FROM bookings WHERE paid_at IS NOT NULL AND `+day("paid_at"))
-	count(&a.Confirmed, `SELECT count(DISTINCT booking_id)::int FROM booking_events WHERE to_status = 'CONFIRMED' AND `+day("created_at"))
+	// Confirmed means the hotel said yes to a request (from PAID_AWAITING_HOTEL): a booking put back to confirmed later, after a relocation
+	// was undone, is not counted (or its price added) a second time.
+	count(&a.Confirmed, `SELECT count(DISTINCT booking_id)::int FROM booking_events WHERE from_status = 'PAID_AWAITING_HOTEL' AND to_status = 'CONFIRMED' AND `+day("created_at"))
 	count(&a.Completed, `SELECT count(DISTINCT booking_id)::int FROM booking_events WHERE to_status = 'COMPLETED' AND `+day("created_at"))
 	count(&a.Expired, `SELECT count(*)::int FROM bookings WHERE status = 'EXPIRED' AND `+day("created_at"))
 	count(&a.Declined, `SELECT count(*)::int FROM bookings WHERE status = 'DECLINED_REFUNDED' AND coalesce(decline_reason, '') <> 'no_response' AND paid_at IS NOT NULL AND `+day("paid_at"))
@@ -111,9 +113,9 @@ func (s *Server) adminAnalytics(w http.ResponseWriter, r *http.Request) error {
 	count(&a.CancelledAdmin, `SELECT count(*)::int FROM bookings WHERE cancelled_by = 'admin' AND `+day("cancelled_at"))
 	count(&a.NoShows, `SELECT count(DISTINCT booking_id)::int FROM booking_events WHERE to_status = 'NO_SHOW' AND `+day("created_at"))
 	count(&a.NewGuests, `SELECT count(*)::int FROM users WHERE role = 'guest' AND status = 'active' AND `+day("created_at"))
-	count(&a.RepeatGuests, `SELECT count(*)::int FROM (SELECT b.user_id FROM bookings b JOIN booking_events e ON e.booking_id = b.id AND e.to_status = 'CONFIRMED' AND `+day("e.created_at")+` GROUP BY b.user_id HAVING count(DISTINCT b.id) > 1) x`)
-	count(&a.PaidOnline, `SELECT count(DISTINCT e.booking_id)::int FROM booking_events e JOIN bookings b ON b.id = e.booking_id WHERE e.to_status = 'CONFIRMED' AND b.payment_method <> 'pay_at_hotel' AND `+day("e.created_at"))
-	count(&a.PaidAtHotel, `SELECT count(DISTINCT e.booking_id)::int FROM booking_events e JOIN bookings b ON b.id = e.booking_id WHERE e.to_status = 'CONFIRMED' AND b.payment_method = 'pay_at_hotel' AND `+day("e.created_at"))
+	count(&a.RepeatGuests, `SELECT count(*)::int FROM (SELECT b.user_id FROM bookings b JOIN booking_events e ON e.booking_id = b.id AND e.from_status = 'PAID_AWAITING_HOTEL' AND to_status = 'CONFIRMED' AND `+day("e.created_at")+` GROUP BY b.user_id HAVING count(DISTINCT b.id) > 1) x`)
+	count(&a.PaidOnline, `SELECT count(DISTINCT e.booking_id)::int FROM booking_events e JOIN bookings b ON b.id = e.booking_id WHERE e.from_status = 'PAID_AWAITING_HOTEL' AND to_status = 'CONFIRMED' AND b.payment_method <> 'pay_at_hotel' AND `+day("e.created_at"))
+	count(&a.PaidAtHotel, `SELECT count(DISTINCT e.booking_id)::int FROM booking_events e JOIN bookings b ON b.id = e.booking_id WHERE e.from_status = 'PAID_AWAITING_HOTEL' AND to_status = 'CONFIRMED' AND b.payment_method = 'pay_at_hotel' AND `+day("e.created_at"))
 	count(&a.OpenSupport, `SELECT count(*)::int FROM support_tickets WHERE status <> 'closed' AND kind IN ('question', 'problem') AND $1::date IS NOT NULL AND $2::date IS NOT NULL`)
 	count(&a.OpenDisputes, `SELECT count(*)::int FROM support_tickets WHERE status <> 'closed' AND kind = 'dispute' AND $1::date IS NOT NULL AND $2::date IS NOT NULL`)
 	count(&a.OpenRelocations, `SELECT count(*)::int FROM support_tickets WHERE status <> 'closed' AND kind = 'relocation' AND $1::date IS NOT NULL AND $2::date IS NOT NULL`)
@@ -126,7 +128,7 @@ func (s *Server) adminAnalytics(w http.ResponseWriter, r *http.Request) error {
 	// Money. GMV is the total price of the bookings the hotels confirmed in the period.
 	if err := s.pool.QueryRow(ctx, `SELECT coalesce(sum(b.total_santim), 0)::bigint, coalesce(sum(b.discount_santim), 0)::bigint, coalesce(avg(b.total_santim), 0)::bigint,
 			coalesce(avg((b.check_out - b.check_in)::numeric), 0)::float8
-		FROM bookings b WHERE b.id IN (SELECT booking_id FROM booking_events WHERE to_status = 'CONFIRMED' AND `+day("created_at")+`)`, from, to).Scan(&a.GMV, &a.Discounts, &a.AvgBooking, &a.AvgNights); err != nil {
+		FROM bookings b WHERE b.id IN (SELECT booking_id FROM booking_events WHERE from_status = 'PAID_AWAITING_HOTEL' AND to_status = 'CONFIRMED' AND `+day("created_at")+`)`, from, to).Scan(&a.GMV, &a.Discounts, &a.AvgBooking, &a.AvgNights); err != nil {
 		return err
 	}
 	if err := s.pool.QueryRow(ctx, `SELECT coalesce(-sum(e.amount_santim) FILTER (WHERE e.account_code = 'commission_revenue'), 0)::bigint,
@@ -142,8 +144,8 @@ func (s *Server) adminAnalytics(w http.ResponseWriter, r *http.Request) error {
 	// A point for every day of the period, also the quiet ones.
 	rows, err := s.pool.Query(ctx, `SELECT d::date,
 			(SELECT count(*)::int FROM bookings b WHERE (b.created_at AT TIME ZONE 'Africa/Addis_Ababa')::date = d::date),
-			(SELECT count(DISTINCT e.booking_id)::int FROM booking_events e WHERE e.to_status = 'CONFIRMED' AND (e.created_at AT TIME ZONE 'Africa/Addis_Ababa')::date = d::date),
-			(SELECT coalesce(sum(b.total_santim), 0)::bigint FROM bookings b WHERE b.id IN (SELECT booking_id FROM booking_events e WHERE e.to_status = 'CONFIRMED' AND (e.created_at AT TIME ZONE 'Africa/Addis_Ababa')::date = d::date))
+			(SELECT count(DISTINCT e.booking_id)::int FROM booking_events e WHERE e.from_status = 'PAID_AWAITING_HOTEL' AND to_status = 'CONFIRMED' AND (e.created_at AT TIME ZONE 'Africa/Addis_Ababa')::date = d::date),
+			(SELECT coalesce(sum(b.total_santim), 0)::bigint FROM bookings b WHERE b.id IN (SELECT booking_id FROM booking_events e WHERE e.from_status = 'PAID_AWAITING_HOTEL' AND to_status = 'CONFIRMED' AND (e.created_at AT TIME ZONE 'Africa/Addis_Ababa')::date = d::date))
 		FROM generate_series($1::date, $2::date, '1 day') d ORDER BY d`, from, to)
 	if err != nil {
 		return err
@@ -170,7 +172,7 @@ func (s *Server) adminAnalytics(w http.ResponseWriter, r *http.Request) error {
 		  FROM bookings b WHERE b.paid_at IS NOT NULL AND `+day("b.paid_at")+`
 		), conf AS (
 		  SELECT b.property_id, count(*)::int AS n, coalesce(sum(b.total_santim), 0)::bigint AS gmv
-		  FROM bookings b WHERE b.id IN (SELECT booking_id FROM booking_events WHERE to_status = 'CONFIRMED' AND `+day("created_at")+`) GROUP BY b.property_id
+		  FROM bookings b WHERE b.id IN (SELECT booking_id FROM booking_events WHERE from_status = 'PAID_AWAITING_HOTEL' AND to_status = 'CONFIRMED' AND `+day("created_at")+`) GROUP BY b.property_id
 		)
 		SELECT p.id, p.name, coalesce(c.n, 0), coalesce(c.gmv, 0),
 		       count(r.status)::int,

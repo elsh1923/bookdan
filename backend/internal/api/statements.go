@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -217,6 +218,13 @@ func isNumber(v string) bool {
 }
 
 // statementCSV is the statement as a spreadsheet: a header, one row per stay, then the totals. Amounts are in birr.
+// statusWords is how a booking's status reads in a statement the hotel opens in Excel.
+var statusWords = map[string]string{"CHECKED_IN": "Checked in", "COMPLETED": "Completed", "NO_SHOW": "No-show", "DISPUTED": "Disputed",
+	"CONFIRMED": "Confirmed", "CANCELLED_REFUNDED": "Cancelled, refunded", "DECLINED_REFUNDED": "Declined", "NEEDS_RELOCATION": "Needs a new hotel"}
+
+// csvBOM starts a downloaded statement so Excel reads it as UTF-8: guests' names may be written in Amharic.
+const csvBOM = "\xEF\xBB\xBF"
+
 func statementCSV(st statementOut) string {
 	var b strings.Builder
 	row := func(cells ...string) {
@@ -237,7 +245,7 @@ func statementCSV(st statementOut) string {
 		if l.Method == "pay_at_hotel" {
 			how = "paid at the hotel"
 		}
-		row(l.Date, l.Reference, l.Guest, fmt.Sprint(l.Nights), how, l.Status, birr(l.Gross), birr(l.Discount), birr(l.Commission), birr(l.VAT), birr(l.Net))
+		row(l.Date, l.Reference, l.Guest, fmt.Sprint(l.Nights), how, cmp.Or(statusWords[l.Status], l.Status), birr(l.Gross), birr(l.Discount), birr(l.Commission), birr(l.VAT), birr(l.Net))
 	}
 	row()
 	row("Online bookings: the guests paid BookDan", birr(st.OnlineGross))
@@ -275,7 +283,7 @@ func respondStatements(w http.ResponseWriter, r *http.Request, list []statementO
 	if r.URL.Query().Get("format") == "csv" && len(list) == 1 {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="bookdan-statement-`+list[0].Month+`.csv"`)
-		_, _ = w.Write([]byte(statementCSV(list[0])))
+		_, _ = w.Write([]byte(csvBOM + statementCSV(list[0])))
 		return
 	}
 	respond(w, http.StatusOK, struct {
@@ -421,6 +429,13 @@ func (s *Server) adminRecordReceipt(w http.ResponseWriter, r *http.Request) erro
 				return errNotFound
 			}
 			return err
+		}
+		var dup bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM hotel_receipts WHERE property_id = $1 AND lower(reference) = lower($2))`, id, in.Reference).Scan(&dup); err != nil {
+			return err
+		}
+		if dup {
+			return fail(http.StatusConflict, codeInvalidState, "A payment with the reference "+in.Reference+" is already recorded for this hotel")
 		}
 		bals, err := s.balances(ctx, tx, []string{id})
 		if err != nil {

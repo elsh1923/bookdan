@@ -311,6 +311,14 @@ func (s *Server) adminRecordPayout(w http.ResponseWriter, r *http.Request) error
 		if err := tx.QueryRow(ctx, `SELECT name FROM properties WHERE id = $1 FOR UPDATE`, id).Scan(&hotel); err != nil {
 			return err
 		}
+		// The same bank transfer written down twice (a double click, or two people at once) would pay the hotel twice on paper.
+		var dup bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM hotel_payouts WHERE property_id = $1 AND lower(reference) = lower($2))`, id, in.Reference).Scan(&dup); err != nil {
+			return err
+		}
+		if dup {
+			return fail(http.StatusConflict, codeInvalidState, "A payout with the reference "+in.Reference+" is already recorded for this hotel")
+		}
 		if err := tx.QueryRow(ctx, `SELECT payout_method FROM hotel_business WHERE property_id = $1`, id).Scan(&method); err != nil {
 			if err == pgx.ErrNoRows {
 				return fail(http.StatusConflict, codeInvalidState, "Add the hotel's business and payout details first")

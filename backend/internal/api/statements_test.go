@@ -153,6 +153,10 @@ func TestAMonthlyStatementReconcilesAndHandsOverASafeCSV(t *testing.T) {
 	if req.status != 200 || !strings.Contains(csv, "BookDan statement") || !strings.Contains(csv, "Closing balance") {
 		t.Fatalf("csv: %d %s", req.status, csv)
 	}
+	// It starts with the mark that makes Excel read it as UTF-8 (names may be in Amharic), and statuses read as words.
+	if !strings.HasPrefix(csv, "\xEF\xBB\xBF") || strings.Contains(csv, ",COMPLETED,") || !strings.Contains(csv, ",Completed,") {
+		t.Errorf("a spreadsheet-friendly CSV: %q", csv[:min(len(csv), 300)])
+	}
 	if strings.Contains(csv, ",=HYPERLINK") || strings.Contains(csv, "\"=HYPERLINK") {
 		t.Errorf("a cell that starts like a formula is defused: %s", csv)
 	}

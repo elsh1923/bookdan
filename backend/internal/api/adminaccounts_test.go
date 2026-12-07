@@ -193,9 +193,14 @@ func TestAnAdminAccountIsLockedAfterTooManyWrongPasswords(t *testing.T) {
 	if !strings.Contains(string(list.raw), "\"locked\":true") {
 		t.Errorf("the list shows who is locked: %s", list.raw)
 	}
+	// Trying again while locked uses up the per-address limit too (8 tries in 10 minutes)...
+	for i := 0; i < 3; i++ {
+		adminSignIn(t, email, strongPassword, "")
+	}
 	if r := boot.do("PUT", "/admin/admins/"+id, map[string]any{"unlock": true}); r.status != 200 {
 		t.Fatalf("unlock: %d %s", r.status, r.raw)
 	}
+	// ...but once a super admin unlocks the account, the person gets in at once.
 	if l := adminSignIn(t, email, strongPassword, ""); l.status != 200 {
 		t.Fatalf("after unlocking: %d %s", l.status, l.raw)
 	}

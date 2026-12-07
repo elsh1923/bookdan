@@ -163,7 +163,7 @@
   function activeNav() {
     var hsh = location.hash || '#/';
     if (hsh.indexOf('#/hotel/') === 0) return '#/';
-    if (hsh.indexOf('#/support/') === 0) return '#/support';
+    if (hsh.indexOf('#/support/') === 0 || hsh.indexOf('#/support?') === 0) return '#/support';
     return hsh;
   }
   function shell(content) {
@@ -636,6 +636,8 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
   }
 
   // ---- payouts (platform admin): who is owed what, and recording a transfer that was made
+  // An amount in its own currency (a payment issue can be in a currency other than birr).
+  function money(santim, cur) { cur = cur || 'ETB'; return cur + ' ' + ((santim || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function etb(santim) { return 'ETB ' + (santim / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   var METHODS = { telebirr: 'Telebirr', cbe_birr: 'CBE Birr', bank_transfer: 'Bank transfer' };
 
@@ -706,7 +708,8 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         field('To pay now', h('strong', {}, etb(x.to_pay_santim))),
         field('After check-in (not payable yet)', h('span', {}, etb(x.upcoming_santim))),
         x.held_santim ? field('On hold (new hotel or dispute)', h('span', {}, etb(x.held_santim))) : null,
-        field('Paid so far', h('span', {}, etb(x.paid_santim) + (x.last_paid_at ? ' · last ' + when(x.last_paid_at) : '')))),
+        field('Paid so far', h('span', {}, etb(x.paid_santim) + (x.last_paid_at ? ' · last ' + when(x.last_paid_at) : ''))),
+        x.received_santim ? field('Received from the hotel', h('span', {}, etb(x.received_santim))) : null),
       x.has_business ? null : h('p', { class: 'muted' }, 'Add the hotel\'s business and payout details (hotel page, Business tab) before paying it.'),
       x.owes_santim > 0 ? receiptBlock(x, reload) : null,
       statementBlock(x),
@@ -781,11 +784,12 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
   }
 
   function couponsView() {
+    var edit = can('coupons_write'); // super admins; the others only read
     var holder = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
     function load() {
       call('GET', '/admin/coupons').then(function (res) {
         clear(holder);
-        if (!res.coupons.length) add(holder, h('div', { class: 'card' }, h('p', {}, 'No coupons yet. Create the first one below.')));
+        if (!res.coupons.length) add(holder, h('div', { class: 'card' }, h('p', {}, edit ? 'No coupons yet. Create the first one below.' : 'No coupons yet.')));
         res.coupons.forEach(function (c) {
           var btn = h('button', { class: 'secondary', onclick: function () {
             btn.disabled = true;
@@ -793,6 +797,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
               starts_on: c.starts_on || '', ends_on: c.ends_on || '', max_uses: c.max_uses, per_user_limit: c.per_user_limit, first_booking_only: c.first_booking_only, property_id: c.property_id || '', active: !c.active })
               .then(saved('Saved.', load), function (e) { btn.disabled = false; alert(e.message); });
           } }, c.active ? 'Switch off' : 'Switch on');
+          if (!edit) btn = null;
           add(holder, h('div', { class: 'card' }, h('div', { class: 'row between' },
             h('div', {}, h('h3', {}, c.code), h('div', { class: 'soft' }, couponRule(c)), h('div', { class: 'muted' }, 'Used ' + c.uses + ' time' + (c.uses === 1 ? '' : 's') + ' · BookDan paid ' + birr(c.discounted_santim) + ' ETB in discounts')),
             h('div', {}, h('span', { class: 'chip ' + (c.active ? 'active' : 'hidden') }, c.active ? 'On' : 'Off'), ' ', btn))));
@@ -836,7 +841,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       h('div', { class: 'field' }, btn), out);
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Coupons'),
       h('p', { class: 'soft' }, 'The discount comes off the room price before VAT. BookDan pays for it: the hotel still receives its full share. Coupons work with online payment only.'),
-      holder, h('div', { class: 'card' }, h('h3', {}, 'Create a coupon'), form)));
+      holder, edit ? h('div', { class: 'card' }, h('h3', {}, 'Create a coupon'), form) : h('p', { class: 'muted' }, 'Only a super admin can create or switch off coupons.')));
   }
 
   // ---- payment issues (platform admin): payments a person must look at
@@ -852,7 +857,11 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
             h('div', { class: 'row between' }, h('h3', {}, i.booking_code + ' · ' + i.hotel),
               h('span', { class: 'chip ' + (i.resolved_at ? 'active' : 'draft') }, i.resolved_at ? 'Resolved' : 'Needs a person')),
             h('p', {}, 'Guest: ' + i.guest_name),
-            h('p', {}, 'Asked: ' + etb(d.asked_santim) + ' · the gateway reports: ' + etb(d.paid_santim) + ' ' + (d.paid_currency || '')),
+            h('p', {}, 'Asked: ' + money(d.asked_santim, d.asked_currency) + ' · the gateway reports: ' + money(d.paid_santim, d.paid_currency) +
+              (d.paid_currency === d.asked_currency && d.paid_santim < d.asked_santim ? ' (' + money(d.asked_santim - d.paid_santim, d.asked_currency) + ' short)' :
+               d.paid_currency === d.asked_currency && d.paid_santim > d.asked_santim ? ' (' + money(d.paid_santim - d.asked_santim, d.asked_currency) + ' too much)' :
+               d.paid_currency !== d.asked_currency ? ' (wrong currency)' : '')),
+            d.gateway_ref ? h('p', { class: 'muted' }, 'Gateway reference: ' + d.gateway_ref) : null,
             h('p', { class: 'muted' }, 'Raised ' + when(i.created_at) + (i.resolved_at ? ' · resolved by ' + i.resolved_by + ': ' + i.note : '')));
           if (!i.resolved_at) {
             var note = h('input', { placeholder: 'What did you decide? For example: refunded the guest and called them', maxlength: '1000' });
@@ -885,12 +894,26 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     refunded_partial_hotel_pays: 'Refunded in part, the hotel pays', refunded_partial_platform_pays: 'Refunded in part, BookDan pays', withdrawn: 'Withdrawn by the guest',
     relocation_restored: 'Restored: the hotel can host after all', relocation_refunded: 'Refunded in full, the hotel pays' };
   function day(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
+  // What the Support list can show; the counts on Analytics link to the matching choice (#/support?show=dispute).
+  var supportShows = [['waiting', 'Not closed yet'], ['requests', 'Questions and problems'], ['dispute', 'Disputes'], ['relocation', 'Guests to move'], ['all', 'Everything, closed too']];
+  function supportShown(t, show) {
+    if (show === 'all') return true;
+    if (t.status === 'closed') return false;
+    if (show === 'requests') return t.kind === 'question' || t.kind === 'problem';
+    if (show === 'dispute' || show === 'relocation') return t.kind === show;
+    return true;
+  }
   function supportView() {
+    var m = /[?&]show=([a-z]+)/.exec(location.hash);
+    var show = m && supportShows.some(function (x) { return x[0] === m[1]; }) ? m[1] : 'all';
+    var pick = h('select', { onchange: function () { go(pick.value === 'all' ? '#/support' : '#/support?show=' + pick.value); } });
+    supportShows.forEach(function (x) { add(pick, h('option', { value: x[0], selected: x[0] === show ? 'selected' : null }, x[1])); });
     var holder = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
     call('GET', '/admin/support/tickets').then(function (res) {
       clear(holder);
-      if (!res.tickets.length) { add(holder, h('div', { class: 'card' }, h('p', {}, 'No support requests yet.'))); return; }
-      res.tickets.forEach(function (t) {
+      var list = res.tickets.filter(function (t) { return supportShown(t, show); });
+      if (!list.length) { add(holder, h('div', { class: 'card' }, h('p', {}, res.tickets.length ? 'Nothing to show here.' : 'No support requests yet.'))); return; }
+      list.forEach(function (t) {
         var label = t.status === 'open' ? 'Needs an answer' : t.status === 'answered' ? 'Waiting for the guest' : 'Closed';
         add(holder, h('div', { class: 'card', style: 'cursor:pointer', onclick: function () { go('#/support/' + t.id); } },
           h('div', { class: 'row between' }, h('h3', {}, t.subject), h('span', { class: 'chip ' + (t.status === 'open' ? 'draft' : 'active') }, label)),
@@ -899,7 +922,8 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       });
     }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Support'),
-      h('p', { class: 'soft' }, 'Questions and problems from guests and hotels, newest activity first. Open one to answer it. They are emailed your answer.'), holder));
+      h('p', { class: 'soft' }, 'Questions and problems from guests and hotels, newest activity first. Open one to answer it. They are emailed your answer.'),
+      h('div', { class: 'field' }, h('label', {}, 'Show'), pick), holder));
   }
 
   function ticketView(id) {
@@ -1034,22 +1058,26 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     var holder = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
     var note = h('div', {});
     var force = h('input', { type: 'checkbox' });
+    var edit = can('rates_write'); // finance and super admins; the others only read
     function load() {
       call('GET', '/admin/rates').then(function (res) {
         clear(holder);
         var byCur = {};
         res.rates.forEach(function (r) { byCur[r.currency] = r; });
-        if (res.feed) {
+        if (!edit) {
+          add(holder, h('p', { class: 'muted' }, 'Only a finance or super admin can change the rates.'));
+        } else if (res.feed) {
+          var fetchBtn;
           add(holder, h('div', { class: 'card' },
             h('h3', {}, 'Fetch current rates'),
             h('p', { class: 'soft' }, 'Fills every currency nobody typed (and any rate that went out of date) from a public exchange-rate feed. A rate you typed yourself is left alone, unless you tick the box. This also happens by itself once a day. Rates by ExchangeRate-API.'),
             h('label', { class: 'row' }, force, ' Replace the rates I typed as well'),
-            h('button', { onclick: function () {
-              clear(note);
+            fetchBtn = h('button', { onclick: function () {
+              clear(note); fetchBtn.disabled = true;
               call('POST', '/admin/rates/refresh', { force: force.checked }).then(function (r) {
                 add(note, msg('ok', r.written.length + ' rate' + (r.written.length === 1 ? '' : 's') + ' updated' + (r.left_alone.length ? ', ' + r.left_alone.length + ' typed rate' + (r.left_alone.length === 1 ? '' : 's') + ' left as they were' : '') + '.'));
                 load();
-              }, function (err) { add(note, msg('err', err.message)); });
+              }, function (err) { fetchBtn.disabled = false; add(note, msg('err', err.message)); });
             } }, 'Fetch current rates'), note));
         } else {
           add(holder, h('div', { class: 'card' }, h('p', { class: 'soft' }, 'The exchange-rate feed is switched off on this server (FX_FEED_URL is empty), so every rate is typed by hand.')));
@@ -1058,18 +1086,20 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         var body = h('tbody', {});
         res.supported.forEach(function (cur) {
           var r = byCur[cur];
-          var input = h('input', { type: 'number', step: '0.0001', min: '0.01', placeholder: 'Birr for 1 ' + cur, value: r ? String(r.birr_per_unit) : '', style: 'width:130px' });
+          var input = h('input', { type: 'number', step: '0.0001', min: '0.01', placeholder: 'Birr for 1 ' + cur, value: r ? String(r.birr_per_unit) : '', style: 'width:130px', disabled: !edit });
+          var saveBtn = edit ? h('button', { class: 'secondary', onclick: function () { save(false); } }, 'Save') : null;
           var out = h('div', {});
           function save(confirmed) {
-            clear(out);
+            clear(out); saveBtn.disabled = true;
             call('PUT', '/admin/rates/' + cur, { birr_per_unit: parseFloat(input.value), confirm: confirmed === true }).then(saved('Saved.', load), function (err) {
+              saveBtn.disabled = false;
               if (err.code === 'RATE_JUMP' && confirm(err.message + '\n\nSave it anyway?')) return save(true);
               add(out, msg('err', err.message));
             });
           }
           var status = !r ? h('span', { class: 'chip draft' }, 'Not set') : r.stale ? h('span', { class: 'chip draft' }, 'Out of date') : h('span', { class: 'chip active' }, 'Shown to guests');
           var by = r ? (r.updated_by && r.updated_by.indexOf('feed:') === 0 ? 'feed, ' : 'typed, ') + when(r.updated_at) : '';
-          add(body, h('tr', {}, h('td', {}, h('strong', {}, cur)), h('td', {}, input), h('td', {}, status), h('td', { class: 'soft' }, by), h('td', {}, h('button', { class: 'secondary', onclick: function () { save(false); } }, 'Save'), out)));
+          add(body, h('tr', {}, h('td', {}, h('strong', {}, cur)), h('td', {}, input), h('td', {}, status), h('td', { class: 'soft' }, by), h('td', {}, saveBtn, out)));
         });
         add(table, body);
         add(holder, h('div', { class: 'card', style: 'overflow-x:auto' }, table));
@@ -1097,7 +1127,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         add(table, body);
         var rt = h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Hotel'), h('th', {}, 'Booking'), h('th', {}, 'Guest'), h('th', {}, 'Status'))));
         var rb = h('tbody', {});
-        res.recent.forEach(function (c) { add(rb, h('tr', {}, h('td', {}, new Date(c.at).toLocaleString()), h('td', {}, c.hotel), h('td', {}, c.booking_code), h('td', {}, c.guest_name), h('td', {}, c.status))); });
+        res.recent.forEach(function (c) { add(rb, h('tr', {}, h('td', {}, new Date(c.at).toLocaleString()), h('td', {}, c.hotel), h('td', {}, c.booking_code), h('td', {}, c.guest_name), h('td', {}, bookingStatusLabel[c.status] || c.status))); });
         add(rt, rb);
         add(holder, h('div', { class: 'card', style: 'overflow-x:auto' }, h('h3', {}, 'By hotel'), table), h('div', { class: 'card', style: 'overflow-x:auto' }, h('h3', {}, 'Latest calls'), rt));
       }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
@@ -1362,14 +1392,14 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         clear(holder);
         var attention = [];
         if (a.open_payment_issues) attention.push(['Payment issues', a.open_payment_issues, '#/issues']);
-        if (a.open_disputes) attention.push(['Disputes', a.open_disputes, '#/support']);
-        if (a.open_relocations) attention.push(['Guests to move', a.open_relocations, '#/support']);
-        if (a.open_support_requests) attention.push(['Support requests', a.open_support_requests, '#/support']);
+        if (a.open_disputes) attention.push(['Disputes', a.open_disputes, '#/support?show=dispute']);
+        if (a.open_relocations) attention.push(['Guests to move', a.open_relocations, '#/support?show=relocation']);
+        if (a.open_support_requests) attention.push(['Support requests', a.open_support_requests, '#/support?show=requests']);
         add(holder,
           h('div', { class: 'card' }, h('h3', {}, 'Needs a person now'),
             attention.length ? h('div', { class: 'row' }, attention.map(function (x) { return h('button', { class: 'secondary', onclick: function () { go(x[2]); } }, x[0] + ': ' + x[1]); }))
-              : h('p', {}, 'Nothing is waiting. ' + a.awaiting_hotel_now + ' booking(s) wait for a hotel to answer.'),
-            attention.length ? h('p', { class: 'muted' }, a.awaiting_hotel_now + ' booking(s) wait for a hotel to answer.') : null),
+              : h('p', {}, 'Nothing is waiting. ' + (a.awaiting_hotel_now === 1 ? '1 booking waits' : a.awaiting_hotel_now + ' bookings wait') + ' for a hotel to answer.'),
+            attention.length ? h('p', { class: 'muted' }, (a.awaiting_hotel_now === 1 ? '1 booking waits' : a.awaiting_hotel_now + ' bookings wait') + ' for a hotel to answer.') : null),
           h('div', { style: 'display:flex;flex-wrap:wrap' },
             stat('Booking value (GMV)', etb(a.gmv_santim), 'confirmed by hotels'),
             stat('BookDan commission', etb(a.commission_santim), '+ VAT ' + etb(a.commission_vat_santim)),
@@ -1470,7 +1500,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     else if (location.hash === '#/coupons' && state.role === 'admin') add(app, couponsView());
     else if (location.hash === '#/loyalty' && state.role === 'admin') add(app, loyaltyView());
     else if (location.hash === '#/issues' && can('finance')) add(app, issuesView());
-    else if (location.hash === '#/support' && can('support')) add(app, supportView());
+    else if ((location.hash === '#/support' || location.hash.indexOf('#/support?') === 0) && can('support')) add(app, supportView());
     else if (location.hash === '#/rates' && state.role === 'admin') add(app, ratesView());
     else if (location.hash === '#/activity' && can('admins')) add(app, activityView());
     else if (location.hash === '#/calls' && state.role === 'admin') add(app, callsView());

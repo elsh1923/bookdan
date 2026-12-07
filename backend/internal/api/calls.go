@@ -69,6 +69,11 @@ type callRow struct {
 	Status  string `json:"status"`
 }
 
+// inLastDays is the period Analytics uses, so the two pages agree: Addis Ababa dates from $1 to $2, both included.
+func inLastDays(col string) string {
+	return "(" + col + " AT TIME ZONE 'Africa/Addis_Ababa')::date BETWEEN $1::date AND $2::date"
+}
+
 // adminCalls shows, for the last N days (default 30, at most 365), how many calls were logged per hotel and the latest ones.
 func (s *Server) adminCalls(w http.ResponseWriter, r *http.Request) error {
 	if err := requireAdmin(r); err != nil {
@@ -79,10 +84,13 @@ func (s *Server) adminCalls(w http.ResponseWriter, r *http.Request) error {
 		days = 30
 	}
 	ctx := r.Context()
+	t0, _ := time.Parse("2006-01-02", s.addisToday())
+	from, to := t0.AddDate(0, 0, -(days-1)).Format("2006-01-02"), t0.Format("2006-01-02")
 	rows, err := s.pool.Query(ctx, `SELECT p.id, p.name, count(c.id)::int, count(DISTINCT c.booking_id)::int, max(c.created_at),
-			(SELECT count(*)::int FROM bookings b WHERE b.property_id = p.id AND b.status IN ('CONFIRMED', 'CHECKED_IN', 'COMPLETED') AND b.paid_at > now() - make_interval(days => $1))
-		FROM properties p JOIN hotel_calls c ON c.property_id = p.id AND c.created_at > now() - make_interval(days => $1)
-		GROUP BY p.id ORDER BY count(c.id) DESC, p.name`, days)
+			(SELECT count(DISTINCT e.booking_id)::int FROM booking_events e JOIN bookings b ON b.id = e.booking_id WHERE b.property_id = p.id
+				AND e.from_status = 'PAID_AWAITING_HOTEL' AND e.to_status = 'CONFIRMED' AND `+inLastDays("e.created_at")+`)
+		FROM properties p JOIN hotel_calls c ON c.property_id = p.id AND `+inLastDays("c.created_at")+`
+		GROUP BY p.id ORDER BY count(c.id) DESC, p.name`, from, to)
 	if err != nil {
 		return err
 	}
@@ -102,7 +110,7 @@ func (s *Server) adminCalls(w http.ResponseWriter, r *http.Request) error {
 	}
 	rows.Close()
 	rr, err := s.pool.Query(ctx, `SELECT c.created_at, p.name, b.code, b.guest_name, b.status FROM hotel_calls c JOIN bookings b ON b.id = c.booking_id JOIN properties p ON p.id = c.property_id
-		WHERE c.created_at > now() - make_interval(days => $1) ORDER BY c.created_at DESC LIMIT 100`, days)
+		WHERE `+inLastDays("c.created_at")+` ORDER BY c.created_at DESC LIMIT 100`, from, to)
 	if err != nil {
 		return err
 	}

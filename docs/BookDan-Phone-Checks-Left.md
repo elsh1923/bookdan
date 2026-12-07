@@ -218,3 +218,15 @@ Day 12 was tested in the guest app in a browser and on the admin page, against t
 | "Withdraw this dispute" asks first, with "Keep the dispute" and "Yes, withdraw". |
 | After a hotel replies to your review, the hotel page shows the reply within about 2 minutes. |
 | The hotel app gets an alert when a guest writes a review, and the reply shows on the guest's booking. |
+
+## Day 13: admin money, insights and settings
+
+Day 13 is the admin web page only, tested on the local test server. Nothing is in the phone apps, so no app update is needed for it. These are the checks that need a real phone, real Excel or the real payment gateway.
+
+### Not tried yet
+
+| ID | What to do |
+|---|---|
+| AD-I10 | On the live admin page, as a test admin: My account, Set up the authenticator, scan the QR code with Google or Microsoft Authenticator on your phone, and sign in with the 6-digit code. Keep the recovery codes somewhere safe. |
+| AD-M4 | Download a month's statement (Payouts, Download CSV) and open it in Excel: columns line up, totals are right, and a guest name in Amharic shows correctly. |
+| Y68 | If a payment issue ever appears on the live site: the booking, the asked amount and the paid amount on Payment issues match the Chapa dashboard (search by the gateway reference). |

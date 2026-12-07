@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -121,6 +122,10 @@ func TestEarningsFollowTheStayAndPayoutsSpendOnlyWhatIsReady(t *testing.T) {
 	_, uB, p3, to3 := hotelMoney(t, admin, meskel)
 	if p3-p2 != net || to2-to3 != net {
 		t.Fatalf("paying %d must move it from to-pay to paid: paid %d->%d, to-pay %d->%d", net, p2, p3, to2, to3)
+	}
+	// The same transfer cannot be written down twice (a double click, two people at once), whatever its case.
+	if r := pay(map[string]any{"amount_santim": 1, "reference": strings.ToLower(ref1)}); r.status != 409 || !strings.Contains(r.str("error", "message"), "already recorded") {
+		t.Fatalf("a repeated transfer reference must be refused: %d %s", r.status, r.raw)
 	}
 	// Money cannot be spent twice: what remains is the most that can be paid.
 	if r := pay(map[string]any{"amount_santim": to3 + 1, "reference": "TRX-AGAIN"}); r.status != 409 {
