@@ -473,6 +473,7 @@ paths:
       description: |
         Body as for guests: {"kind": "question" | "problem", "subject", "message", "booking_id": optional}. The booking must be one of the staff member's hotels
         (404 otherwise) and not just a hold. The request is marked with the hotel; the admins and SUPPORT_EMAIL are emailed. At most five waiting requests.
+        "property_id" (optional, for a question not about a booking): which of the staff member's hotels it is about (404 if not theirs); without it, the first of their hotels.
       responses: { "200": { description: "{id}" }, "400": { description: Invalid }, "404": { description: Not this hotel's booking }, "409": { description: TOO_MANY_TICKETS } }
     get:
       summary: The staff member's own requests

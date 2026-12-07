@@ -16,7 +16,7 @@ The same day, the three problems in section 2 and most items in section 3 were f
 | Guest booking after check-in | "You are checked in · Enjoy your stay"; a finished stay says "Stay completed" | Pass |
 | Guest booking needing a new hotel | Explains that support is looking for another place and that the guest can cancel for a full refund | Pass |
 | Voucher wording | "Payment: Paid online. Nothing to pay at the hotel" | Pass |
-| Voucher Call button | Now counted in the admin Calls tab | Not re-tested yet (uses the same call as the booking screen's button, which was tested on Day 9) |
+| Voucher Call button | Now counted in the admin Calls tab | Pass (the tap is recorded by the server) |
 | "1 tries left" | "1 try left" | Pass (server test) |
 | Admin: relocation requests | Shown as waiting for support, not for the guest | Pass (server test) |
 | "Another reason" | A box to explain (up to 300 characters, for BookDan support only); the two buttons are one under the other | Pass |

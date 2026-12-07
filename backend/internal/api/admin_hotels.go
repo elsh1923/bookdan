@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -485,6 +486,10 @@ func (s *Server) adminUpdateHotel(w http.ResponseWriter, r *http.Request) error 
 				return err
 			}
 		}
+		before, err := hotelSnapshot(r.Context(), tx, id)
+		if err != nil {
+			return err
+		}
 		// Only a platform admin can mark a hotel verified.
 		verified := in.Verified
 		if !isAdmin {
@@ -499,7 +504,11 @@ func (s *Server) adminUpdateHotel(w http.ResponseWriter, r *http.Request) error 
 		if _, err := tx.Exec(r.Context(), `UPDATE properties SET description_am = $2, directions = $3, directions_am = $4 WHERE id = $1`, id, in.DescriptionAm, in.Directions, in.DirectionsAm); err != nil {
 			return err
 		}
-		return s.adminAudit(r, tx, "admin_hotel_updated", id, map[string]any{"status": in.Status, "by": claimsFrom(r).Role, "name": in.Name})
+		after, err := hotelSnapshot(r.Context(), tx, id)
+		if err != nil {
+			return err
+		}
+		return s.adminAudit(r, tx, "admin_hotel_updated", id, map[string]any{"status": in.Status, "by": claimsFrom(r).Role, "name": in.Name, "changed": changedFields(before, after)})
 	})
 	if err != nil {
 		return err
@@ -981,4 +990,44 @@ func (s *Server) adminDeleteRoom(w http.ResponseWriter, r *http.Request) error {
 	}
 	respond(w, http.StatusOK, httpx.NowMeta())
 	return nil
+}
+
+// hotelFieldNames are the hotel details a change record names, in the order the edit form shows them.
+var hotelFieldNames = []struct{ key, label string }{
+	{"name", "name"}, {"type", "type"}, {"city", "city"}, {"area", "area"}, {"address", "address"}, {"phone", "phone"},
+	{"check_in_time", "check-in time"}, {"check_out_time", "check-out time"}, {"location", "map pin"}, {"description", "description"},
+	{"description_am", "Amharic description"}, {"directions", "directions"}, {"directions_am", "Amharic directions"}, {"house_rules", "house rules"},
+	{"amenities", "features"}, {"pay_at_hotel", "pay at hotel"}, {"status", "status"}, {"verified", "verified"},
+}
+
+// hotelSnapshot reads the editable details of a hotel, so a change record can say which of them were changed.
+func hotelSnapshot(ctx context.Context, tx pgx.Tx, id string) (map[string]string, error) {
+	var raw []byte
+	err := tx.QueryRow(ctx, `SELECT jsonb_build_object('name', name, 'type', type, 'city', city, 'area', area, 'address', address, 'phone', phone,
+		'check_in_time', check_in_time::text, 'check_out_time', check_out_time::text, 'location', location::text, 'description', description,
+		'description_am', description_am, 'directions', directions, 'directions_am', directions_am, 'house_rules', house_rules::text,
+		'amenities', amenities::text, 'pay_at_hotel', pay_at_hotel, 'status', status, 'verified', verified) FROM properties WHERE id = $1`, id).Scan(&raw)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for k, v := range m {
+		out[k] = fmt.Sprint(v)
+	}
+	return out, nil
+}
+
+// changedFields names the details that differ between two snapshots ("phone", "house rules"...).
+func changedFields(before, after map[string]string) []string {
+	changed := []string{}
+	for _, f := range hotelFieldNames {
+		if before[f.key] != after[f.key] {
+			changed = append(changed, f.label)
+		}
+	}
+	return changed
 }

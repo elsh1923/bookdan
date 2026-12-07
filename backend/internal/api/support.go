@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -83,6 +84,8 @@ func (s *Server) createTicket(w http.ResponseWriter, r *http.Request) error {
 		Subject   string `json:"subject"`
 		Message   string `json:"message"`
 		BookingID string `json:"booking_id"`
+		// PropertyID (hotel staff only, optional): which of their hotels a general question is about.
+		PropertyID string `json:"property_id"`
 	}
 	if err := decode(r, &in); err != nil {
 		return err
@@ -100,7 +103,7 @@ func (s *Server) createTicket(w http.ResponseWriter, r *http.Request) error {
 		return bad(fmt.Sprintf("Write your message (at most %d characters)", maxMessage))
 	}
 	ctx, uid := r.Context(), claimsFrom(r).Sub
-	id, err := s.openTicket(ctx, r, uid, in.Kind, subject, message, in.BookingID, claimsFrom(r).App == "partner")
+	id, err := s.openTicket(ctx, r, uid, in.Kind, subject, message, in.BookingID, in.PropertyID, claimsFrom(r).App == "partner")
 	if err != nil {
 		return err
 	}
@@ -112,8 +115,9 @@ func (s *Server) createTicket(w http.ResponseWriter, r *http.Request) error {
 }
 
 // openTicket creates a ticket with its first message and tells support. bookingID may be empty; when it is not, it must be the guest's own.
-// For hotel staff (asHotel) the booking must be one of their hotels' and the request is marked with that hotel (the first of theirs when it is not about a booking).
-func (s *Server) openTicket(ctx context.Context, r *http.Request, uid, kind, subject, message, bookingID string, asHotel bool) (string, error) {
+// For hotel staff (asHotel) the booking must be one of their hotels' and the request is marked with that hotel; when it is not about a booking,
+// with the hotel they chose (propertyID, which must be one of theirs) or else the first of theirs.
+func (s *Server) openTicket(ctx context.Context, r *http.Request, uid, kind, subject, message, bookingID, propertyID string, asHotel bool) (string, error) {
 	var id string
 	err := s.tx(ctx, func(tx pgx.Tx) error {
 		var booking, property any
@@ -123,6 +127,12 @@ func (s *Server) openTicket(ctx context.Context, r *http.Request, uid, kind, sub
 				return err
 			}
 			property = propIDs[0]
+			if propertyID != "" {
+				if !slices.Contains(propIDs, propertyID) {
+					return errNotFound
+				}
+				property = propertyID
+			}
 			if bookingID != "" {
 				var prop string
 				if err := tx.QueryRow(ctx, `SELECT property_id::text FROM bookings WHERE id = $1 AND property_id = ANY($2::uuid[]) AND status <> 'HELD'`, bookingID, propIDs).Scan(&prop); err != nil {

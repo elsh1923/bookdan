@@ -157,3 +157,19 @@ You need the guest app and the hotel app on two phones, a confirmed booking for 
 | PA-P1 | Owner cancels: the phone asks first. |
 | Y32 | "Share this statement" opens the phone's share sheet with readable text. |
 | PA-T6 | Turn "Cancellations" off for one hotel, cancel a booking there as a guest: no alert. Turn it back on: the alert comes. |
+
+## Day 10: hotel web portal
+
+Everything on Day 10 was checked in a browser, including at phone size. Only one check needs the live site.
+
+### Not tried yet
+
+| ID | What to do |
+|---|---|
+| Y47 | On the live portal, add a receptionist with a real email address you can open: the invitation "You were added to … on BookDan" arrives (check the spam folder too). Remove them afterwards. |
+
+### Worth a quick look on a real phone (optional)
+
+| ID | What to check |
+|---|---|
+| HW-M5, Y62 | Open the portal in the phone's browser: the menu wraps onto a few lines, and Bookings, Rooms and prices, Team and Booking alerts show each row as a small card you can read without scrolling sideways. |

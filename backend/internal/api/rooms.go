@@ -245,7 +245,7 @@ func (s *Server) partnerCreateBlock(w http.ResponseWriter, r *http.Request) erro
 	case in.Kind != "walk_in" && in.Kind != "block":
 		return bad("kind must be walk_in or block")
 	case !isDate(in.CheckIn) || !isDate(in.CheckOut) || nights < 1 || nights > maxBlockNights:
-		return bad("Give the first and last night as dates, between 1 and 60 nights")
+		return bad("The day the rooms are free again must be after the first night, and a block can last at most 60 nights")
 	case in.CheckIn < s.addisToday():
 		return bad("The first night cannot be in the past")
 	case in.Rooms < 1 || in.Rooms > 500:

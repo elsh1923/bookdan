@@ -1001,7 +1001,8 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
           var extra = [];
           if (d.name) extra.push(d.name);
           if (d.price_santim) extra.push('ETB ' + Math.round(d.price_santim / 100));
-          if (d.status && a.action === 'admin_hotel_updated') extra.push('status ' + d.status);
+          if (a.action === 'admin_hotel_updated' && d.changed) extra.push(d.changed.length ? 'changed: ' + d.changed.join(', ') : 'nothing changed');
+          else if (d.status && a.action === 'admin_hotel_updated') extra.push('status ' + d.status);
           add(body, h('tr', {}, h('td', {}, new Date(a.at).toLocaleString()), h('td', {}, a.hotel ? h('a', { href: '#/hotel/' + a.property_id }, a.hotel) : ''),
             h('td', {}, a.who, ' ', h('span', { class: 'chip ' + (a.by_hotel ? 'draft' : 'active') }, a.by_hotel ? 'Hotel' : 'BookDan')), h('td', {}, a.description || a.action, extra.length ? ' (' + extra.join(', ') + ')' : '')));
         });
