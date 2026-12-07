@@ -36,7 +36,8 @@ export function useProperty(id: string, check_in: string, check_out: string) {
   return useQuery({
     queryKey: ['property', id, check_in, check_out],
     queryFn: () => api.getProperty({ id, check_in, check_out }),
-    staleTime: 60 * 60_000, // property details: 1 hour
+    // Shown at once from the saved copy (also offline), then refreshed when older than 2 minutes: new reviews, replies and rooms appear quickly.
+    staleTime: 2 * 60_000,
   });
 }
 

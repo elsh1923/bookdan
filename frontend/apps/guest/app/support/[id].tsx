@@ -16,11 +16,12 @@ export default function SupportThread() {
   const router = useRouter();
   const qc = useQueryClient();
   const token = useAuth((s) => s.token);
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, sent } = useLocalSearchParams<{ id: string; sent?: string }>();
   const q = useQuery({ queryKey: ['support', id], queryFn: () => api.getSupportTicket(id), enabled: !!token && !!id, refetchOnMount: 'always', refetchInterval: 30_000 });
   const [reply, setReply] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [askWithdraw, setAskWithdraw] = useState(false);
   if (!token) return <Redirect href="/signin" />;
 
   async function run(fn: () => Promise<void>) {
@@ -70,6 +71,10 @@ export default function SupportThread() {
               </View>
             ))}
 
+            {sent === '1' && ticket.status === 'open' ? (
+              <T variant="small" color={colors.success}>✓ {t('support.sent')}</T>
+            ) : null}
+
             {ticket.status === 'closed' ? (
               <View>
                 {ticket.outcome ? <Badge tone={ticket.outcome === 'rejected' || ticket.outcome === 'withdrawn' ? 'neutral' : 'success'} label={t(`support.outcome_${ticket.outcome}`)} /> : null}
@@ -88,12 +93,23 @@ export default function SupportThread() {
                   style={{ marginTop: spacing.md }}
                 />
                 {ticket.kind === 'dispute' ? <T variant="small" color={colors.muted} style={{ marginTop: spacing.md }}>{t('support.withdraw_note')}</T> : null}
-                <Button
-                  variant="ghost"
-                  title={ticket.kind === 'dispute' ? t('support.withdraw') : t('support.close')}
-                  onPress={() => run(() => api.closeSupportTicket(ticket.id))}
-                  style={{ marginTop: spacing.xs }}
-                />
+                {askWithdraw ? (
+                  // Withdrawing cannot be undone (no second dispute for the booking): ask first.
+                  <View style={{ marginTop: spacing.md, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.danger, backgroundColor: colors.dangerSoft }}>
+                    <T variant="h3" color={colors.danger}>{t('support.withdraw_confirm')}</T>
+                    <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md }}>
+                      <Button variant="secondary" title={t('support.withdraw_keep')} onPress={() => setAskWithdraw(false)} disabled={busy} style={{ flex: 1 }} />
+                      <Button title={t('support.withdraw_yes')} loading={busy} onPress={() => run(() => api.closeSupportTicket(ticket.id))} style={{ flex: 1 }} />
+                    </View>
+                  </View>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    title={ticket.kind === 'dispute' ? t('support.withdraw') : t('support.close')}
+                    onPress={() => (ticket.kind === 'dispute' ? setAskWithdraw(true) : run(() => api.closeSupportTicket(ticket.id)))}
+                    style={{ marginTop: spacing.xs }}
+                  />
+                )}
               </View>
             )}
           </ScrollView>

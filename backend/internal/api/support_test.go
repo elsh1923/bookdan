@@ -159,6 +159,13 @@ func TestAGuestCannotHaveMoreThanFiveRequestsWaiting(t *testing.T) {
 	if r := openTicket(g, "question", "One too many", "text", ""); r.status != 409 || r.str("error", "code") != "TOO_MANY_TICKETS" {
 		t.Fatalf("the sixth is refused: %d %s", r.status, r.raw)
 	}
+	// A dispute waits on its own track and does not use up the guest's room to ask.
+	if _, err := pool.Exec(context.Background(), `UPDATE support_tickets SET kind = 'dispute' WHERE id = $1`, ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	if r := openTicket(g, "question", "Room after a dispute", "text", ""); r.status != 200 {
+		t.Fatalf("a dispute does not count toward the limit: %d %s", r.status, r.raw)
+	}
 	g.do("POST", "/support/tickets/"+ids[0]+"/close", nil)
 	if r := openTicket(g, "question", "After closing one", "text", ""); r.status != 200 {
 		t.Errorf("closing one makes room: %d %s", r.status, r.raw)

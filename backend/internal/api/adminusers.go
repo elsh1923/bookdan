@@ -61,14 +61,14 @@ func (s *Server) adminUsers(w http.ResponseWriter, r *http.Request) error {
 	}
 	word := likeEscape(strings.TrimSpace(q.Get("q")))
 	rows, err := s.pool.Query(r.Context(), `
-		SELECT u.id, u.email, u.phone, u.display_name, u.role, u.status, u.created_at,
+		SELECT u.id, u.email, u.phone, coalesce(u.display_name, gp.full_name), u.role, u.status, u.created_at,
 		       (SELECT max(d.last_seen_at) FROM devices d WHERE d.user_id = u.id),
 		       (SELECT count(*) FROM bookings b WHERE b.user_id = u.id)::int,
 		       (SELECT count(*) FROM devices d WHERE d.user_id = u.id AND d.revoked_at IS NULL)::int,
 		       coalesce((SELECT string_agg(p.name, ', ' ORDER BY p.name) FROM property_staff ps JOIN properties p ON p.id = ps.property_id WHERE ps.user_id = u.id), ''),
 		       u.suspended_at, u.suspended_reason
-		FROM users u
-		WHERE ($1 = '' OR u.email ILIKE '%' || $1 || '%' OR u.phone ILIKE '%' || $1 || '%' OR u.display_name ILIKE '%' || $1 || '%')
+		FROM users u LEFT JOIN guest_profiles gp ON gp.user_id = u.id
+		WHERE ($1 = '' OR u.email ILIKE '%' || $1 || '%' OR u.phone ILIKE '%' || $1 || '%' OR u.display_name ILIKE '%' || $1 || '%' OR gp.full_name ILIKE '%' || $1 || '%')
 		  AND ($2 = '' OR u.status = $2) AND ($3 = '' OR u.role = $3)
 		  AND ($4::timestamptz IS NULL OR (u.created_at, u.id) < ($4, $5::uuid))
 		ORDER BY u.created_at DESC, u.id DESC LIMIT $6`, word, status, role, after, nilIfEmpty(afterID), limit+1)

@@ -168,6 +168,9 @@ func TestAPartialRefundIsCheckedAndNeverExceedsThePayment(t *testing.T) {
 	if r := goodwill(admin, tid, "platform", big, "Another sixty percent"); r.status != 409 || r.str("error", "code") != "REFUND_TOO_LARGE" {
 		t.Errorf("together they would be more than was paid: %d %s", r.status, r.raw)
 	}
+	if r := goodwill(admin, tid, "platform", paid-big, "Exactly what is left"); r.status != 409 || r.str("error", "code") != "REFUND_TOO_LARGE" {
+		t.Errorf("part refunds never add up to the whole payment: that is a cancellation: %d %s", r.status, r.raw)
+	}
 	if r := goodwill(admin, tid, "platform", paid-big-1, "Almost everything else"); r.status != 200 {
 		t.Errorf("up to what is left: %d %s", r.status, r.raw)
 	}

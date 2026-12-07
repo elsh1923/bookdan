@@ -95,8 +95,10 @@ export default function BookingScreen() {
 
   // After cancelling or reviewing: show the server's answer at once and refresh the list of bookings.
   const onBookingChanged = (updated: Booking) => {
-    qc.setQueryData(['booking', id], updated);
+    // Some answers (a posted review) leave out the status timeline: keep the one on screen rather than showing every step without a date.
+    qc.setQueryData<Booking>(['booking', id], (prev) => (updated.timeline.length || !prev ? updated : { ...updated, timeline: prev.timeline }));
     qc.invalidateQueries({ queryKey: ['bookings'] });
+    qc.invalidateQueries({ queryKey: ['property', updated.property_id] }); // a new review shows on the hotel page at once
   };
   const goBookings = () => router.replace('/bookings');
   const header = <ScreenHeader compact title={t('tabs.bookings')} onBack={goBookings} backLabel={t('common.back')} />;
@@ -278,7 +280,7 @@ export default function BookingScreen() {
           <Button variant="secondary" icon="calendar-outline" title={t('change.button')} onPress={() => router.push({ pathname: '/change-dates', params: { id: b.id } })} style={{ marginTop: spacing.md }} />
         ) : null}
         {b.can_cancel ? <CancelCard booking={b} months={months} onChanged={onBookingChanged} /> : null}
-        {b.status === 'CHECKED_IN' || b.status === 'COMPLETED' ? (
+        {b.status === 'CHECKED_IN' ? (
           <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.md }}>{t('cancel.contact_hotel')}</T>
         ) : null}
         <ReviewCard booking={b} onChanged={onBookingChanged} />

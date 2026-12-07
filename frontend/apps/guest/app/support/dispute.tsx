@@ -35,7 +35,7 @@ export default function RaiseDispute() {
       await qc.invalidateQueries({ queryKey: ['bookings'] });
       await qc.invalidateQueries({ queryKey: ['booking', p.booking] });
       await qc.invalidateQueries({ queryKey: ['support'] });
-      if (b.dispute_ticket_id) router.replace({ pathname: '/support/[id]', params: { id: b.dispute_ticket_id } });
+      if (b.dispute_ticket_id) router.replace({ pathname: '/support/[id]', params: { id: b.dispute_ticket_id, sent: '1' } });
       else close();
     } catch (e) {
       setError(

@@ -157,8 +157,10 @@ func (s *Server) openTicket(ctx context.Context, r *http.Request, uid, kind, sub
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, uid); err != nil {
 			return err
 		}
+		// Only the person's own questions and problems that wait for support count: not disputes (one per stay, limited on their own), not
+		// requests BookDan opened for them (a stay that needs a new hotel, a hotel cancelling), and not ones support has already answered.
 		var open int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM support_tickets WHERE user_id = $1 AND status <> 'closed'`, uid).Scan(&open); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM support_tickets WHERE user_id = $1 AND status = 'open' AND kind IN ('question', 'problem')`, uid).Scan(&open); err != nil {
 			return err
 		}
 		if open >= maxOpenTickets {

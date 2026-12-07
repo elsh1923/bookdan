@@ -144,3 +144,22 @@ func TestTheUsersListIsPaged(t *testing.T) {
 		t.Fatalf("a bad limit: %d", r.status)
 	}
 }
+
+func TestSupportFindsAGuestByTheNameOnTheirProfile(t *testing.T) {
+	boot := adminClient(t)
+	support, _, _ := newAdmin(t, boot, "support")
+	g := newClient(t, "guest")
+	g.signIn("email", uniqueEmail("byname"))
+	name := "Selamawit " + uniqueEmail("x")[:10]
+	if r := g.do("PUT", "/me/profile", map[string]string{"full_name": name, "id_type": "national_id", "id_number": "4829 1730 5561", "nationality": "Ethiopian"}); r.status != 200 {
+		t.Fatalf("profile: %d %s", r.status, r.raw)
+	}
+	list := support.do("GET", "/admin/users?q="+url.QueryEscape(name), nil)
+	items, _ := list.body["items"].([]any)
+	if list.status != 200 || len(items) != 1 {
+		t.Fatalf("support finds the guest by the name they gave: %d %s", list.status, list.raw)
+	}
+	if got, _ := items[0].(map[string]any)["name"].(string); got != name {
+		t.Errorf("the list shows the guest's name: %q", got)
+	}
+}

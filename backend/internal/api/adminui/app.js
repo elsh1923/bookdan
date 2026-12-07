@@ -875,6 +875,16 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
 
   // ---- support (platform admin): guests' questions and problems
   var kindLabel = { question: 'Question', problem: 'Problem', dispute: 'Dispute', relocation: 'Hotel cannot host the guest' };
+  // Plain words for the codes a support request carries (the guest's reason, the outcome, the request and booking status).
+  var ticketStatusLabel = { open: 'Needs an answer', answered: 'Waiting for the guest', closed: 'Closed' };
+  var bookingStatusLabel = { HELD: 'Held, not paid yet', PAID_AWAITING_HOTEL: 'Paid, waiting for the hotel', CONFIRMED: 'Confirmed', CHECKED_IN: 'Checked in', COMPLETED: 'Completed',
+    NO_SHOW: 'No-show', DISPUTED: 'Disputed', NEEDS_RELOCATION: 'Needs a new hotel', EXPIRED: 'Expired', DECLINED_REFUNDED: 'Declined by the hotel', CANCELLED_REFUNDED: 'Cancelled' };
+  var reasonLabel = { not_as_described: 'The stay was not as described', refused_entry: 'The hotel refused a room', charged_wrong: 'Charged the wrong amount',
+    no_show_wrong: 'Marked as a no-show but came', other: 'Something else' };
+  var outcomeLabel = { rejected: 'Not upheld', refunded_hotel_pays: 'Refunded in full, the hotel pays', refunded_platform_pays: 'Refunded in full, BookDan pays',
+    refunded_partial_hotel_pays: 'Refunded in part, the hotel pays', refunded_partial_platform_pays: 'Refunded in part, BookDan pays', withdrawn: 'Withdrawn by the guest',
+    relocation_restored: 'Restored: the hotel can host after all', relocation_refunded: 'Refunded in full, the hotel pays' };
+  function day(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   function supportView() {
     var holder = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
     call('GET', '/admin/support/tickets').then(function (res) {
@@ -889,7 +899,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       });
     }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Support'),
-      h('p', { class: 'soft' }, 'Questions and problems from guests, newest activity first. Open one to answer it. The guest is emailed your answer.'), holder));
+      h('p', { class: 'soft' }, 'Questions and problems from guests and hotels, newest activity first. Open one to answer it. They are emailed your answer.'), holder));
   }
 
   function ticketView(id) {
@@ -899,17 +909,17 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         var t = res.ticket;
         clear(holder);
         add(holder, h('div', { class: 'card' },
-          h('div', { class: 'row between' }, h('h3', {}, t.subject), h('span', { class: 'chip ' + (t.status === 'closed' ? 'active' : 'draft') }, t.status)),
+          h('div', { class: 'row between' }, h('h3', {}, t.subject), h('span', { class: 'chip ' + (t.status === 'closed' ? 'active' : 'draft') }, ticketStatusLabel[t.status] || t.status)),
           h('p', { class: 'muted' }, (kindLabel[t.kind] || t.kind) + ' · ' + (t.hotel ? 'hotel staff of ' + t.hotel + ' (' + t.guest + ')' : t.guest) + (t.booking_code ? ' · booking ' + t.booking_code : '') + ' · opened ' + when(t.created_at))));
         if (t.booking) {
           var bk = t.booking;
           add(holder, h('div', { class: 'card' },
             h('h3', {}, 'The booking'),
-            h('p', {}, bk.hotel + ' · ' + bk.check_in + ' to ' + bk.check_out + ' · status ' + bk.status + (bk.disputed_from ? ' (was ' + bk.disputed_from + ')' : '')),
+            h('p', {}, bk.hotel + ' · ' + day(bk.check_in) + ' to ' + day(bk.check_out) + ' · ' + (bookingStatusLabel[bk.status] || bk.status) + (bk.disputed_from ? ' (was ' + (bookingStatusLabel[bk.disputed_from] || bk.disputed_from) + ')' : '')),
             h('p', {}, bk.paid_santim ? 'Paid online: ' + etb(bk.paid_santim) + (bk.status === 'CANCELLED_REFUNDED' ? ' (refunded)' : '') : 'Nothing was paid online.'),
             bk.refunded_santim ? h('p', {}, 'Already refunded in part: ' + etb(bk.refunded_santim) + ' · still refundable: ' + etb(bk.left_santim)) : null,
-            t.reason ? h('p', { class: 'muted' }, 'Reason chosen by the guest: ' + t.reason) : null,
-            t.outcome ? h('p', {}, 'Outcome: ' + t.outcome) : null));
+            t.reason ? h('p', { class: 'muted' }, 'Reason chosen by the guest: ' + (reasonLabel[t.reason] || t.reason)) : null,
+            t.outcome ? h('p', {}, 'Outcome: ' + (outcomeLabel[t.outcome] || t.outcome)) : null));
         }
         t.messages.forEach(function (m) {
           add(holder, h('div', { class: 'card', style: m.from_staff ? 'background:var(--soft,#f3f6fb)' : '' },
@@ -924,7 +934,9 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
             call('POST', '/admin/support/tickets/' + id + '/reply', { message: box.value }).then(saved('Answer sent.', load), function (err) { send.disabled = false; add(out, msg('err', err.message)); });
           } }, 'Send answer');
           var close = (t.kind === 'dispute' || t.kind === 'relocation') ? null : h('button', { class: 'secondary', onclick: function () {
-            call('POST', '/admin/support/tickets/' + id + '/close').then(saved('Request closed.', load), function (err) { add(out, msg('err', err.message)); });
+            if (!confirm('Close this request without answering? They can still start a new one.')) return;
+            close.disabled = true;
+            call('POST', '/admin/support/tickets/' + id + '/close').then(saved('Request closed.', load), function (err) { close.disabled = false; add(out, msg('err', err.message)); });
           } }, 'Close without answering');
           add(holder, h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', {}, 'Your answer'), box), send, close ? ' ' : null, close, out));
           var partialOK = ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW'].indexOf(t.booking ? t.booking.status : '') >= 0;
@@ -939,7 +951,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
               call('POST', '/admin/support/tickets/' + id + '/refund', { payer: gPayer.value, amount_santim: Math.round(parseFloat(gAmount.value) * 100), note: gWhy.value }).then(saved('Saved.', load), function (err) { gBtn.disabled = false; add(gOut, msg('err', err.message)); });
             } }, 'Refund this part');
             add(holder, h('div', { class: 'card' }, h('h3', {}, 'Refund part of the payment'),
-              h('p', { class: 'soft' }, 'A goodwill credit: the booking stands. You can refund at most ' + etb(t.booking.left_santim) + ' (less than the whole payment).'),
+              h('p', { class: 'soft' }, 'A goodwill credit: the booking stands. The amount must be less than the ' + etb(t.booking.left_santim) + ' still paid; to give everything back, cancel the booking instead.'),
               h('div', { class: 'field' }, h('label', {}, 'Who pays'), gPayer), h('div', { class: 'field' }, h('label', {}, 'Amount'), gAmount), h('div', { class: 'field' }, h('label', {}, 'Reason'), gWhy), gBtn, gOut));
           }
           if (t.kind === 'relocation') {

@@ -9,14 +9,16 @@ import { api } from './api';
 import { Field } from './Field';
 
 function Stars({ value, onChange }: { value: number; onChange?: (n: number) => void }) {
+  const { t } = useTranslation();
+  // A finished review is read as one picture ("Rated 4 out of 5"); while writing, each star says how many stars it gives.
   return (
-    <View style={{ flexDirection: 'row', gap: 4 }}>
+    <View style={{ flexDirection: 'row', gap: 4 }} accessible={!onChange} accessibilityLabel={onChange ? undefined : t('review.rated', { count: value })}>
       {[1, 2, 3, 4, 5].map((n) => (
         <Pressable
           key={n}
           disabled={!onChange}
-          accessibilityRole="button"
-          accessibilityLabel={`${n}`}
+          accessibilityRole={onChange ? 'button' : undefined}
+          accessibilityLabel={onChange ? t('review.stars', { count: n }) : undefined}
           accessibilityState={{ selected: n <= value }}
           hitSlop={6}
           onPress={() => onChange?.(n)}

@@ -158,8 +158,9 @@ func (s *Server) partialRefund(ctx context.Context, tx pgx.Tx, bookingID string,
 	if amount <= 0 || amount >= rf.Paid {
 		return fail(http.StatusBadRequest, httpx.CodeInvalidRequest, fmt.Sprintf("A partial refund is more than 0 and less than the payment (%s)", formatETB(rf.Paid)))
 	}
-	if amount > rf.Left {
-		return fail(http.StatusConflict, "REFUND_TOO_LARGE", fmt.Sprintf("Only %s is left to refund on this payment", formatETB(rf.Left)))
+	// Together the part refunds stay below the payment too: returning all that is left is a cancellation or a full refund, not a part.
+	if amount >= rf.Left {
+		return fail(http.StatusConflict, "REFUND_TOO_LARGE", fmt.Sprintf("A part refund must be less than the %s still paid. To give everything back, settle it as a full refund or cancel the booking.", formatETB(rf.Left)))
 	}
 	// One gateway refund returns money of one payment: take it from the first payment that still has enough.
 	var from string

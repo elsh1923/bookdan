@@ -197,3 +197,24 @@ Day 11 was tested in the guest app in a browser against the local test server. *
 | A booking the hotel cancelled says "Cancelled by the hotel", and Help shows "The hotel cancelled your booking (BD-…)" with a message from BookDan. |
 | A checked-in stay says "To change or cancel it, please contact the hotel." |
 | Help lists a "Your stay needs a new hotel" request (after a hotel says it cannot host you) instead of "No requests yet". |
+
+## Day 12: reviews, report a problem, Help and support, admin pages, emails
+
+Day 12 was tested in the guest app in a browser and on the admin page, against the local test server. **Publish the guest app update first** (some Day 12 fixes are in the app), then do these on the phone.
+
+### Not tried yet
+
+| ID | What to do |
+|---|---|
+| P3 | Ask a question in Help. When support answers (from the admin page), the phone gets an alert; tapping it opens that conversation. |
+| Y94 | On the live site, answer a support request and cancel a test booking: the emails arrive in a real inbox (Gmail), not in spam, and read well. |
+| Z55, Z56 | On Write a review, Report a problem and Help: the phone Back button goes back one screen; switch to Amharic and nothing is in English; set the largest text size and nothing is cut off; in airplane mode a clear message shows (no endless spinner). |
+
+### Worth a quick look
+
+| What to check |
+|---|
+| After sending a question or a dispute, the conversation shows "✓ Sent. We answer here and by email." |
+| "Withdraw this dispute" asks first, with "Keep the dispute" and "Yes, withdraw". |
+| After a hotel replies to your review, the hotel page shows the reply within about 2 minutes. |
+| The hotel app gets an alert when a guest writes a review, and the reply shows on the guest's booking. |

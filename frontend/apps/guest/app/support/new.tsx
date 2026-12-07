@@ -35,7 +35,7 @@ export default function NewSupportRequest() {
     try {
       const { id } = await api.createSupportTicket({ kind, subject: subject.trim(), message: message.trim(), booking_id: p.booking || undefined });
       await qc.invalidateQueries({ queryKey: ['support'] });
-      router.replace({ pathname: '/support/[id]', params: { id } });
+      router.replace({ pathname: '/support/[id]', params: { id, sent: '1' } });
     } catch (e) {
       const key =
         e instanceof ApiError && e.code === 'TOO_MANY_TICKETS' ? 'support.too_many'

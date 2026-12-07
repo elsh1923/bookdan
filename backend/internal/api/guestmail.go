@@ -136,6 +136,8 @@ func (s *Server) emailGuest(ctx context.Context, bookingID, kind string) {
 			intro = "Your booking was cancelled. " + formatETB(*g.refund) + " is on its way back to you."
 		case g.method == "pay_at_hotel":
 			intro = "Your booking was cancelled. You had not paid anything online."
+		case !g.refundable:
+			intro = "Your booking was cancelled. It was non-refundable, so nothing was paid back."
 		default:
 			intro = "Your booking was cancelled. It was too late for a refund."
 		}
