@@ -31,7 +31,7 @@ export function CancelCard({ booking, months, onChanged }: { booking: Booking; m
       ? t('cancel.refund', { amount: price(refund, booking.currency) })
       : booking.payment_method === 'pay_at_hotel'
         ? t('cancel.nothing_paid')
-        : t('cancel.no_refund');
+        : !booking.refundable ? t('cancel.nonrefundable') : t('cancel.no_refund');
 
   async function confirm() {
     setBusy(true);
@@ -55,13 +55,13 @@ export function CancelCard({ booking, months, onChanged }: { booking: Booking; m
     <View style={{ marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.danger, backgroundColor: colors.dangerSoft }}>
       <T variant="h3" color={colors.danger}>{t('cancel.title')}</T>
       <T style={{ marginTop: spacing.xs }}>{message}</T>
-      {!booking.refundable ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.xs }}>{t('cancel.nonrefundable_note')}</T> : null}
+      {!booking.refundable && refund > 0 ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.xs }}>{t('cancel.nonrefundable_note')}</T> : null}
       {refund > 0 && booking.full_refund_until ? (
         <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>
           {t('cancel.free_until', { when: addisMoment(booking.full_refund_until, months) })}
         </T>
       ) : null}
-      {refund === 0 && booking.payment_method !== 'pay_at_hotel' ? (
+      {refund === 0 && booking.refundable && booking.payment_method !== 'pay_at_hotel' ? (
         <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t('cancel.hotel_keeps')}</T>
       ) : null}
       {error ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.sm }}>✕ {error}</T> : null}

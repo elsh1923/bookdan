@@ -157,7 +157,16 @@ export default function BookingScreen() {
       case 'NEEDS_RELOCATION': return { icon: 'swap-horizontal-outline', color: colors.danger, title: t('status.NEEDS_RELOCATION'), body: t('booking.relocation_body') };
       case 'EXPIRED': return { icon: 'time-outline', color: colors.muted, title: t('booking.expired_title'), body: expiredBody };
       case 'DECLINED_REFUNDED': return { icon: 'arrow-undo-outline', color: colors.danger, title: t(b.hotel_did_not_answer ? 'booking.no_answer_title' : 'booking.declined_title'), body: t(nothingPaid ? 'booking.declined_nothing_paid' : 'booking.declined_body') };
-      case 'CANCELLED_REFUNDED': return { icon: 'arrow-undo-outline', color: colors.muted, title: t('booking.cancelled_title'), body: b.refund_santim ? t('booking.cancelled_refunded', { amount: price(b.refund_santim, b.currency) }) : b.payment_method === 'pay_at_hotel' ? t('booking.cancelled_nothing_paid') : t('booking.cancelled_no_refund') };
+      case 'CANCELLED_REFUNDED':
+        if (b.cancelled_by_hotel) {
+          return { icon: 'arrow-undo-outline', color: colors.danger, title: t('booking.hotel_cancelled_title'), body: b.refund_santim ? t('booking.hotel_cancelled_refunded', { amount: price(b.refund_santim, b.currency) }) : t('booking.hotel_cancelled_nothing_paid') };
+        }
+        return {
+          icon: 'arrow-undo-outline', color: colors.muted, title: t('booking.cancelled_title'),
+          body: b.refund_santim ? t('booking.cancelled_refunded', { amount: price(b.refund_santim, b.currency) })
+            : b.payment_method === 'pay_at_hotel' ? t('booking.cancelled_nothing_paid')
+            : !b.refundable ? t('booking.cancelled_nonrefundable') : t('booking.cancelled_no_refund'),
+        };
       default: return { icon: 'ellipse-outline', color: colors.muted, title: t(`status.${b.status}`), body: '' };
     }
   })();
@@ -260,10 +269,18 @@ export default function BookingScreen() {
           <T variant="small" color={colors.muted} style={{ marginTop: spacing.md }}>{t('change.original', { from: shortDate(b.original_check_in, months), to: shortDate(b.original_check_out, months) })}</T>
         ) : null}
         {b.pending_date_change ? <PendingChangeCard booking={b} months={months} onChanged={onBookingChanged} /> : null}
+        {!b.pending_date_change && b.date_change_expired ? (
+          <View style={{ marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.warningSoft }}>
+            <T variant="small">{t('change.pending_over')}</T>
+          </View>
+        ) : null}
         {b.can_change_dates ? (
           <Button variant="secondary" icon="calendar-outline" title={t('change.button')} onPress={() => router.push({ pathname: '/change-dates', params: { id: b.id } })} style={{ marginTop: spacing.md }} />
         ) : null}
         {b.can_cancel ? <CancelCard booking={b} months={months} onChanged={onBookingChanged} /> : null}
+        {b.status === 'CHECKED_IN' || b.status === 'COMPLETED' ? (
+          <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.md }}>{t('cancel.contact_hotel')}</T>
+        ) : null}
         <ReviewCard booking={b} onChanged={onBookingChanged} />
 
         {expired || b.status === 'DECLINED_REFUNDED' ? <Button title={t('booking.try_again')} onPress={() => router.replace('/search')} style={{ marginTop: spacing.xl }} /> : null}

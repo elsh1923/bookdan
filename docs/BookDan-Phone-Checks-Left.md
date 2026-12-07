@@ -173,3 +173,27 @@ Everything on Day 10 was checked in a browser, including at phone size. Only one
 | ID | What to check |
 |---|---|
 | HW-M5, Y62 | Open the portal in the phone's browser: the menu wraps onto a few lines, and Bookings, Rooms and prices, Team and Booking alerts show each row as a small card you can read without scrolling sideways. |
+
+## Day 11: My bookings, Saved, cancelling and changing dates (guest app)
+
+Day 11 was tested in the guest app in a browser against the local test server. **Publish the guest app update first** (the Day 11 fixes are in the app), then do these on the phone.
+
+### Not tried yet
+
+| ID | What to do |
+|---|---|
+| O4 | My bookings: pull the list down. It reloads (a spinner shows, then the list). |
+| O6 | Save two hotels (heart) on phone 1. Sign in with the same email on a 2nd phone: after a few seconds the same hotels are on its Saved tab. [2nd phone] |
+| O7 | On phone 1 turn on airplane mode, un-save one hotel, turn internet back on and wait a minute. On phone 2 the hotel is gone and does not come back. [2nd phone] |
+| L3 | Cancel a refundable booking: the hotel phone gets the "Booking cancelled" alert. |
+| M2 | Move a booking to other dates: the hotel phone's alert reads like "Guest · BD-… now Jan 8 to Jan 10, 2027" (not "2027-01-08"). |
+| M5 | Pay a dearer date change with Chapa/telebirr test pay: while it is being confirmed the booking shows "Confirming your payment", then the new dates. |
+| Z51–Z54 | On My bookings, Saved, a booking's cancel card and Change dates: the phone Back button goes back one screen; switch to Amharic and nothing is in English; set the largest text size and nothing is cut off; in airplane mode a clear message shows (no endless spinner). |
+
+### Worth a quick look
+
+| What to check |
+|---|
+| A booking the hotel cancelled says "Cancelled by the hotel", and Help shows "The hotel cancelled your booking (BD-…)" with a message from BookDan. |
+| A checked-in stay says "To change or cancel it, please contact the hotel." |
+| Help lists a "Your stay needs a new hotel" request (after a hotel says it cannot host you) instead of "No requests yet". |

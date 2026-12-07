@@ -713,6 +713,6 @@ func (s *Server) alertHotelOfDateChange(ctx context.Context, bookingID string) {
 	}
 	wave = unmuted(wave, kindChanges)
 	if len(wave) > 0 {
-		s.push(ctx, tokensOf(wave), "Booking dates changed", fmt.Sprintf("%s · %s now %s to %s", q.guest, q.code, pgDate(in), pgDate(out)), s.alertData(q, "booking_dates_changed"))
+		s.push(ctx, tokensOf(wave), "Booking dates changed", fmt.Sprintf("%s · %s now %s to %s", q.guest, q.code, in.Format("Jan 2"), out.Format("Jan 2, 2006")), s.alertData(q, "booking_dates_changed"))
 	}
 }

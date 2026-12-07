@@ -350,8 +350,12 @@ type bookingOut struct {
 	// A payment that arrived after the hold had ended: the room was already released, so this much goes back. 0 otherwise.
 	LateRefund int64 `json:"late_refund_santim"`
 	// The request was declined because the hotel did not answer in time.
-	NoAnswer       bool `json:"hotel_did_not_answer"`
-	CanChangeDates bool `json:"can_change_dates"`
+	NoAnswer bool `json:"hotel_did_not_answer"`
+	// The booking was cancelled by the hotel, not by the guest.
+	CancelledByHotel bool `json:"cancelled_by_hotel"`
+	// The last change of dates (in the last 3 days) was not paid in time, so the booking kept its dates. Only on the single-booking view.
+	DateChangeExpired bool `json:"date_change_expired"`
+	CanChangeDates    bool `json:"can_change_dates"`
 	// A change of dates waiting for its payment (the difference to pay): the new dates and the payment page. Only on the single-booking view.
 	PendingDateChange *pendingChange `json:"pending_date_change"`
 	OriginalCheckIn   *string        `json:"original_check_in"`
@@ -386,7 +390,7 @@ const bookingSelect = `
 	       b.date_changes, b.original_check_in, b.original_check_out,
 	       COALESCE((SELECT sum(r.amount_santim) FROM partial_refunds r WHERE r.booking_id = b.id), 0)::bigint,
 	       COALESCE((SELECT sum(lp.amount_santim) FROM payments lp WHERE lp.booking_id = b.id AND lp.kind <> 'date_change' AND lp.status IN ('succeeded', 'refunded')), 0)::bigint,
-	       coalesce(b.decline_reason, '') = 'no_response'
+	       coalesce(b.decline_reason, '') = 'no_response', b.status = 'CANCELLED_REFUNDED' AND b.cancelled_by IS NOT DISTINCT FROM 'hotel'
 	FROM bookings b JOIN properties p ON p.id = b.property_id JOIN room_types rt ON rt.id = b.room_type_id
 	LEFT JOIN reviews rv ON rv.booking_id = b.id LEFT JOIN coupons cp ON cp.id = b.coupon_id`
 
@@ -404,7 +408,7 @@ func (s *Server) scanBooking(row pgx.Row) (bookingOut, error) {
 	if err := row.Scan(&b.ID, &b.Reference, &b.Status, &b.PropertyID, &b.PropertyName, &b.PropertyPhone, &b.Address, &b.RoomName,
 		&in, &out, &b.Guests, &b.Rooms, &b.GuestName, &b.Total, &b.Currency, &b.PaymentMethod, &b.PayAtHotel, &hold, &b.Payment,
 		&paid, &b.RefundSantim, &reviewRating, &reviewText, &replyText, &replyAt, &b.CheckInTime, &b.CheckOutTime,
-		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded, &onlinePaid, &b.NoAnswer); err != nil {
+		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded, &onlinePaid, &b.NoAnswer, &b.CancelledByHotel); err != nil {
 		return b, err
 	}
 	if !phoneVisible(b.Status) {
@@ -485,6 +489,13 @@ func (s *Server) loadBooking(ctx context.Context, q interface {
 		}
 		if b.PendingDateChange != nil {
 			b.CanChangeDates = false
+		} else {
+			// The guest's last change of dates was not paid in time (in the last 3 days): the booking screen says it stays on its dates.
+			err := q.QueryRow(ctx, `SELECT coalesce((SELECT r.status = 'expired' OR (r.status = 'pending' AND r.expires_at <= now()) FROM date_change_requests r
+				WHERE r.booking_id = $1 AND r.created_at > now() - interval '3 days' ORDER BY r.created_at DESC LIMIT 1), false)`, id).Scan(&b.DateChangeExpired)
+			if err != nil {
+				return b, err
+			}
 		}
 	}
 	return b, nil

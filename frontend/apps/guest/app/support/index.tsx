@@ -26,7 +26,9 @@ export default function SupportList() {
           keyExtractor={(x) => x.id}
           contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}
           ListHeaderComponent={<Button icon="add" title={t('support.new_request')} onPress={() => router.push('/support/new')} />}
-          ListEmptyComponent={<EmptyState icon="💬" title={t('support.title')} body={t('support.empty')} />}
+          ListEmptyComponent={list.isError
+            ? <EmptyState icon="⚠️" title={t('support.title')} body={t('support.load_failed')} actionLabel={t('common.retry')} onAction={() => list.refetch()} />
+            : <EmptyState icon="💬" title={t('support.title')} body={t('support.empty')} />}
           renderItem={({ item }) => (
             <Pressable
               accessibilityRole="button"

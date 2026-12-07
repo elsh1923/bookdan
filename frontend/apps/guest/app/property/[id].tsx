@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { nightsBetween, type Amenity, type RoomOption, type RoomType } from '@bookdan/domain';
+import { addDays, nightsBetween, todayAddis, type Amenity, type RoomOption, type RoomType } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Animated, Badge, Button, Chip, EmptyState, Reveal, T, colors, radius, spacing, useBounce } from '@bookdan/ui';
 import { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -121,7 +121,12 @@ export default function PropertyScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const p = useLocalSearchParams<{ id: string; in: string; out: string; guests?: string; children?: string; rooms?: string }>();
+  const raw = useLocalSearchParams<{ id: string; in?: string; out?: string; guests?: string; children?: string; rooms?: string }>();
+  // A link without dates (shared, typed or reopened in a browser) shows tonight rather than a blank screen.
+  const [today] = useState(() => todayAddis());
+  const isDay = (s?: string) => /^\d{4}-\d{2}-\d{2}$/.test(s ?? '');
+  const datesOk = isDay(raw.in) && isDay(raw.out) && raw.in! >= today && raw.out! > raw.in!;
+  const p = { ...raw, in: datesOk ? raw.in! : today, out: datesOk ? raw.out! : addDays(today, 1) };
   const query = useProperty(p.id, p.in, p.out);
   const [showVerified, setShowVerified] = useState(false);
   const [allAmenities, setAllAmenities] = useState(false);

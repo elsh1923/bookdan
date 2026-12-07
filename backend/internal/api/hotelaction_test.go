@@ -48,6 +48,17 @@ func TestAHotelOwnerCanCancelAConfirmedBookingAndTheGuestIsRefundedInFull(t *tes
 	if b.str("status") != "CANCELLED_REFUNDED" || int64(b.num("refund_santim")) != paid || paid == 0 {
 		t.Errorf("the guest is refunded in full: %s", b.raw)
 	}
+	if b.body["cancelled_by_hotel"] != true {
+		t.Errorf("the booking says the hotel cancelled it: %s", b.raw)
+	}
+	// Day 11: the guest also gets a support request, so BookDan can help them find another stay and they can answer.
+	var tickets int
+	var subject, msg string
+	pool.QueryRow(context.Background(), `SELECT count(*) OVER (), t.subject, m.body FROM support_tickets t JOIN support_messages m ON m.ticket_id = t.id
+		WHERE t.booking_id = $1 AND t.kind = 'problem' AND t.status = 'answered' AND m.from_staff`, id).Scan(&tickets, &subject, &msg)
+	if tickets != 1 || !strings.Contains(subject, "The hotel cancelled your booking") || !strings.Contains(msg, "refunded in full") {
+		t.Errorf("one support request for the guest: %d %q %q", tickets, subject, msg)
+	}
 	net := ledgerNetFor(t, id)
 	if net["property_payable"] != 0 || net["commission_revenue"] != 0 || net["vat_on_commission_payable"] != 0 || net["refunds_payable"] != 0 {
 		t.Errorf("the hotel bears the refund: its share and the commission are reversed: %v", net)

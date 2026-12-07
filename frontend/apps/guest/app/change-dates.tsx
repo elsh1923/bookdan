@@ -36,7 +36,8 @@ export default function ChangeDates() {
   const months = t('months.short', { returnObjects: true }) as unknown as string[];
   if (!token) return <Redirect href="/signin" />;
 
-  const close = () => (router.canGoBack() ? router.back() : router.replace('/bookings'));
+  // Back to the booking it came from; opened from a link (no screen behind it), go to that booking rather than the list.
+  const close = () => (router.canGoBack() ? router.back() : id ? router.replace({ pathname: '/booking/[id]', params: { id } }) : router.replace('/bookings'));
   const b = booking.data;
   const picked = s && e;
 

@@ -136,9 +136,10 @@ func (s *Server) partnerCancel(w http.ResponseWriter, r *http.Request) error {
 		return fail(http.StatusForbidden, codeForbidden, "Only a hotel owner can cancel a booking")
 	}
 	err = s.tx(ctx, func(tx pgx.Tx) error {
-		var status string
+		var status, hotel, code, guestID string
 		var out time.Time
-		err := tx.QueryRow(ctx, `SELECT status, check_out FROM bookings WHERE id = $1 AND property_id = ANY($2::uuid[]) FOR UPDATE`, id, owned).Scan(&status, &out)
+		err := tx.QueryRow(ctx, `SELECT b.status, b.check_out, p.name, b.code, b.user_id::text FROM bookings b JOIN properties p ON p.id = b.property_id
+			WHERE b.id = $1 AND b.property_id = ANY($2::uuid[]) FOR UPDATE OF b`, id, owned).Scan(&status, &out, &hotel, &code, &guestID)
 		if err == pgx.ErrNoRows || isBadUUID(err) {
 			return errNotFound
 		}
@@ -159,9 +160,23 @@ func (s *Server) partnerCancel(w http.ResponseWriter, r *http.Request) error {
 			SELECT id, true, 'BookDan', 'The hotel cancelled your booking. You are refunded in full.' FROM support_tickets WHERE booking_id = $1 AND kind = 'relocation' AND status <> 'closed'`, id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE support_tickets SET status = 'closed', closed_at = now(), closed_by = 'hotel cancelled', outcome = 'relocation_refunded', updated_at = now()
-			WHERE booking_id = $1 AND kind = 'relocation' AND status <> 'closed'`, id); err != nil {
+		closed, err := tx.Exec(ctx, `UPDATE support_tickets SET status = 'closed', closed_at = now(), closed_by = 'hotel cancelled', outcome = 'relocation_refunded', updated_at = now()
+			WHERE booking_id = $1 AND kind = 'relocation' AND status <> 'closed'`, id)
+		if err != nil {
 			return err
+		}
+		// Otherwise the guest gets a support request of their own, so BookDan can help them find another place and they can answer.
+		if closed.RowsAffected() == 0 {
+			var ticket string
+			if err := tx.QueryRow(ctx, `INSERT INTO support_tickets (user_id, booking_id, kind, subject, status) VALUES ($1, $2, 'problem', $3, 'answered') RETURNING id`,
+				guestID, id, "The hotel cancelled your booking ("+code+")").Scan(&ticket); err != nil {
+				return err
+			}
+			body := hotel + " cancelled your booking (" + strings.ToLower(hotelCancelReasons[in.Reason]) + "). We are sorry. Anything you paid online is refunded in full. " +
+				"If you would like help finding another place to stay, write to us here."
+			if _, err := tx.Exec(ctx, `INSERT INTO support_messages (ticket_id, from_staff, author, body) VALUES ($1, true, 'BookDan', $2)`, ticket, body); err != nil {
+				return err
+			}
 		}
 		return s.audit(r, tx, "hotel_cancelled_booking", map[string]any{"booking_id": id, "reason": in.Reason, "note": note})
 	})

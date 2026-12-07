@@ -168,7 +168,7 @@ func TestAWaitingChangeCanBeCancelledOrRunsOutAndLateMoneyIsRefunded(t *testing.
 	if r.status != 200 || pendingOf(r) == nil {
 		t.Fatalf("request: %d %s", r.status, r.raw)
 	}
-	if c := g.do("POST", "/bookings/"+id+"/change-dates/cancel", nil); c.status != 200 || pendingOf(c) != nil || c.body["can_change_dates"] != true || c.num("total_santim") != total {
+	if c := g.do("POST", "/bookings/"+id+"/change-dates/cancel", nil); c.status != 200 || pendingOf(c) != nil || c.body["can_change_dates"] != true || c.num("total_santim") != total || c.body["date_change_expired"] != false {
 		t.Fatalf("cancel the change: %d %s", c.status, c.raw)
 	}
 	if h, _ := heldBooked(t, standard, day(226)); h != 0 {
@@ -191,7 +191,8 @@ func TestAWaitingChangeCanBeCancelledOrRunsOutAndLateMoneyIsRefunded(t *testing.
 		t.Errorf("the held night is released when the request runs out: %d", h)
 	}
 	b := g.do("GET", "/bookings/"+id, nil)
-	if pendingOf(b) != nil || b.str("check_in") != day(222) || b.num("total_santim") != total || b.body["can_change_dates"] != true {
+	// Day 11: the booking says the time to pay ended (it did not when the guest kept the old dates themselves, above).
+	if pendingOf(b) != nil || b.str("check_in") != day(222) || b.num("total_santim") != total || b.body["can_change_dates"] != true || b.body["date_change_expired"] != true {
 		t.Fatalf("the booking is as it was: %s", b.raw)
 	}
 

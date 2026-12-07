@@ -283,6 +283,9 @@ export const BookingSchema = z.object({
   late_refund_santim: z.number().int().default(0),
   /** The request was declined because the hotel did not answer in time. */
   hotel_did_not_answer: z.boolean().default(false),
+  cancelled_by_hotel: z.boolean().default(false),
+  /** The last change of dates was not paid in time, so the booking kept its dates. */
+  date_change_expired: z.boolean().default(false),
   original_check_in: z.string().nullable().default(null),
   original_check_out: z.string().nullable().default(null),
   /** The hotel's check-in and check-out times (HH:MM). */
@@ -353,7 +356,8 @@ export const VoucherSchema = z.object({
 export type Voucher = z.infer<typeof VoucherSchema>;
 
 /** Support: a guest writes to the platform and support answers. One ticket is one conversation, optionally about a booking. */
-export const SupportKindSchema = z.enum(['question', 'problem', 'dispute']);
+/** relocation: opened by BookDan when the hotel cannot host the guest (the guest answers in it but cannot open one). */
+export const SupportKindSchema = z.enum(['question', 'problem', 'dispute', 'relocation']);
 export const SupportStatusSchema = z.enum(['open', 'answered', 'closed']);
 export const SupportMessageSchema = z.object({
   from_staff: z.boolean(),

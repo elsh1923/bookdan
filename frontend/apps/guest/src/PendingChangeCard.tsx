@@ -73,6 +73,7 @@ export function PendingChangeCard({ booking, months, onChanged }: { booking: Boo
       <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>
         {left > 0 ? t('change.pending_time', { time: formatCountdown(left) }) : t('change.pending_over')}
       </T>
+      {pc.payment?.status === 'failed' && !error ? <T color={colors.danger} style={{ marginTop: spacing.sm }}>✕ {t('booking.payment_failed')}</T> : null}
       {error ? <T color={colors.danger} style={{ marginTop: spacing.sm }}>✕ {error}</T> : null}
       <Button title={t('change.pending_pay', { amount: price(pc.pay_now_santim, booking.currency) })} loading={busy === 'pay'} disabled={left <= 0} onPress={pay} style={{ marginTop: spacing.md }} />
       <Button variant="ghost" title={t('change.pending_keep')} loading={busy === 'drop'} onPress={drop} style={{ marginTop: spacing.xs }} />
