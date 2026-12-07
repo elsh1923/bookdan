@@ -573,7 +573,7 @@ paths:
       summary: Find the booking behind a guest voucher and say whether it can be checked in (changes nothing)
       description: |
         Body: { token } (the text of the voucher QR code, signature checked here) or { reference, pin }. Returns { state, booking } with state ready,
-        checked_in, too_early, ended, cancelled, waiting or not_ready. Errors: INVALID_VOUCHER, VOUCHER_EXPIRED, WRONG_HOTEL, INVALID_PIN, PIN_LOCKED
+        checked_in, too_early, ended, cancelled, waiting, disputed or not_ready. Errors: INVALID_VOUCHER, VOUCHER_EXPIRED, WRONG_HOTEL, INVALID_PIN, PIN_LOCKED
         (5 wrong PINs lock the booking for 30 minutes; the QR still works).
       responses: { "200": { description: Found } }
   /partner/bookings/{id}/check-in:

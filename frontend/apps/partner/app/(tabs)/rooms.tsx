@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@bookdan/api-client';
@@ -8,6 +8,7 @@ import { addDays, nightsBetween, todayAddis, type ChartNight, type ChartRoom, ty
 import { useTranslation } from '@bookdan/i18n';
 import { Button, Chip, EmptyState, Skeleton, T, colors, radius, spacing } from '@bookdan/ui';
 import { HeaderBand } from '../../src/HeaderBand';
+import { StaleNotice } from '../../src/StaleNotice';
 import { api } from '../../src/api';
 import { Field } from '../../src/Field';
 import { shortDate } from '../../src/format';
@@ -64,13 +65,30 @@ export default function RoomsScreen() {
 
   const chart = useQuery({ queryKey: ['rooms-chart', property], queryFn: () => api.getRoomsChart({ property_id: property, days: 14 }), refetchInterval: 30_000 });
   const hotelId = property ?? chart.data?.property.id;
+  // The hotel buttons stay while another hotel's chart cannot be loaded, so there is always a way back.
+  const knownHotels = useRef<{ id: string; name: string }[]>([]);
+  if (chart.data) knownHotels.current = chart.data.hotels;
+  const hotels = knownHotels.current;
+  const [releaseError, setReleaseError] = useState<string | null>(null);
   const blocks = useQuery({ queryKey: ['rooms-blocks', hotelId], queryFn: () => api.listRoomBlocks(hotelId), enabled: !!hotelId });
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['rooms-chart'] }), qc.invalidateQueries({ queryKey: ['rooms-blocks'] })]);
 
   const release = (b: RoomBlock) =>
     Alert.alert(t('partner.give_back_title'), t('partner.give_back_body'), [
       { text: t('common.cancel'), style: 'cancel' },
-      { text: t('partner.give_back'), onPress: async () => { try { await api.releaseRoomBlock(b.id); } finally { refresh(); } } },
+      {
+        text: t('partner.give_back'),
+        onPress: async () => {
+          setReleaseError(null);
+          try {
+            await api.releaseRoomBlock(b.id);
+          } catch (e) {
+            setReleaseError(t(e instanceof ApiError && e.code === 'NETWORK' ? 'partner.rooms_offline' : 'partner.err_generic'));
+          } finally {
+            refresh();
+          }
+        },
+      },
     ]);
 
   return (
@@ -83,18 +101,21 @@ export default function RoomsScreen() {
         <View style={{ padding: spacing.lg }}>
         <T color={colors.inkSoft}>{t('partner.rooms_hint')}</T>
 
-        {chart.data && chart.data.hotels.length > 1 ? (
+        {hotels.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingTop: spacing.md }}>
-            {chart.data.hotels.map((h) => <Chip key={h.id} label={h.name} selected={h.id === chart.data!.property.id} onPress={() => setProperty(h.id)} />)}
+            {hotels.map((h) => <Chip key={h.id} label={h.name} selected={h.id === hotelId} onPress={() => setProperty(h.id)} />)}
           </ScrollView>
         ) : null}
 
         {chart.isPending ? (
           <View style={{ marginTop: spacing.lg, gap: spacing.md }}><Skeleton height={120} radius={radius.md} /><Skeleton height={120} radius={radius.md} /></View>
-        ) : chart.isError ? (
+        ) : !chart.data ? (
           <EmptyState icon="⚠️" title={t(chart.error instanceof ApiError && chart.error.code === 'NETWORK' ? 'results.offline_title' : 'results.error_title')} body={t(chart.error instanceof ApiError && chart.error.code === 'NETWORK' ? 'results.offline_body' : 'results.error_body')} actionLabel={t('common.retry')} onAction={() => chart.refetch()} />
         ) : (
           <>
+            {chart.isError ? (
+              <View style={{ marginTop: spacing.md }}><StaleNotice error={chart.error} offlineBody={t('partner.rooms_stale')} onRetry={refresh} /></View>
+            ) : null}
             {chart.data.rooms.map((room) => (
               <View key={room.id} style={{ marginTop: spacing.xl }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
@@ -108,8 +129,9 @@ export default function RoomsScreen() {
             ))}
 
             <T variant="h3" style={{ marginTop: spacing.xl }}>{t('partner.blocks_title')}</T>
-            {blocks.isError ? <T color={colors.danger} style={{ marginTop: spacing.xs }}>{t('results.error_body')} ({String((blocks.error as Error)?.message)})</T> : null}
-            {(blocks.data ?? []).length === 0 ? (
+            {releaseError ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.xs }}>✕ {releaseError}</T> : null}
+            {blocks.isError && !blocks.data ? <T color={colors.danger} style={{ marginTop: spacing.xs }}>{t('results.error_body')}</T> : null}
+            {blocks.isError && !blocks.data ? null : (blocks.data ?? []).length === 0 ? (
               <T color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t('partner.blocks_none')}</T>
             ) : (
               (blocks.data ?? []).map((b) => (
@@ -125,9 +147,9 @@ export default function RoomsScreen() {
                 </View>
               ))
             )}
-            <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg }}>
-              <Button variant="secondary" icon="person-add-outline" title={t('partner.walk_in')} style={{ flex: 1 }} onPress={() => setForm({ kind: 'walk_in', room: chart.data.rooms[0]?.id ?? '', date: todayAddis() })} />
-              <Button variant="secondary" icon="lock-closed-outline" title={t('partner.block_rooms')} style={{ flex: 1 }} onPress={() => setForm({ kind: 'block', room: chart.data.rooms[0]?.id ?? '', date: todayAddis() })} />
+            <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
+              <Button variant="secondary" icon="person-add-outline" title={t('partner.walk_in')} onPress={() => setForm({ kind: 'walk_in', room: chart.data.rooms[0]?.id ?? '', date: todayAddis() })} />
+              <Button variant="secondary" icon="lock-closed-outline" title={t('partner.block_rooms')} onPress={() => setForm({ kind: 'block', room: chart.data.rooms[0]?.id ?? '', date: todayAddis() })} />
             </View>
           </>
         )}
@@ -147,9 +169,9 @@ export default function RoomsScreen() {
               {picked.night.held > 0 ? <T color={colors.inkSoft}>{t('partner.rooms_held', { n: picked.night.held })}</T> : null}
               {picked.night.blocked > 0 ? <T color={colors.inkSoft}>{t('partner.rooms_blocked', { n: picked.night.blocked })}</T> : null}
             </View>
-            <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg }}>
-              <Button variant="secondary" icon="person-add-outline" title={t('partner.walk_in')} style={{ flex: 1 }} onPress={() => { setForm({ kind: 'walk_in', room: picked.room.id, date: picked.night.date }); setPicked(null); }} />
-              <Button variant="secondary" icon="lock-closed-outline" title={t('partner.block_rooms')} style={{ flex: 1 }} onPress={() => { setForm({ kind: 'block', room: picked.room.id, date: picked.night.date }); setPicked(null); }} />
+            <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
+              <Button variant="secondary" icon="person-add-outline" title={t('partner.walk_in')} onPress={() => { setForm({ kind: 'walk_in', room: picked.room.id, date: picked.night.date }); setPicked(null); }} />
+              <Button variant="secondary" icon="lock-closed-outline" title={t('partner.block_rooms')} onPress={() => { setForm({ kind: 'block', room: picked.room.id, date: picked.night.date }); setPicked(null); }} />
             </View>
           </View>
         ) : null}
@@ -197,7 +219,8 @@ function BlockForm({ initial, rooms, propertyId, months, onClose, onSaved }: {
       await api.createRoomBlock({ property_id: propertyId, room_type_id: room, check_in: date, check_out: out, rooms: count, kind, guest_name: name.trim() || undefined, guest_phone: phone.trim() || undefined, note: note.trim() || undefined });
       onSaved();
     } catch (e) {
-      setError(t(e instanceof ApiError && e.code === 'SOLD_OUT' ? 'partner.err_sold_out' : 'partner.err_generic'));
+      const code = e instanceof ApiError ? e.code : '';
+      setError(t(code === 'SOLD_OUT' ? 'partner.err_sold_out' : code === 'NETWORK' ? 'partner.rooms_offline' : 'partner.err_generic'));
     } finally {
       setBusy(false);
     }

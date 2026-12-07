@@ -92,7 +92,8 @@ func TestAGuestIsCheckedInWithTheQRCodeOrThePIN(t *testing.T) {
 	}
 	for i := 1; i <= 4; i++ {
 		r := lookup(hotel, map[string]string{"reference": ref, "pin": wrong})
-		if r.status != 400 || r.str("error", "code") != "INVALID_PIN" || !strings.Contains(r.str("error", "message"), fmt.Sprintf("%d tries left", 5-i)) {
+		if r.status != 400 || r.str("error", "code") != "INVALID_PIN" || !strings.Contains(r.str("error", "message"), fmt.Sprintf("%d tries left", 5-i)) ||
+			!strings.Contains(string(r.raw), fmt.Sprintf(`"tries_left":%d`, 5-i)) {
 			t.Fatalf("wrong PIN %d: %d %s", i, r.status, r.raw)
 		}
 	}

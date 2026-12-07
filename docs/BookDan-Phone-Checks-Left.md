@@ -1,6 +1,6 @@
 # BookDan: checks left for your phone
 
-**Updated:** 3 December 2026, after Day 7. A new section is added after each test day.
+**Updated:** 5 December 2026, after Day 8. A new section is added after each test day.
 
 **Before you start:** commit and push the code, wait for Render to show Live, then publish the app update (`npx eas-cli@latest update --channel preview --environment preview --message "..."`). Close and reopen the app twice so it has the new version. Use an Android phone with the preview app, not Expo Go.
 
@@ -109,6 +109,51 @@ You need two phones (guest and hotel), or one phone for each app in turn.
 | Y27 | On a declined or expired booking, "Search again" opens Search. |
 | J1, J2 | Accept and decline: the guest sees it within seconds and the email arrives. |
 
-### Dated bookings for Days 8 onwards
+## Day 8: hotel app check-in and rooms
 
-Create these on the live server **on the day before you test Day 8 on your phone** (see the table at the top of the 2-week test plan). Pay and have the hotel accept each one straight away.
+**First create the dated bookings** on the live server, with Chapa test keys (see the table at the top of the 2-week test plan). The "Day 8" ones must have check-in **on the day you run these checks**. Pay and have the hotel accept each one straight away. You need two phones: the guest's shows the voucher, the hotel's scans it.
+
+### Not tried yet
+
+| ID | What to do on the phone |
+|---|---|
+| Z28, Z29 | Check-in and Rooms: phone Back button, largest text size, airplane mode, Amharic complete. |
+| HOTEL DATES | Create the booking for another hotel too, to scan its voucher at the wrong desk. |
+
+### Repeat on the phone (these were simulated)
+
+| ID | What to check |
+|---|---|
+| PA-C1 | Refuse the camera once: "Camera not allowed" with "Allow camera". Refuse again: "Open phone settings" opens the settings. Allow it there, come back and scan. |
+| PA-C2, C4 | Scan the guest's voucher with the real camera and check in; scan it again: "already checked in". |
+| PA-C5 | Scan a future, a cancelled, another hotel's and a random QR code: each has its own message. |
+| PA-C6 | Wrong PIN five times, then scan the QR: it still works. |
+| PA-C8, C9 | Open Check-in with internet, switch to airplane mode, scan, save. Close the app fully, turn internet on, open it: the check-in is sent. |
+| PA-C10 | "Guest did not arrive": the phone asks first; the later nights are free again in Rooms. |
+| PA-R3 | Block rooms, then try to book them in the guest app. |
+| PA-R5 | "Give the rooms back": the phone asks first. |
+| Z29 | Rooms in airplane mode: the chart stays under "No internet connection"; giving rooms back says it needs internet. |
+
+## Day 9: hotel app money, reviews, support, settings; guest voucher
+
+You need the guest app and the hotel app on two phones, a confirmed booking for today (one paid online, one pay at hotel), and a receptionist account on the same hotel.
+
+### Not tried yet
+
+| ID | What to do on the phone |
+|---|---|
+| Z30 to Z37 | Voucher, booking problems, Earnings, Statements, Reviews, receptionist, Support and Settings: phone Back button, largest text size, airplane mode, Amharic complete. |
+| PA-T4 | Alerts checklist on an Android phone: allow notifications and check each step shows Done or To do correctly. |
+| PA-T5 | "Send a test alert", lock the phone: it rings in about 5 seconds (needs Firebase). |
+| PA-T8 | Publish an app update, open the app twice: the update banner shows and Restart loads the new version. |
+
+### Repeat on the phone (these were simulated)
+
+| ID | What to check |
+|---|---|
+| K3, K4 | Airplane mode: an opened voucher still shows; one never opened says to connect once. |
+| K5, K6 | Directions opens Maps; "Call the hotel" opens the dialler; Add to calendar puts the stay in the calendar. |
+| K8, K9 | Scan the voucher with the hotel phone: the guest phone shows Checked in and no cancel button. Five wrong PINs lock; the QR still works. |
+| PA-P1 | Owner cancels: the phone asks first. |
+| Y32 | "Share this statement" opens the phone's share sheet with readable text. |
+| PA-T6 | Turn "Cancellations" off for one hotel, cancel a booking there as a guest: no alert. Turn it back on: the alert comes. |

@@ -108,7 +108,7 @@ func (s *Server) checkPIN(ctx context.Context, id, pin string) error {
 			_, err := tx.Exec(ctx, `UPDATE vouchers SET pin_attempts = 0, locked_until = now() + $2::interval WHERE booking_id = $1`, id, fmt.Sprintf("%d seconds", int(pinLock.Seconds())))
 			return err
 		}
-		result = fail(http.StatusBadRequest, codeInvalidPIN, fmt.Sprintf("Wrong PIN. %d tries left.", pinTries-attempts))
+		result = failWith(http.StatusBadRequest, codeInvalidPIN, fmt.Sprintf("Wrong PIN. %d tries left.", pinTries-attempts), map[string]any{"tries_left": pinTries - attempts})
 		_, err := tx.Exec(ctx, `UPDATE vouchers SET pin_attempts = $2 WHERE booking_id = $1`, id, attempts)
 		return err
 	})
@@ -120,7 +120,7 @@ func (s *Server) checkPIN(ctx context.Context, id, pin string) error {
 
 type checkinResult struct {
 	httpx.Meta
-	// State is ready, checked_in, too_early, ended, cancelled, waiting or not_ready.
+	// State is ready, checked_in, too_early, ended, cancelled, waiting, disputed or not_ready.
 	State   string         `json:"state"`
 	Booking partnerBooking `json:"booking"`
 }

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@bookdan/api-client';
 import { judgeVoucher, todayAddis, type CheckinLookup, type CheckinQuery, type VoucherPayload } from '@bookdan/domain';
@@ -10,15 +10,16 @@ import { useTranslation } from '@bookdan/i18n';
 import { Button, Pop, Reveal, T, colors, radius, spacing } from '@bookdan/ui';
 import { api } from '../../src/api';
 import { StayLine } from '../../src/BookingCards';
-import { checkinErrorKey } from '../../src/checkin';
+import { checkinErrorKey, pinTriesLeft } from '../../src/checkin';
 import { Field } from '../../src/Field';
 import { HeaderBand } from '../../src/HeaderBand';
-import { price } from '../../src/format';
+import { price, shortDate } from '../../src/format';
 import { useOffline } from '../../src/offline';
 
 /** Check in a guest: scan the QR code on their voucher, or type the booking reference and the PIN from the same screen. */
 export default function CheckinScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const months = i18n.t('months.short', { returnObjects: true }) as unknown as string[];
   const qc = useQueryClient();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
@@ -32,6 +33,9 @@ export default function CheckinScreen() {
   // No internet: a genuine voucher can still be accepted on the phone, and the check-in is sent later.
   const [offlineFound, setOfflineFound] = useState<{ payload: VoucherPayload; token: string } | null>(null);
   const [savedOffline, setSavedOffline] = useState(false);
+  const [alreadySaved, setAlreadySaved] = useState(false);
+  // The camera was refused just now: say so, or tapping "Scan" would look broken.
+  const [refused, setRefused] = useState(false);
   const queue = useOffline((s) => s.queue);
   const problems = useOffline((s) => s.problems);
 
@@ -39,6 +43,7 @@ export default function CheckinScreen() {
     setFound(null);
     setOfflineFound(null);
     setSavedOffline(false);
+    setAlreadySaved(false);
     setDone(false);
     setError(null);
     setReference('');
@@ -57,11 +62,16 @@ export default function CheckinScreen() {
           setError(t('partner.offline_no_key'));
         } else {
           const verdict = judgeVoucher(query.token, off.publicKey, off.hotelIds, Date.now(), todayAddis());
-          if (verdict.ok) setOfflineFound({ payload: verdict.payload, token: query.token });
-          else setError(t(`partner.offline_reason_${verdict.reason}`));
+          if (verdict.ok) {
+            const waiting = off.queue.some((q) => q.reference === verdict.payload.code);
+            setAlreadySaved(waiting);
+            setSavedOffline(waiting);
+            setOfflineFound({ payload: verdict.payload, token: query.token });
+          } else setError(t(`partner.offline_reason_${verdict.reason}`));
         }
       } else {
-        setError(t(checkinErrorKey(e)));
+        const left = pinTriesLeft(e);
+        setError(left === null ? t(checkinErrorKey(e)) : t('partner.checkin_err_pin_left', { count: left }));
       }
     } finally {
       setBusy(false);
@@ -90,7 +100,8 @@ export default function CheckinScreen() {
   }
 
   async function startScan() {
-    if (!permission?.granted && !(await requestPermission()).granted) return;
+    if (!permission?.granted && !(await requestPermission()).granted) return setRefused(true);
+    setRefused(false);
     handled.current = false;
     setError(null);
     setScanning(true);
@@ -120,7 +131,9 @@ export default function CheckinScreen() {
 
   const b = found?.booking;
   const state = found?.state;
-  const cameraBlocked = permission && !permission.granted && !permission.canAskAgain;
+  // Blocked: the phone will not ask again, so only its settings can allow the camera.
+  const cameraBlocked = !!permission && !permission.granted && !permission.canAskAgain;
+  const cameraRefused = !permission?.granted && (refused || cameraBlocked);
 
   return (
     <View style={{ flex: 1 }}>
@@ -146,10 +159,10 @@ export default function CheckinScreen() {
           {offlineFound ? (
             <Reveal style={{ marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface }}>
               <T variant="h2">{offlineFound.payload.code}</T>
-              <T color={colors.inkSoft}>{offlineFound.payload.in} – {offlineFound.payload.out}</T>
+              <T color={colors.inkSoft}>{shortDate(offlineFound.payload.in, months)} – {shortDate(offlineFound.payload.out, months)}</T>
               <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md }}>
                 <Ionicons name={savedOffline ? 'checkmark-circle' : 'cloud-offline-outline'} size={20} color={savedOffline ? colors.success : colors.warning} />
-                <T style={{ flex: 1 }} color={savedOffline ? colors.success : colors.ink}>{t(savedOffline ? 'partner.offline_saved' : 'partner.offline_body')}</T>
+                <T style={{ flex: 1 }} color={savedOffline ? colors.success : colors.ink}>{t(alreadySaved ? 'partner.offline_already' : savedOffline ? 'partner.offline_saved' : 'partner.offline_body')}</T>
               </View>
               {savedOffline ? (
                 <Button title={t('partner.checkin_next')} onPress={reset} style={{ marginTop: spacing.lg }} />
@@ -198,9 +211,14 @@ export default function CheckinScreen() {
             <>
               <T color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t('partner.checkin_subtitle')}</T>
               <Button title={t('partner.checkin_scan')} icon="qr-code-outline" onPress={startScan} style={{ marginTop: spacing.lg }} />
-              {cameraBlocked ? (
-                <View style={{ marginTop: spacing.sm }}>
+              {cameraRefused ? (
+                <View style={{ marginTop: spacing.sm }} accessibilityRole="alert">
                   <T variant="small" color={colors.danger}>{t('partner.checkin_camera_title')}. {t('partner.checkin_camera_body')}</T>
+                  {cameraBlocked && Platform.OS !== 'web' ? (
+                    <Button variant="secondary" icon="settings-outline" title={t('partner.checkin_open_settings')} onPress={() => Linking.openSettings()} style={{ marginTop: spacing.sm }} />
+                  ) : (
+                    <Button variant="ghost" title={t('partner.checkin_allow_camera')} onPress={startScan} style={{ marginTop: spacing.xs }} />
+                  )}
                 </View>
               ) : null}
 

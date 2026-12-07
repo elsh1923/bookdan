@@ -159,7 +159,7 @@ export interface NewRoomBlock {
 export const canMarkNoShow = (b: Pick<PartnerBooking, 'status' | 'check_in'>, today: string): boolean => b.status === 'CONFIRMED' && b.check_in <= today;
 
 /** What a check-in lookup found: ready to check in, or why not. */
-export const CHECKIN_STATES = ['ready', 'checked_in', 'too_early', 'ended', 'cancelled', 'waiting', 'not_ready'] as const;
+export const CHECKIN_STATES = ['ready', 'checked_in', 'too_early', 'ended', 'cancelled', 'waiting', 'disputed', 'not_ready'] as const;
 export const CheckinLookupSchema = z.object({
   state: z.enum(CHECKIN_STATES),
   booking: PartnerBookingSchema,

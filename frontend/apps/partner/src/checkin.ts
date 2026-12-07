@@ -8,3 +8,10 @@ export function checkinErrorKey(e: unknown): string {
   }
   return 'partner.checkin_err_generic';
 }
+
+/** How many PIN tries are left, when the server said so. */
+export function pinTriesLeft(e: unknown): number | null {
+  if (!(e instanceof ApiError) || e.code !== 'INVALID_PIN') return null;
+  const left = (e.details as { tries_left?: unknown } | undefined)?.tries_left;
+  return typeof left === 'number' ? left : null;
+}

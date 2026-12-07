@@ -10,7 +10,7 @@ import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisp
 import { normalizeEmail } from './identity.ts';
 import { isOlderVersion, parseVersion } from './version.ts';
 import { mergeSaved } from './saved.ts';
-import { PartnerBookingSchema, DECLINE_REASONS, isAwaitingAnswer, sortInbox } from './partner.ts';
+import { PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, isAwaitingAnswer, sortInbox } from './partner.ts';
 import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
 import { BookingGuestSchema, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
 import { isPaymentInFlight, isStillChanging, shouldResumeOnLaunch } from './booking.ts';
@@ -419,4 +419,10 @@ test('a hotel saved or removed while a sync was on its way is kept and still to 
   const told = mergeSaved(removed, [], { add: [], remove: ['a'] });
   assert.deepEqual(told.savedRemoved, []);
   assert.equal(told.unsent, false);
+});
+
+test('the hotel app understands every check-in state the server sends', () => {
+  for (const state of ['ready', 'checked_in', 'too_early', 'ended', 'cancelled', 'waiting', 'disputed', 'not_ready']) {
+    assert.ok((CHECKIN_STATES as readonly string[]).includes(state), state);
+  }
 });
