@@ -59,7 +59,12 @@
     return fetch(API + path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (json) {
         if (res.ok) return json;
-        if (res.status === 401 && state.token) { signOut(); }
+        if (res.status === 401 && state.token && !reauth) {
+          sessionEnded(method);
+          var x = new Error('Your session has ended. Sign in again in the box on top, then try again.');
+          x.status = 401; x.code = 'SESSION_ENDED';
+          throw x;
+        }
         var e = new Error((json.error && json.error.message) || 'Something went wrong (' + res.status + ')');
         e.status = res.status;
         e.code = json.error && json.error.code;
@@ -72,11 +77,34 @@
     try { sessionStorage.removeItem('admin-token'); sessionStorage.removeItem('admin-role'); } catch (e) { /* ignore */ }
     render();
   }
+  // An admin session lasts 8 hours with no renewal. When it runs out while a page is open, the page and anything typed
+  // on it stay: a sign-in box opens on top, and after signing in the person carries on where they were.
+  var reauth = null, reauthWrite = false, endedNote = null;
+  function sessionEnded(method) {
+    if (method !== 'GET') reauthWrite = true;
+    if (reauth) return;
+    if (!document.querySelector('nav.side')) { endedNote = 'Your session has ended. Please sign in again.'; signOut(); return; }
+    reauth = h('div', { class: 'reauth', role: 'dialog', 'aria-modal': 'true' },
+      loginView('Your session has ended. Sign in again to carry on: this page and anything you typed stay as they are.'));
+    document.body.appendChild(reauth); app.inert = true;
+  }
   function signedIn(res) {
+    var before = state.contact; endedNote = null;
     state.token = res.token; state.role = res.role;
     try { sessionStorage.setItem('admin-token', res.token); sessionStorage.setItem('admin-role', res.role); } catch (e) { /* ignore */ }
+    if (reauth) {
+      var wrote = reauthWrite;
+      reauth.remove(); reauth = null; reauthWrite = false; app.inert = false;
+      loadMe().then(function () {
+        if (state.contact !== before || state.mustChange || state.mustSetupMfa) go('#/');
+        else if (wrote) toast('Signed in again. Nothing you typed was lost: press the button again to save it.');
+        else render();
+        if (res.used_recovery_code) alert('You signed in with a recovery code. ' + res.recovery_codes_left + ' left. Open My account to make a new set.');
+      });
+      return;
+    }
     loadMe().then(function () {
-      go('#/');
+      go(location.hash || '#/');
       if (res.used_recovery_code) alert('You signed in with a recovery code. ' + res.recovery_codes_left + ' left. Open My account to make a new set.');
     });
   }
@@ -91,13 +119,15 @@
   function can(what) { return state.role === 'admin' && !!state.can[what]; }
 
   // ---- login
-  function loginView() {
+  function loginView(banner) {
+    banner = banner || endedNote;
     var tab = state.config.password ? 'admin' : 'owner';
     var box = h('div', { class: 'card login' });
     function paint(note) {
       clear(box);
       add(box, h('h1', {}, 'BookDan Admin'));
       add(box, h('p', { class: 'soft' }, 'Manage hotels, rooms, prices and photos.'));
+      if (banner) add(box, msg('warn', banner));
       if (state.config.password && state.config.owners) {
         add(box, h('div', { class: 'tabs' },
           h('button', { class: tab === 'admin' ? 'on' : '', onclick: function () { tab = 'admin'; paint(); } }, 'Platform admin'),

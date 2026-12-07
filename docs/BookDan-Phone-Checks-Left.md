@@ -230,3 +230,29 @@ Day 13 is the admin web page only, tested on the local test server. Nothing is i
 | AD-I10 | On the live admin page, as a test admin: My account, Set up the authenticator, scan the QR code with Google or Microsoft Authenticator on your phone, and sign in with the 6-digit code. Keep the recovery codes somewhere safe. |
 | AD-M4 | Download a month's statement (Payouts, Download CSV) and open it in Excel: columns line up, totals are right, and a guest name in Amharic shows correctly. |
 | Y68 | If a payment issue ever appears on the live site: the booking, the asked amount and the paid amount on Payment issues match the Chapa dashboard (search by the gateway reference). |
+
+## Day 14: profile, offline, privacy and the whole system
+
+Day 14 was tested on the local test server. The one fix today (a session that ends while you type on the admin page or the hotel portal) is in the server's web pages, so it reaches the live site when the code is pushed. The phone apps need the single app update for all the fixes from Days 4 to 12 (see the end of the Day 14 report). These are the checks that need a real phone or the live site. Do them after pushing and publishing.
+
+### Not tried yet
+
+| ID | What to do |
+|---|---|
+| R1 | On a hotel page, turn airplane mode on, then tap Hold: a clear "No internet connection" message with Try again. Turn it off, tap again: only one booking is made. |
+| R2 | During payment, turn the internet off, then on again: the booking screen shows the real result (paid or not) once the connection is back. |
+| R4, Z70–Z72 | Rotate the phone and set the largest text size: Profile, Currency, Help, the details screen and the booking screens stay usable, nothing cut off. The phone Back button goes back one screen. In airplane mode a clear message shows, no endless spinner. |
+| R7 | Press the Android Back button on every screen. From checkout it goes back without losing the held room. |
+| R8 | Open a confirmed booking, then turn airplane mode on: the booking and the voucher can still be read. |
+| E2E7 | Use both apps on a small, cheap phone on a weak network (for example 3G): usable, with clear loading and error messages. |
+| X33 | On the phone, tap "Privacy policy" and "Terms of use" in Profile: each opens the right page of the live site in the browser. |
+| Q1 / E2E6 | Switch to Amharic and go through every screen of both apps. A native speaker reads the wording; nothing is in English except names. |
+| E2E2 | On the live site, compare the payments in the Chapa dashboard with Analytics and Payouts for the same days. |
+| S5 | On the live site, after pushing: check once that the limit of 30 sign-in codes per connection cannot be avoided by sending your own address header (ask a developer; the limit per email works either way). |
+
+### Worth a quick look
+
+| What to check |
+|---|
+| On the live admin page, leave it open overnight, then type an answer and press Send: a sign-in box opens on top, your text is still there after signing in, and Send works. |
+| The hotel web portal does the same, with your email already filled in. |

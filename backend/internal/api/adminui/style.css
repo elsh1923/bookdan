@@ -179,3 +179,6 @@ main div>.card:nth-child(n+5),main .tile:nth-child(n+5){animation-delay:.24s}
 
 /* confirmation after a save */
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2000;max-width:calc(100vw - 32px);background:#166534;color:#fff;font-weight:600;padding:12px 20px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);text-align:center}
+/* sign-in box shown on top of the open page when the session has ended */
+.reauth{position:fixed;inset:0;z-index:1500;background:rgba(8,18,40,.6);overflow:auto;padding:0 16px 24px}
+.reauth .login{margin-top:8vh}

@@ -89,11 +89,13 @@
     return fetch(API + path, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (json) {
         if (res.ok) return json;
-        if (res.status === 401 && state.token && !retried) {
+        if (res.status === 401 && state.token && !retried && !reauth) {
           return refreshTokens().then(function (ok) {
             if (ok) return call(method, path, body, true);
-            signOut();
-            throw new Error('Please sign in again');
+            sessionEnded(method);
+            var x = new Error('Your session has ended. Sign in again in the box on top, then try again.');
+            x.status = 401; x.code = 'SESSION_ENDED';
+            throw x;
           });
         }
         var e = new Error((json.error && json.error.message) || 'Something went wrong (' + res.status + ')');
@@ -111,10 +113,31 @@
     render();
   }
 
+  // When the session cannot be renewed while a page is open, the page and anything typed on it stay: a sign-in box
+  // opens on top, and after signing in the person carries on where they were.
+  var reauth = null, reauthWrite = false, endedNote = null;
+  function sessionEnded(method) {
+    if (method !== 'GET') reauthWrite = true;
+    if (reauth) return;
+    if (!document.querySelector('nav.side')) { endedNote = 'Your session has ended. Please sign in again.'; signOut(); return; }
+    reauth = h('div', { class: 'reauth', role: 'dialog', 'aria-modal': 'true' },
+      loginView('Your session has ended. Sign in again to carry on: this page and anything you typed stay as they are.'));
+    document.body.appendChild(reauth); app.inert = true;
+  }
+  function reauthDone(before) {
+    var wrote = reauthWrite;
+    reauth.remove(); reauth = null; reauthWrite = false; app.inert = false;
+    if (state.contact !== before) render();
+    else if (wrote) toast('Signed in again. Nothing you typed was lost: press the button again to save it.');
+    else render();
+  }
+
   // ---- sign in: the same email or phone code as the hotel app
-  function loginView() {
+  function loginView(banner) {
+    banner = banner || endedNote;
     var box = h('div', { class: 'card login' });
     var contact = h('input', { type: 'text', placeholder: 'name@example.com or +2519…', autocomplete: 'username' });
+    if (banner && state.contact) contact.value = state.contact;
     var code = h('input', { type: 'text', inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code', autocomplete: 'one-time-code' });
     var codeField = h('div', { class: 'field', style: 'display:none' }, h('label', {}, 'Code we sent you'), code);
     var btn = h('button', { type: 'submit' }, 'Send me a code');
@@ -130,14 +153,17 @@
         }, function (err) { btn.disabled = false; add(note, msg('err', err.message)); });
       } else {
         call('POST', '/auth/otp/verify', { type: ident.type, value: ident.value, code: code.value.trim() }).then(function (res) {
+          var before = state.contact; endedNote = null;
           state.token = res.token; state.refresh = res.refresh_token; state.contact = c;
           store('hp-token', state.token); store('hp-refresh', state.refresh); store('hp-contact', c);
-          go('#/');
+          if (reauth) { reauthDone(before); return; }
+          go(location.hash || '#/');
         }, function (err) { btn.disabled = false; add(note, msg('err', err.message)); });
       }
     } }, h('div', { class: 'field' }, h('label', {}, 'Your email or phone'), contact), codeField, note, h('div', { class: 'field' }, btn));
     add(box, h('h1', {}, 'BookDan Hotel Portal'));
     add(box, h('p', { class: 'soft' }, 'Run your hotel: bookings, rooms and prices, availability, photos and your team. Sign in with the email or phone your hotel is registered with.'));
+    if (banner) add(box, msg('warn', banner));
     add(box, form);
     add(box, h('p', { class: 'muted', style: 'font-size:13px;margin-top:16px' }, 'Not registered yet? Ask BookDan to add your hotel, or apply at /apply.'));
     return h('div', {}, box);
