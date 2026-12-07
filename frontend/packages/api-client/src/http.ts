@@ -258,8 +258,8 @@ export function createHttpPartnerApi(options: HttpOptions): PartnerApi {
     },
     acceptBooking: (id) => request('POST', `/partner/bookings/${encodeURIComponent(id)}/accept`, PartnerBookingSchema),
     declineBooking: (id, reason) => request('POST', `/partner/bookings/${encodeURIComponent(id)}/decline`, PartnerBookingSchema, { reason }),
-    cancelBooking: (id, reason) => request('POST', `/partner/bookings/${encodeURIComponent(id)}/cancel`, PartnerBookingSchema, { reason }),
-    relocateBooking: (id, reason) => request('POST', `/partner/bookings/${encodeURIComponent(id)}/relocate`, PartnerBookingSchema, { reason }),
+    cancelBooking: (id, reason, note) => request('POST', `/partner/bookings/${encodeURIComponent(id)}/cancel`, PartnerBookingSchema, { reason, note }),
+    relocateBooking: (id, reason, note) => request('POST', `/partner/bookings/${encodeURIComponent(id)}/relocate`, PartnerBookingSchema, { reason, note }),
     getDispute: async (id) => (await request('GET', `/partner/bookings/${encodeURIComponent(id)}/dispute`, HotelDisputeSchema)).dispute,
     sendDisputeStatement: async (id, message) => {
       await request('POST', `/partner/bookings/${encodeURIComponent(id)}/dispute/statement`, null, { message });

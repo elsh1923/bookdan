@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
 import { useTranslation } from '@bookdan/i18n';
 import { Badge, Button, T, colors, radius, spacing } from '@bookdan/ui';
@@ -91,7 +91,14 @@ export default function SupportThread() {
                 <Button
                   variant="ghost"
                   title={ticket.kind === 'dispute' ? t('support.withdraw') : t('support.close')}
-                  onPress={() => run(() => api.closeSupportTicket(ticket.id))}
+                  onPress={() => Alert.alert(
+                    ticket.kind === 'dispute' ? t('support.withdraw') : t('support.close'),
+                    t('support.close_confirm_body'),
+                    [
+                      { text: t('common.cancel'), style: 'cancel' },
+                      { text: ticket.kind === 'dispute' ? t('support.withdraw') : t('support.close'), style: 'destructive', onPress: () => run(() => api.closeSupportTicket(ticket.id)) },
+                    ],
+                  )}
                   style={{ marginTop: spacing.xs }}
                 />
               </View>

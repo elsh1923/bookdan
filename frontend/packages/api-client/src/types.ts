@@ -267,9 +267,10 @@ export interface PartnerApi extends AuthApi {
    * Cancels a confirmed booking the hotel cannot honour. Hotel owners only (FORBIDDEN for others). The guest is refunded in full and the
    * hotel bears the refund. Fails with INVALID_STATE for a booking that is not confirmed or whose stay is over.
    */
-  cancelBooking(id: string, reason: HotelProblemReason): Promise<PartnerBooking>;
+  /** note: the hotel's own words for BookDan support (optional, up to 300 characters). */
+  cancelBooking(id: string, reason: HotelProblemReason, note?: string): Promise<PartnerBooking>;
   /** Reports that the hotel cannot host the guest: BookDan support finds another place, and the guest may cancel for a full refund. */
-  relocateBooking(id: string, reason: HotelProblemReason): Promise<PartnerBooking>;
+  relocateBooking(id: string, reason: HotelProblemReason, note?: string): Promise<PartnerBooking>;
   /** The guest's dispute about this booking and the hotel's statements. Fails with NOT_FOUND when there is none. */
   getDispute(bookingId: string): Promise<HotelDispute>;
   /** The hotel's account of a dispute, shown to support and to the guest. Fails with INVALID_STATE when no dispute is open. */

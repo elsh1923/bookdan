@@ -108,7 +108,7 @@ func (s *Server) checkPIN(ctx context.Context, id, pin string) error {
 			_, err := tx.Exec(ctx, `UPDATE vouchers SET pin_attempts = 0, locked_until = now() + $2::interval WHERE booking_id = $1`, id, fmt.Sprintf("%d seconds", int(pinLock.Seconds())))
 			return err
 		}
-		result = failWith(http.StatusBadRequest, codeInvalidPIN, fmt.Sprintf("Wrong PIN. %d tries left.", pinTries-attempts), map[string]any{"tries_left": pinTries - attempts})
+		result = failWith(http.StatusBadRequest, codeInvalidPIN, wrongPINMessage(pinTries-attempts), map[string]any{"tries_left": pinTries - attempts})
 		_, err := tx.Exec(ctx, `UPDATE vouchers SET pin_attempts = $2 WHERE booking_id = $1`, id, attempts)
 		return err
 	})
@@ -235,4 +235,11 @@ func (s *Server) partnerCheckin(w http.ResponseWriter, r *http.Request) error {
 	}
 	respond(w, http.StatusOK, b)
 	return nil
+}
+
+func wrongPINMessage(left int) string {
+	if left == 1 {
+		return "Wrong PIN. 1 try left."
+	}
+	return fmt.Sprintf("Wrong PIN. %d tries left.", left)
 }

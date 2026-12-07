@@ -70,6 +70,11 @@ export const EarningLineSchema = z.object({
   net_santim: z.number().int(),
   /** True once the guest has checked in or the stay is over: the money is payable. */
   ready: z.boolean(),
+  /** Waiting for a new hotel or a dispute: not payable until it is settled. */
+  held: z.boolean().default(false),
+  /** online, or pay_at_hotel: the guest paid the hotel (collected_santim) and the hotel owes BookDan the fee (a negative net). */
+  method: z.enum(['online', 'pay_at_hotel']).default('online'),
+  collected_santim: z.number().int().default(0),
 });
 
 export const PayoutLineSchema = z.object({
@@ -88,6 +93,8 @@ export const HotelEarningsSchema = z.object({
   /** Payable now (checked in or stay over), not payable yet (stay still to come), already paid, and what BookDan owes the hotel today. */
   ready_santim: z.number().int(),
   upcoming_santim: z.number().int(),
+  /** Waiting for a new hotel or a dispute. */
+  held_santim: z.number().int().default(0),
   paid_santim: z.number().int(),
   to_pay_santim: z.number().int(),
   /** Paid back to BookDan (commission on pay-at-hotel stays), and what the hotel still owes BookDan when that commission is more than BookDan owes it. */

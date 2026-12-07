@@ -9,6 +9,7 @@ import { colors, dark, fonts } from '@bookdan/ui';
 import { ApiError } from '@bookdan/api-client';
 import { useEarnings, useInbox } from '../../src/queries';
 import { useOfflineSync } from '../../src/useOfflineSync';
+import { endSession } from '../../src/session';
 import { usePrefs } from '../../src/store';
 
 const icon = (name: keyof typeof Ionicons.glyphMap) => ({ color, size }: { color: ColorValue; size: number }) => (
@@ -30,6 +31,13 @@ export default function TabsLayout() {
     if (earnings.isSuccess) setOwner(true);
     else if (earnings.error instanceof ApiError && earnings.error.code === 'FORBIDDEN') setOwner(false);
   }, [earnings.isSuccess, earnings.error, setOwner]);
+  // Removed from the hotel while signed in: sign out and say why on the sign-in screen, instead of "Something went wrong" everywhere.
+  const removed = inbox.error instanceof ApiError && inbox.error.code === 'NOT_STAFF';
+  useEffect(() => {
+    if (!removed) return;
+    usePrefs.getState().setRemoved(true);
+    endSession();
+  }, [removed]);
   // A red badge on the tab: how many bookings are waiting for an answer.
   const waiting = inbox.data?.items.filter(isAwaitingAnswer).length ?? 0;
 

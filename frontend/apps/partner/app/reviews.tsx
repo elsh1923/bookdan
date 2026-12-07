@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
 import type { PartnerReview } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
@@ -9,6 +9,7 @@ import { Button, EmptyState, T, colors, radius, spacing } from '@bookdan/ui';
 import { api } from '../src/api';
 import { HeaderBand } from '../src/HeaderBand';
 import { Field } from '../src/Field';
+import { shortDate } from '../src/format';
 
 /** The latest reviews of the owner's hotels, with a box to answer each in public. Owners only: the server refuses anyone else. */
 export default function Reviews() {
@@ -38,7 +39,8 @@ export default function Reviews() {
 }
 
 function ReviewRow({ review }: { review: PartnerReview }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const months = i18n.t('months.short', { returnObjects: true }) as unknown as string[];
   const qc = useQueryClient();
   const [editing, setEditing] = useState(!review.reply);
   const [text, setText] = useState(review.reply?.text ?? '');
@@ -63,17 +65,26 @@ function ReviewRow({ review }: { review: PartnerReview }) {
     <View style={{ padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <T variant="h3">{review.author} · <T variant="small" color={colors.star}>{'★'.repeat(review.rating)}</T></T>
-        <T variant="label" color={colors.muted}>{review.date}</T>
+        <T variant="label" color={colors.muted}>{shortDate(review.date, months)}</T>
       </View>
       <T variant="label" color={colors.muted}>{review.hotel} · {review.booking_code}</T>
       {review.text ? <T color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{review.text}</T> : null}
       {review.reply && !editing ? (
         <View style={{ marginTop: spacing.md, paddingLeft: spacing.md, borderLeftWidth: 3, borderLeftColor: colors.line }}>
-          <T variant="label" color={colors.muted}>{t('partner.reply_yours')} · {review.reply.date}</T>
+          <T variant="label" color={colors.muted}>{t('partner.reply_yours')} · {shortDate(review.reply.date, months)}</T>
           <T color={colors.inkSoft} style={{ marginTop: 2 }}>{review.reply.text}</T>
           <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
             <Button variant="secondary" title={t('partner.reply_edit')} onPress={() => setEditing(true)} style={{ flex: 1 }} />
-            <Button variant="ghost" title={t('partner.reply_remove')} onPress={() => run(() => api.removeReviewReply(review.id))} loading={busy} style={{ flex: 1 }} />
+            <Button
+              variant="ghost"
+              title={t('partner.reply_remove')}
+              onPress={() => Alert.alert(t('partner.reply_remove_title'), t('partner.reply_remove_body'), [
+                { text: t('common.cancel'), style: 'cancel' },
+                { text: t('partner.reply_remove'), style: 'destructive', onPress: () => { setText(''); run(() => api.removeReviewReply(review.id)); } },
+              ])}
+              loading={busy}
+              style={{ flex: 1 }}
+            />
           </View>
         </View>
       ) : (
@@ -81,6 +92,9 @@ function ReviewRow({ review }: { review: PartnerReview }) {
           <Field label={t('partner.reply_write')} hint={t('partner.reply_hint')} value={text} onChangeText={setText} maxLength={1000} multiline textAlignVertical="top" style={{ minHeight: 90, paddingTop: spacing.md }} />
           {error ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.xs }}>✕ {error}</T> : null}
           <Button title={t('partner.reply_send')} onPress={() => run(() => api.replyToReview(review.id, text.trim()))} disabled={text.trim().length < 3} loading={busy} style={{ marginTop: spacing.md }} />
+          {review.reply ? (
+            <Button variant="ghost" title={t('common.cancel')} onPress={() => { setText(review.reply?.text ?? ''); setError(null); setEditing(false); }} disabled={busy} style={{ marginTop: spacing.xs }} />
+          ) : null}
         </View>
       )}
     </View>

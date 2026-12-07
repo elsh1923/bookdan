@@ -432,7 +432,7 @@ paths:
     post:
       summary: The hotel cancels a confirmed booking (hotel owners only)
       description: |
-        Body: {"reason": "overbooked" | "maintenance" | "emergency" | "other"}. Only for a CONFIRMED booking (or one waiting to be moved) whose stay is not over. The guest is
+        Body: {"reason": "overbooked" | "maintenance" | "emergency" | "other", "note": optional, up to 300 characters, for support}. Only for a CONFIRMED booking (or one waiting to be moved) whose stay is not over. The guest is
         refunded in full (what is left after partial refunds) and the hotel bears it: its share, BookDan's commission and the VAT are reversed. Nights still to come
         go back on sale. The guest is told by push and email, and support by email. 403 for a receptionist, 409 INVALID_STATE otherwise.
       parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -441,7 +441,8 @@ paths:
     post:
       summary: The hotel reports that it cannot host the guest (any hotel staff)
       description: |
-        Body: {"reason": ...} as for cancel. A CONFIRMED booking becomes NEEDS_RELOCATION and a support request of kind relocation is opened for the guest. The guest can
+        Body: {"reason": ..., "note": ...} as for cancel. A CONFIRMED booking becomes NEEDS_RELOCATION and a support request of kind relocation is opened for the guest
+        (status open: waiting for support). The guest can
         cancel at once for a full refund (even a non-refundable booking, and even late). Support finds another place and settles it with
         POST /admin/support/tickets/{id}/relocation (restored or refunded).
       parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -610,8 +611,10 @@ paths:
     get:
       summary: What the owner's hotels earned and were paid (owners only; FORBIDDEN for receptionists)
       description: |
-        Per hotel: ready_santim (guest checked in or stay over), upcoming_santim (stay still to come, not payable), paid_santim, to_pay_santim
-        (ready minus paid), then one line per online-paid booking (gross, commission, VAT, net) and the payouts so far.
+        Per hotel: ready_santim (guest checked in or stay over), upcoming_santim (stay still to come, not payable), held_santim (waiting for a
+        new hotel or a dispute, not payable), paid_santim, to_pay_santim (ready minus paid), then one line per booking with money in the ledger
+        (gross, commission, VAT, net, ready, held, method online or pay_at_hotel, collected_santim paid at the hotel; a pay-at-hotel line has a
+        negative net: the fee the hotel owes) and the payouts so far.
       responses: { "200": { description: Earnings } }
   /admin/hotels/{id}/rooms/{room}/photos:
     post:

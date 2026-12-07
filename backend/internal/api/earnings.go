@@ -18,8 +18,10 @@ import (
 // A cancelled booking reverses all of it, so its share is zero. A hotel's money is in one of three states:
 //   - upcoming: a confirmed stay that has not happened yet (the guest can still cancel, so it is not payable);
 //   - ready:    the guest has checked in, or the stay is over, or the guest cancelled too late for a refund (the hotel keeps its share): payable;
+//   - held:     the hotel cannot host the guest (waiting for a new hotel) or the guest opened a dispute: not payable until it is settled;
 //   - paid:     already transferred to the hotel (hotel_payouts).
-// What BookDan owes the hotel today is ready minus paid. Bookings paid at the hotel never pass through BookDan, so they are not here.
+// What BookDan owes the hotel today is ready minus paid. A stay paid at the hotel adds only the commission the hotel owes BookDan
+// (a negative share) once the guest has stayed.
 
 // bookingMoneySQL is one row per booking that has money in the ledger. $1 limits it to hotels (NULL = all).
 const bookingMoneySQL = `
@@ -29,19 +31,23 @@ const bookingMoneySQL = `
 	       coalesce(sum(-e.amount_santim) FILTER (WHERE e.account_code = 'vat_on_commission_payable'), 0)::bigint AS vat,
 	       coalesce(sum(e.amount_santim) FILTER (WHERE e.account_code IN ('guest_deposits_held', 'coupon_expense') AND t.kind = 'booking_confirmed'), 0)::bigint AS gross,
 	       coalesce(sum(e.amount_santim) FILTER (WHERE e.account_code = 'coupon_expense' AND t.kind = 'booking_confirmed'), 0)::bigint AS discount,
-	       (b.status IN ('CHECKED_IN', 'COMPLETED', 'NO_SHOW', 'CANCELLED_REFUNDED') OR (b.status = 'CONFIRMED' AND b.check_out <= (now() AT TIME ZONE 'Africa/Addis_Ababa')::date)) AS ready
+	       (b.status IN ('CHECKED_IN', 'COMPLETED', 'NO_SHOW', 'CANCELLED_REFUNDED') OR (b.status = 'CONFIRMED' AND b.check_out <= (now() AT TIME ZONE 'Africa/Addis_Ababa')::date)) AS ready,
+	       b.status IN ('NEEDS_RELOCATION', 'DISPUTED') AS held,
+	       coalesce(b.payment_method, '') = 'pay_at_hotel' AS at_hotel, b.total_santim
 	FROM bookings b JOIN ledger_transactions t ON t.booking_id = b.id JOIN ledger_entries e ON e.transaction_id = t.id
 	WHERE ($1::uuid[] IS NULL OR b.property_id = ANY($1::uuid[]))
-	GROUP BY b.id
+	GROUP BY b.id, b.payment_method, b.total_santim
 	HAVING coalesce(sum(-e.amount_santim) FILTER (WHERE e.account_code = 'property_payable'), 0) <> 0`
 
 type balance struct {
 	PropertyID string `json:"id"`
 	Name       string `json:"name"`
 	Currency   string `json:"currency"`
-	// Ready is payable now (checked in or stay over), Upcoming is not yet, Paid is what was transferred. ToPay is Ready minus Paid, never below 0.
+	// Ready is payable now (checked in or stay over), Upcoming is not yet, Held waits for a new hotel or a dispute, Paid is what was transferred.
+	// ToPay is Ready minus Paid, never below 0.
 	Ready    int64 `json:"ready_santim"`
 	Upcoming int64 `json:"upcoming_santim"`
+	Held     int64 `json:"held_santim"`
 	Paid     int64 `json:"paid_santim"`
 	ToPay    int64 `json:"to_pay_santim"`
 	// Received is what the hotel paid BookDan back (commission on pay-at-hotel stays). Owes is what the hotel still owes BookDan when its pay-at-hotel
@@ -62,7 +68,8 @@ func (s *Server) balances(ctx context.Context, q interface {
 	rows, err := q.Query(ctx, `WITH m AS (`+bookingMoneySQL+`)
 		SELECT p.id, p.name,
 		  coalesce(sum(m.net) FILTER (WHERE m.ready), 0)::bigint,
-		  coalesce(sum(m.net) FILTER (WHERE NOT m.ready), 0)::bigint,
+		  coalesce(sum(m.net) FILTER (WHERE NOT m.ready AND NOT m.held), 0)::bigint,
+		  coalesce(sum(m.net) FILTER (WHERE NOT m.ready AND m.held), 0)::bigint,
 		  coalesce((SELECT sum(amount_santim) FROM hotel_payouts hp WHERE hp.property_id = p.id), 0)::bigint,
 		  coalesce((SELECT sum(amount_santim) FROM hotel_receipts hr WHERE hr.property_id = p.id), 0)::bigint,
 		  (SELECT max(paid_at) FROM hotel_payouts hp WHERE hp.property_id = p.id)
@@ -77,7 +84,7 @@ func (s *Server) balances(ctx context.Context, q interface {
 	for rows.Next() {
 		b := balance{Currency: "ETB"}
 		var last *time.Time
-		if err := rows.Scan(&b.PropertyID, &b.Name, &b.Ready, &b.Upcoming, &b.Paid, &b.Received, &last); err != nil {
+		if err := rows.Scan(&b.PropertyID, &b.Name, &b.Ready, &b.Upcoming, &b.Held, &b.Paid, &b.Received, &last); err != nil {
 			return nil, err
 		}
 		// What BookDan owes the hotel, after the commission on pay-at-hotel stays and what the hotel has paid back.
@@ -110,6 +117,10 @@ type earningLine struct {
 	VAT        int64 `json:"vat_santim"`
 	Net        int64 `json:"net_santim"`
 	Ready      bool  `json:"ready"`
+	// Held: waiting for a new hotel or a dispute. Method is online or pay_at_hotel; Collected is what the guest paid at the hotel.
+	Held      bool   `json:"held"`
+	Method    string `json:"method"`
+	Collected int64  `json:"collected_santim"`
 }
 
 type payoutLine struct {
@@ -172,7 +183,7 @@ func (s *Server) partnerEarnings(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := make([]hotelEarnings, 0, len(bals))
 	for _, b := range bals {
-		lr, err := s.pool.Query(ctx, `WITH m AS (`+bookingMoneySQL+`) SELECT id, code, guest_name, check_in, check_out, status, gross, discount, commission, vat, net, ready
+		lr, err := s.pool.Query(ctx, `WITH m AS (`+bookingMoneySQL+`) SELECT id, code, guest_name, check_in, check_out, status, gross, discount, commission, vat, net, ready, held, at_hotel, total_santim
 			FROM m WHERE property_id = $2 ORDER BY check_in DESC, code LIMIT 60`, []string{b.PropertyID}, b.PropertyID)
 		if err != nil {
 			return err
@@ -181,11 +192,16 @@ func (s *Server) partnerEarnings(w http.ResponseWriter, r *http.Request) error {
 		for lr.Next() {
 			var l earningLine
 			var in, o time.Time
-			if err := lr.Scan(&l.BookingID, &l.Reference, &l.GuestName, &in, &o, &l.Status, &l.Gross, &l.Discount, &l.Commission, &l.VAT, &l.Net, &l.Ready); err != nil {
+			var atHotel bool
+			var total int64
+			if err := lr.Scan(&l.BookingID, &l.Reference, &l.GuestName, &in, &o, &l.Status, &l.Gross, &l.Discount, &l.Commission, &l.VAT, &l.Net, &l.Ready, &l.Held, &atHotel, &total); err != nil {
 				lr.Close()
 				return err
 			}
-			l.CheckIn, l.CheckOut = pgDate(in), pgDate(o)
+			l.CheckIn, l.CheckOut, l.Method = pgDate(in), pgDate(o), "online"
+			if atHotel {
+				l.Method, l.Collected = "pay_at_hotel", total
+			}
 			items = append(items, l)
 		}
 		lr.Close()
@@ -232,7 +248,7 @@ func (s *Server) adminPayouts(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		// Hotels with no money movement at all are left out, so the list shows only those that matter.
-		if b.Ready+b.Upcoming+b.Paid != 0 {
+		if b.Ready+b.Upcoming+b.Held+b.Paid != 0 {
 			out = append(out, pr)
 		}
 	}

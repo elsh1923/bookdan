@@ -9,7 +9,7 @@ import { useTranslation } from '@bookdan/i18n';
 import { Button, Chip, EmptyState, T, colors, radius, spacing } from '@bookdan/ui';
 import { api } from '../src/api';
 import { HeaderBand } from '../src/HeaderBand';
-import { price } from '../src/format';
+import { monthLabel, price, shortDate } from '../src/format';
 
 /** The months to choose from: this one and the five before it, newest first. */
 function lastMonths(): string[] {
@@ -29,9 +29,9 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   );
 }
 
-function summaryText(s: Statement, t: (k: string, o?: Record<string, unknown>) => string): string {
+function summaryText(s: Statement, t: (k: string, o?: Record<string, unknown>) => string, mo: string[]): string {
   const lines = [
-    `BookDan · ${s.hotel} · ${s.month}`,
+    `BookDan · ${s.hotel} · ${monthLabel(s.month, mo)}`,
     `${t('partner.st_opening')}: ${price(s.opening_santim)}`,
     `${t('partner.st_online_share')}: ${price(s.online_hotel_share_santim)}`,
     `${t('partner.st_online_commission')}: ${price(s.online_commission_santim)}`,
@@ -42,14 +42,15 @@ function summaryText(s: Statement, t: (k: string, o?: Record<string, unknown>) =
     `${t('partner.st_received')}: ${price(s.received_santim)}`,
     `${t('partner.st_closing')}: ${price(Math.abs(s.closing_santim))} (${s.closing_santim >= 0 ? t('partner.st_owed_to_you') : t('partner.st_owed_to_bookdan')})`,
     '',
-    ...s.lines.map((l) => `${l.date} · ${l.reference} · ${l.guest_name} · ${price(l.net_santim)}`),
+    ...s.lines.map((l) => `${shortDate(l.date, mo)} ·${l.reference} · ${l.guest_name} · ${price(l.net_santim)}`),
   ];
   return lines.join('\n');
 }
 
 /** A month's statement for the owner's hotel(s): the balance, the split of online bookings, pay-at-hotel commission, and every stay. */
 export default function Statements() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const mo = i18n.t('months.short', { returnObjects: true }) as unknown as string[];
   const router = useRouter();
   const { property } = useLocalSearchParams<{ property?: string }>();
   const months = lastMonths();
@@ -62,7 +63,7 @@ export default function Statements() {
       <HeaderBand compact title={t('partner.statements')} onBack={() => (router.canGoBack() ? router.back() : router.replace('/earnings'))} />
       <ScrollView contentContainerStyle={{ padding: spacing.lg }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-          {months.map((m) => <Chip key={m} label={m} selected={month === m} onPress={() => setMonth(m)} />)}
+          {months.map((m) => <Chip key={m} label={monthLabel(m, mo)}selected={month === m} onPress={() => setMonth(m)} />)}
         </View>
         {q.isPending ? (
           <ActivityIndicator style={{ marginTop: spacing.xl }} color={colors.primary} />
@@ -93,10 +94,10 @@ export default function Statements() {
                     <T variant="h3" style={{ flex: 1 }} numberOfLines={1}>{l.guest_name}</T>
                     <T variant="h3">{price(l.net_santim)}</T>
                   </View>
-                  <T variant="small" color={colors.muted}>{l.reference} · {l.date} · {l.method === 'pay_at_hotel' ? t('partner.st_method_pah') : t('partner.st_method_online')}</T>
+                  <T variant="small" color={colors.muted}>{l.reference} · {shortDate(l.date, mo)} ·{l.method === 'pay_at_hotel' ? t('partner.st_method_pah') : t('partner.st_method_online')}</T>
                 </View>
               ))}
-              <Button variant="secondary" icon="share-outline" title={t('partner.st_share')} onPress={() => Share.share({ message: summaryText(s, t as never) })} style={{ marginTop: spacing.lg }} />
+              <Button variant="secondary" icon="share-outline" title={t('partner.st_share')} onPress={() => Share.share({ message: summaryText(s, t as never, mo) })} style={{ marginTop: spacing.lg }} />
             </View>
           ))
         )}

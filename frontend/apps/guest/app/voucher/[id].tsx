@@ -8,7 +8,7 @@ import { ApiError } from '@bookdan/api-client';
 import { useTranslation } from '@bookdan/i18n';
 import { Badge, Button, EmptyState, Pop, Reveal, ScreenHeader, T, colors, radius, shadow, spacing } from '@bookdan/ui';
 import { ActionTile } from '../../src/ActionTile';
-import { isMockApi } from '../../src/api';
+import { api, isMockApi } from '../../src/api';
 import { callPhone, openDirections } from '../../src/links';
 import { priceExact as price, shortDate } from '../../src/format';
 import { ensureVoucher, loadVoucher } from '../../src/voucherStore';
@@ -128,11 +128,11 @@ export default function VoucherScreen() {
           {v.rooms > 1 ? <Line label={t('booking.room')} value={t('common.room', { count: v.rooms })} /> : null}
           <Line label={t('booking.guests')} value={`${v.guests} · ${v.guest_name}`} />
           <View style={{ height: 1, backgroundColor: colors.line, marginVertical: spacing.sm }} />
-          <Line label={t('voucher.balance_due')} value={owed > 0 ? price(owed, v.currency) : t('voucher.nothing_due')} />
+          {owed > 0 ? <Line label={t('voucher.balance_due')} value={price(owed, v.currency)} /> : <Line label={t('booking.paid_with')} value={t('voucher.paid_online')} />}
         </Reveal>
 
         <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg }}>
-          <ActionTile icon="call-outline" label={t('booking.call_hotel')} onPress={() => attempt(callPhone(v.property_phone), v.property_phone)} />
+          <ActionTile icon="call-outline" label={t('booking.call_hotel')} onPress={() => { api.logHotelCall(id).catch(() => undefined); attempt(callPhone(v.property_phone), v.property_phone); }} />
           <ActionTile
             icon="navigate-outline"
             label={t('voucher.directions')}

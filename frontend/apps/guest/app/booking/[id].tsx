@@ -151,9 +151,10 @@ export default function BookingScreen() {
           ? { icon: 'timer-outline', color: colors.primary, title: t('booking.held_title'), body: t('booking.held_body') }
           : { icon: 'time-outline', color: colors.muted, title: t('booking.expired_title'), body: expiredBody };
       case 'PAID_AWAITING_HOTEL': return { icon: 'hourglass-outline', color: colors.warning, title: t('booking.awaiting_title'), body: t('booking.awaiting_body') };
-      case 'CONFIRMED':
-      case 'CHECKED_IN':
-      case 'COMPLETED': return { icon: 'checkmark-circle', color: colors.success, title: t('booking.confirmed_title'), body: t('booking.confirmed_body') };
+      case 'CONFIRMED': return { icon: 'checkmark-circle', color: colors.success, title: t('booking.confirmed_title'), body: t('booking.confirmed_body') };
+      case 'CHECKED_IN': return { icon: 'bed-outline', color: colors.success, title: t('booking.checked_in_title'), body: t('booking.checked_in_body') };
+      case 'COMPLETED': return { icon: 'checkmark-done-circle', color: colors.success, title: t('booking.completed_title'), body: t('booking.completed_body') };
+      case 'NEEDS_RELOCATION': return { icon: 'swap-horizontal-outline', color: colors.danger, title: t('status.NEEDS_RELOCATION'), body: t('booking.relocation_body') };
       case 'EXPIRED': return { icon: 'time-outline', color: colors.muted, title: t('booking.expired_title'), body: expiredBody };
       case 'DECLINED_REFUNDED': return { icon: 'arrow-undo-outline', color: colors.danger, title: t(b.hotel_did_not_answer ? 'booking.no_answer_title' : 'booking.declined_title'), body: t(nothingPaid ? 'booking.declined_nothing_paid' : 'booking.declined_body') };
       case 'CANCELLED_REFUNDED': return { icon: 'arrow-undo-outline', color: colors.muted, title: t('booking.cancelled_title'), body: b.refund_santim ? t('booking.cancelled_refunded', { amount: price(b.refund_santim, b.currency) }) : b.payment_method === 'pay_at_hotel' ? t('booking.cancelled_nothing_paid') : t('booking.cancelled_no_refund') };

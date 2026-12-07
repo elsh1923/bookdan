@@ -29,23 +29,30 @@ function Split({ label, value }: { label: string; value: string }) {
 
 function Line({ l, months }: { l: EarningLine; months: string[] }) {
   const { t } = useTranslation();
+  const atHotel = l.method === 'pay_at_hotel';
+  const state = l.held
+    ? { tone: 'warning' as const, icon: '!', label: t(l.status === 'DISPUTED' ? 'partner.earnings_state_held_dispute' : 'partner.earnings_state_held_relocation') }
+    : l.ready
+      ? { tone: 'success' as const, icon: '✓', label: t(atHotel ? 'partner.earnings_state_counted' : 'partner.earnings_state_ready') }
+      : { tone: 'neutral' as const, icon: '…', label: t('partner.earnings_state_upcoming') };
   return (
     <View style={{ padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, marginBottom: spacing.sm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>
         <T variant="h3" style={{ flex: 1 }} numberOfLines={1}>{l.guest_name}</T>
-        <Badge tone={l.ready ? 'success' : 'neutral'} icon={l.ready ? '✓' : '…'} label={t(l.ready ? 'partner.earnings_state_ready' : 'partner.earnings_state_upcoming')} />
+        <Badge tone={state.tone} icon={state.icon} label={state.label} />
       </View>
-      <T variant="small" color={colors.muted}>{l.reference} · {shortDate(l.check_in, months)} – {shortDate(l.check_out, months)}</T>
+      <T variant="small" color={colors.muted}>{l.reference} · {shortDate(l.check_in, months)} – {shortDate(l.check_out, months)} · {t(atHotel ? 'partner.earnings_paid_at_hotel' : 'partner.earnings_paid_online')}</T>
       <View style={{ marginTop: spacing.sm, gap: 2 }}>
-        <Split label={t('partner.earnings_gross')} value={price(l.gross_santim)} />
+        {atHotel ? <Split label={t('partner.earnings_collected')} value={price(l.collected_santim)} /> : <Split label={t('partner.earnings_gross')} value={price(l.gross_santim)} />}
         {l.discount_santim > 0 ? <Split label={t('partner.earnings_coupon')} value={price(l.discount_santim)} /> : null}
         <Split label={t('partner.earnings_commission')} value={`− ${price(l.commission_santim)}`} />
         <Split label={t('partner.earnings_vat')} value={`− ${price(l.vat_santim)}`} />
         <View style={{ height: 1, backgroundColor: colors.line, marginVertical: 4 }} />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <T>{t('partner.earnings_net')}</T>
-          <T variant="h3">{price(l.net_santim)}</T>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>
+          <T style={{ flex: 1 }}>{t(atHotel ? 'partner.earnings_you_owe' : 'partner.earnings_net')}</T>
+          <T variant="h3">{price(atHotel ? -l.net_santim : l.net_santim)}</T>
         </View>
+        {atHotel ? <T variant="small" color={colors.muted}>{t('partner.earnings_owe_note')}</T> : null}
       </View>
     </View>
   );
@@ -70,6 +77,12 @@ function Hotel({ h, showName, months }: { h: HotelEarnings; showName: boolean; m
         <Tile label={t('partner.earnings_upcoming')} value={price(h.upcoming_santim)} />
         <Tile label={t('partner.earnings_paid')} value={price(h.paid_santim)} />
       </View>
+      {h.held_santim !== 0 ? (
+        <View style={{ marginTop: spacing.sm }}>
+          <Tile label={t('partner.earnings_held')} value={price(h.held_santim)} />
+          <T variant="small" color={colors.muted} style={{ marginTop: spacing.xs }}>{t('partner.earnings_held_note')}</T>
+        </View>
+      ) : null}
       <T variant="small" color={colors.muted} style={{ marginTop: spacing.sm }}>{t('partner.earnings_note')}</T>
 
       <T variant="h3" style={{ marginTop: spacing.xl, marginBottom: spacing.sm }}>{t('partner.earnings_payouts')}</T>
@@ -82,7 +95,7 @@ function Hotel({ h, showName, months }: { h: HotelEarnings; showName: boolean; m
               <T>{price(p.amount_santim)}</T>
               <T variant="small" color={colors.muted}>{p.reference}</T>
             </View>
-            <T variant="small" color={colors.inkSoft}>{p.paid_at.slice(0, 10)}</T>
+            <T variant="small" color={colors.inkSoft}>{shortDate(p.paid_at.slice(0, 10), months)}</T>
           </View>
         ))
       )}
@@ -117,7 +130,7 @@ export default function Earnings() {
           <EmptyState
             icon={earnings.error instanceof ApiError && earnings.error.code === 'FORBIDDEN' ? '🔒' : '⚠️'}
             title={t(earnings.error instanceof ApiError && earnings.error.code === 'FORBIDDEN' ? 'partner.earnings_owner_only' : earnings.error instanceof ApiError && earnings.error.code === 'NETWORK' ? 'results.offline_title' : 'results.error_title')}
-            body={t(earnings.error instanceof ApiError && earnings.error.code === 'NETWORK' ? 'results.offline_body' : 'results.error_body')}
+            body={t(earnings.error instanceof ApiError && earnings.error.code === 'FORBIDDEN' ? 'partner.earnings_owner_only_body' : earnings.error instanceof ApiError && earnings.error.code === 'NETWORK' ? 'results.offline_body' : 'results.error_body')}
             actionLabel={t('common.retry')}
             onAction={() => earnings.refetch()}
           />

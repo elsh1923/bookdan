@@ -17,6 +17,7 @@ import { HotelProblemSheet } from '../../src/HotelProblemSheet';
 import { GuestProfileCard } from '../../src/GuestProfileCard';
 import { useInbox } from '../../src/queries';
 import { StaleNotice } from '../../src/StaleNotice';
+import { usePrefs } from '../../src/store';
 import { useAnswers } from '../../src/useAnswers';
 
 /** One booking, full screen. A tapped new-booking alert opens this, so the hotel can answer straight away. */
@@ -28,6 +29,8 @@ export default function BookingScreen() {
   const { busyId, errors, answer, refresh } = useAnswers();
   const [declining, setDeclining] = useState(false);
   const qc = useQueryClient();
+  // Only owners may cancel. Until the app knows the role (null), the button shows and the server decides.
+  const notOwner = usePrefs((s) => s.owner) === false;
   const [checkingIn, setCheckingIn] = useState(false);
   const [markingNoShow, setMarkingNoShow] = useState(false);
   const [checkinError, setCheckinError] = useState<string | null>(null);
@@ -35,12 +38,13 @@ export default function BookingScreen() {
   const [problem, setProblem] = useState<'cancel' | 'host' | null>(null);
   const [problemBusy, setProblemBusy] = useState(false);
   const [problemError, setProblemError] = useState<string | null>(null);
-  async function reportProblem(bookingId: string, reason: HotelProblemReason) {
+  async function reportProblem(bookingId: string, reason: HotelProblemReason, note: string) {
     setProblemBusy(true);
     setProblemError(null);
     try {
-      if (problem === 'cancel') await api.cancelBooking(bookingId, reason);
-      else await api.relocateBooking(bookingId, reason);
+      const extra = note || undefined;
+      if (problem === 'cancel') await api.cancelBooking(bookingId, reason, extra);
+      else await api.relocateBooking(bookingId, reason, extra);
       await qc.invalidateQueries({ queryKey: ['inbox'] });
       qc.invalidateQueries({ queryKey: ['rooms-chart'] });
       setProblem(null);
@@ -96,6 +100,12 @@ export default function BookingScreen() {
   const booking = inbox.data?.items.find((b) => b.id === id);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
+  const cancelControl = notOwner ? (
+    <T variant="small" color={colors.muted} style={{ marginTop: spacing.sm, textAlign: 'center' }}>{t('partner.owner_only')}</T>
+  ) : (
+    <Button variant="ghost" icon="close-circle-outline" title={t('partner.cancel_booking_short')} onPress={() => { setProblemError(null); setProblem('cancel'); }} style={{ marginTop: spacing.xs }} />
+  );
+
   const header = <HeaderBand compact title={t('partner.booking_title')} eyebrow={booking?.reference} onBack={back} />;
 
   let body;
@@ -129,19 +139,19 @@ export default function BookingScreen() {
     body = (
       <View>
         <BookingRow b={booking} note={errors[booking.id] || null} />
-        {booking.status === 'CONFIRMED' ? <Button title={t('partner.checkin_confirm')} icon="log-in-outline" onPress={() => checkIn(booking.id)} loading={checkingIn} /> : null}
+        {booking.status === 'CONFIRMED' && booking.check_in <= todayAddis() ? <Button title={t('partner.checkin_confirm')} icon="log-in-outline" onPress={() => checkIn(booking.id)} loading={checkingIn} /> : null}
         {canMarkNoShow(booking, todayAddis()) ? <Button variant="ghost" title={t('partner.no_show_button')} onPress={() => noShow(booking.id)} loading={markingNoShow} style={{ marginTop: spacing.sm }} /> : null}
         {booking.checked_in_at ? <T variant="small" color={colors.success}>{t('partner.checkin_done')}</T> : null}
         {booking.status === 'CONFIRMED' ? (
           <View style={{ marginTop: spacing.md }}>
             <Button variant="secondary" icon="swap-horizontal-outline" title={t('partner.cannot_host')} onPress={() => { setProblemError(null); setProblem('host'); }} />
-            <Button variant="ghost" icon="close-circle-outline" title={t('partner.cancel_booking')} onPress={() => { setProblemError(null); setProblem('cancel'); }} style={{ marginTop: spacing.xs }} />
+            {cancelControl}
           </View>
         ) : null}
         {booking.status === 'NEEDS_RELOCATION' ? (
           <View style={{ marginTop: spacing.md }}>
             <T variant="small" color={colors.inkSoft}>{t('partner.relocation_waiting')}</T>
-            <Button variant="ghost" icon="close-circle-outline" title={t('partner.cancel_booking')} onPress={() => { setProblemError(null); setProblem('cancel'); }} style={{ marginTop: spacing.xs }} />
+            {cancelControl}
           </View>
         ) : null}
         {booking.status === 'DISPUTED' ? <DisputePanel bookingId={booking.id} /> : null}
@@ -167,7 +177,7 @@ export default function BookingScreen() {
         note={problem === 'cancel' ? t('partner.cancel_note') : t('partner.cannot_host_note')}
         confirmLabel={problem === 'cancel' ? t('partner.cancel_confirm') : t('partner.cannot_host_confirm')}
         onClose={() => setProblem(null)}
-        onConfirm={(reason) => booking && reportProblem(booking.id, reason)}
+        onConfirm={(reason, note) => booking && reportProblem(booking.id, reason, note)}
       />
       <DeclineSheet
         unpaid={!!booking && booking.balance_due_santim > 0}

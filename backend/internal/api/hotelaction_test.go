@@ -122,7 +122,7 @@ func TestAHotelThatCannotHostAGuestStartsARelocationTheGuestCanEndWithAFullRefun
 	if b.str("status") != "NEEDS_RELOCATION" || b.body["can_cancel"] != true || int64(b.num("refund_if_cancelled_santim")) != paid || tid == "" {
 		t.Fatalf("the guest sees the booking under relocation, can cancel for everything, and has a support request: %s / %s", b.raw, list.raw)
 	}
-	if tk := g.do("GET", "/support/tickets/"+tid, nil); !strings.Contains(string(tk.raw), "cannot host you") || tk.str("ticket", "status") != "answered" {
+	if tk := g.do("GET", "/support/tickets/"+tid, nil); !strings.Contains(string(tk.raw), "cannot host you") || tk.str("ticket", "status") != "open" { // waiting for support to find a place
 		t.Errorf("the request starts with what happened: %s", tk.raw)
 	}
 

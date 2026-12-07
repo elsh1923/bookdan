@@ -31,6 +31,22 @@ var hotelCancelReasons = map[string]string{
 	"other":       "Another reason",
 }
 
+// problemNote is the hotel's own words about the problem: optional, at most 300 characters. It goes to BookDan support, not the guest.
+func problemNote(note string) (string, error) {
+	note = strings.TrimSpace(note)
+	if len([]rune(note)) > 300 {
+		return "", fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "Keep the explanation under 300 characters")
+	}
+	return note, nil
+}
+
+func withNote(text, note string) string {
+	if note == "" {
+		return text
+	}
+	return text + " (" + note + ")"
+}
+
 // ownerHotels are the hotels the user owns (cancelling a guest's booking is an owner's decision).
 func (s *Server) ownerHotels(ctx context.Context, userID string) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT property_id FROM property_staff WHERE user_id = $1 AND role = 'owner'`, userID)
@@ -96,12 +112,17 @@ func (s *Server) hotelSideCancel(ctx context.Context, tx pgx.Tx, bookingID, who,
 func (s *Server) partnerCancel(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Reason string `json:"reason"`
+		Note   string `json:"note"`
 	}
 	if err := decode(r, &in); err != nil {
 		return err
 	}
 	if _, ok := hotelCancelReasons[in.Reason]; !ok {
 		return fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "reason must be overbooked, maintenance, emergency or other")
+	}
+	note, err := problemNote(in.Note)
+	if err != nil {
+		return err
 	}
 	ctx, id, uid := r.Context(), chi.URLParam(r, "id"), claimsFrom(r).Sub
 	if _, _, err := s.staffHotels(ctx, uid); err != nil {
@@ -130,7 +151,7 @@ func (s *Server) partnerCancel(w http.ResponseWriter, r *http.Request) error {
 		if pgDate(out) <= s.addisToday() {
 			return fail(http.StatusConflict, codeInvalidState, "This stay is already over")
 		}
-		if err := s.hotelSideCancel(ctx, tx, id, "staff:"+uid, "hotel", in.Reason); err != nil {
+		if err := s.hotelSideCancel(ctx, tx, id, "staff:"+uid, "hotel", withNote(in.Reason, note)); err != nil {
 			return err
 		}
 		// A relocation request that was open is finished by this.
@@ -142,13 +163,13 @@ func (s *Server) partnerCancel(w http.ResponseWriter, r *http.Request) error {
 			WHERE booking_id = $1 AND kind = 'relocation' AND status <> 'closed'`, id); err != nil {
 			return err
 		}
-		return s.audit(r, tx, "hotel_cancelled_booking", map[string]any{"booking_id": id, "reason": in.Reason})
+		return s.audit(r, tx, "hotel_cancelled_booking", map[string]any{"booking_id": id, "reason": in.Reason, "note": note})
 	})
 	if err != nil {
 		return err
 	}
 	s.notifyGuest(ctx, id, "hotel_cancelled")
-	s.mailSupportAbout(ctx, id, "A hotel cancelled a confirmed booking", "Reason: "+hotelCancelReasons[in.Reason])
+	s.mailSupportAbout(ctx, id, "A hotel cancelled a confirmed booking", "Reason: "+withNote(hotelCancelReasons[in.Reason], note))
 	s.runRefunds(ctx)
 	propIDs, _, _ := s.staffHotels(ctx, uid)
 	b, err := scanPartner(s.pool.QueryRow(ctx, partnerSelect+` WHERE b.id = $1`, id), len(propIDs) > 1)
@@ -162,6 +183,7 @@ func (s *Server) partnerCancel(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) partnerRelocate(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Reason string `json:"reason"`
+		Note   string `json:"note"`
 	}
 	if err := decode(r, &in); err != nil {
 		return err
@@ -169,6 +191,10 @@ func (s *Server) partnerRelocate(w http.ResponseWriter, r *http.Request) error {
 	label, ok := hotelCancelReasons[in.Reason]
 	if !ok {
 		return fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "reason must be overbooked, maintenance, emergency or other")
+	}
+	note, err := problemNote(in.Note)
+	if err != nil {
+		return err
 	}
 	ctx, id, uid := r.Context(), chi.URLParam(r, "id"), claimsFrom(r).Sub
 	propIDs, _, err := s.staffHotels(ctx, uid)
@@ -193,13 +219,13 @@ func (s *Server) partnerRelocate(w http.ResponseWriter, r *http.Request) error {
 		if pgDate(out) <= s.addisToday() {
 			return fail(http.StatusConflict, codeInvalidState, "This stay is already over")
 		}
-		if err := actor(ctx, tx, "staff:"+uid, "hotel cannot host the guest: "+in.Reason); err != nil {
+		if err := actor(ctx, tx, "staff:"+uid, "hotel cannot host the guest: "+withNote(in.Reason, note)); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE bookings SET status = 'NEEDS_RELOCATION' WHERE id = $1`, id); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO support_tickets (user_id, booking_id, kind, subject, status) VALUES ($1, $2, 'relocation', $3, 'answered') RETURNING id`,
+		if err := tx.QueryRow(ctx, `INSERT INTO support_tickets (user_id, booking_id, kind, subject, status) VALUES ($1, $2, 'relocation', $3, 'open') RETURNING id`,
 			guestID, id, "Your stay needs a new hotel ("+code+")").Scan(&ticket); err != nil {
 			return err
 		}
@@ -208,13 +234,13 @@ func (s *Server) partnerRelocate(w http.ResponseWriter, r *http.Request) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO support_messages (ticket_id, from_staff, author, body) VALUES ($1, true, 'BookDan', $2)`, ticket, body); err != nil {
 			return err
 		}
-		return s.audit(r, tx, "hotel_cannot_host", map[string]any{"booking_id": id, "ticket_id": ticket, "reason": in.Reason})
+		return s.audit(r, tx, "hotel_cannot_host", map[string]any{"booking_id": id, "ticket_id": ticket, "reason": in.Reason, "note": note})
 	})
 	if err != nil {
 		return err
 	}
 	s.notifyGuest(ctx, id, "needs_relocation")
-	s.mailSupportAbout(ctx, id, "A hotel cannot host a guest: find another hotel", "Reason: "+label+"\nSupport request: "+ticket)
+	s.mailSupportAbout(ctx, id, "A hotel cannot host a guest: find another hotel", "Reason: "+withNote(label, note)+"\nSupport request: "+ticket)
 	b, err := scanPartner(s.pool.QueryRow(ctx, partnerSelect+` WHERE b.id = $1`, id), len(propIDs) > 1)
 	if err != nil {
 		return err

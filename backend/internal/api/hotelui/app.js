@@ -760,13 +760,14 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       res.hotels.forEach(function (x) {
         if (state.hotels.length > 1 && state.hotelId && x.id !== state.hotelId) return;
         add(holder, h('div', { class: 'tiles' },
-          [['BookDan owes you now', etb(x.to_pay_santim), 'ok'], ['Ready (guest arrived or stay over)', etb(x.ready_santim), ''], ['Stays still to come', etb(x.upcoming_santim), ''], ['Already paid to you', etb(x.paid_santim), '']].map(function (t) { return h('div', { class: 'tile ' + t[2] }, h('div', { class: 'num' }, t[1]), h('div', { class: 'soft' }, t[0])); })));
+          [['BookDan owes you now', etb(x.to_pay_santim), 'ok'], ['Ready (guest arrived or stay over)', etb(x.ready_santim), ''], ['Stays still to come', etb(x.upcoming_santim), '']].concat(x.held_santim ? [['On hold (new hotel or dispute)', etb(x.held_santim), '']] : []).concat([['Already paid to you', etb(x.paid_santim), '']]).map(function (t) { return h('div', { class: 'tile ' + t[2] }, h('div', { class: 'num' }, t[1]), h('div', { class: 'soft' }, t[0])); })));
         if (x.owes_santim) add(holder, msg('warn', 'You owe BookDan ' + etb(x.owes_santim) + ': the fee on stays that guests paid at the hotel is more than BookDan owes you.'));
         var lines = h('table', {}, h('thead', {}, h('tr', {}, ['Guest', 'Stay', 'Guest paid', 'BookDan fee', 'VAT on fee', 'You receive', ''].map(function (t) { return h('th', {}, t); }))));
         var body = h('tbody', {});
         x.items.forEach(function (i) {
-          add(body, h('tr', {}, h('td', {}, i.guest_name, h('div', { class: 'muted', style: 'font-size:12px' }, i.reference)), h('td', {}, day(i.check_in) + ' → ' + day(i.check_out)), h('td', {}, etb(i.gross_santim)),
-            h('td', {}, etb(i.commission_santim)), h('td', {}, etb(i.vat_santim)), h('td', {}, h('strong', {}, etb(i.net_santim))), h('td', {}, i.ready ? h('span', { class: 'chip active' }, 'Payable') : h('span', { class: 'chip draft' }, 'Not yet'))));
+          add(body, h('tr', {}, h('td', {}, i.guest_name, h('div', { class: 'muted', style: 'font-size:12px' }, i.reference)), h('td', {}, day(i.check_in) + ' → ' + day(i.check_out)), h('td', {}, i.method === 'pay_at_hotel' ? [etb(i.collected_santim), h('div', { class: 'muted', style: 'font-size:12px' }, 'at the hotel')] : etb(i.gross_santim)),
+            h('td', {}, etb(i.commission_santim)), h('td', {}, etb(i.vat_santim)), h('td', {}, h('strong', {}, i.method === 'pay_at_hotel' ? 'You owe ' + etb(-i.net_santim) : etb(i.net_santim))),
+            h('td', {}, i.held ? h('span', { class: 'chip draft' }, i.status === 'DISPUTED' ? 'On hold: dispute' : 'On hold: new hotel') : i.ready ? h('span', { class: 'chip active' }, i.method === 'pay_at_hotel' ? 'Counted' : 'Payable') : h('span', { class: 'chip draft' }, 'Not yet'))));
         });
         add(lines, body);
         add(holder, h('div', { class: 'card' }, h('h2', {}, x.name + ': bookings'), x.items.length ? h('div', { style: 'overflow-x:auto' }, lines) : h('p', { class: 'muted' }, 'No paid bookings yet.')));

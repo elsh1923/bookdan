@@ -7,6 +7,7 @@ import { Badge, Button, Chip, Pop, ScreenHeader, StepTransition, T, colors, dark
 import { api, apiUrl, isMockApi } from '../src/api';
 import { useAuth } from '../src/auth';
 import { Field } from '../src/Field';
+import { usePrefs } from '../src/store';
 
 /** Staff sign-in: a code by SMS or email. Only staff the platform knows can get in (the server decides). */
 export default function Login() {
@@ -20,6 +21,7 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resent, setResent] = useState(false);
+  const removed = usePrefs((s) => s.removed);
 
   function switchMethod(m: IdentityType) {
     if (m === method) return;
@@ -59,6 +61,7 @@ export default function Login() {
     setBusy(true);
     try {
       const res = await api.verifyOtp(identity, code.trim());
+      usePrefs.getState().setRemoved(false);
       signIn({ token: res.token, refresh_token: res.refresh_token }, res.identity); // the navigator then shows the inbox
     } catch (e) {
       setError(e instanceof ApiError && e.code === 'INVALID_OTP' ? t('auth.invalid_code_resend') : e instanceof ApiError && e.code === 'NOT_STAFF' ? t('auth.not_staff') : t('results.error_body'));
@@ -84,6 +87,12 @@ export default function Login() {
           <StepTransition stepKey={identity === null ? 'enter' : 'code'}>
           {identity === null ? (
             <>
+              {removed ? (
+                <View style={{ marginTop: spacing.lg, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.warningSoft }}>
+                  <T variant="h3">{t('partner.removed_title')}</T>
+                  <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t('partner.removed_body')}</T>
+                </View>
+              ) : null}
               <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg }}>
                 <Chip label={t('auth.method_phone')} selected={method === 'phone'} onPress={() => switchMethod('phone')} />
                 <Chip label={t('auth.method_email')} selected={method === 'email'} onPress={() => switchMethod('email')} />

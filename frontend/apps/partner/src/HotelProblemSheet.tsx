@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Modal, Pressable, TextInput, View } from 'react-native';
 import { HOTEL_PROBLEM_REASONS, type HotelProblemReason } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
-import { Button, PressableScale, T, colors, radius, spacing } from '@bookdan/ui';
+import { Button, PressableScale, T, colors, fonts, radius, spacing } from '@bookdan/ui';
 
 /**
  * Bottom sheet for the two things a hotel can do when it cannot keep a confirmed booking: cancel it (the guest is refunded in full)
@@ -17,10 +17,11 @@ export function HotelProblemSheet({ visible, busy, title, note, confirmLabel, er
   confirmLabel: string;
   error?: string | null;
   onClose: () => void;
-  onConfirm: (reason: HotelProblemReason) => void;
+  onConfirm: (reason: HotelProblemReason, note: string) => void;
 }) {
   const { t } = useTranslation();
   const [reason, setReason] = useState<HotelProblemReason | null>(null);
+  const [explain, setExplain] = useState('');
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
@@ -51,11 +52,24 @@ export function HotelProblemSheet({ visible, busy, title, note, confirmLabel, er
             );
           })}
         </View>
+        {reason === 'other' ? (
+          <TextInput
+            accessibilityLabel={t('partner.hc_other_note')}
+            placeholder={t('partner.hc_other_note')}
+            placeholderTextColor={colors.muted}
+            value={explain}
+            onChangeText={setExplain}
+            multiline
+            maxLength={300}
+            textAlignVertical="top"
+            style={{ minHeight: 72, marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
+          />
+        ) : null}
         {error ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.md }}>✕ {error}</T> : null}
 
-        <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg }}>
-          <Button variant="secondary" title={t('common.cancel')} onPress={onClose} disabled={busy} style={{ flex: 1 }} />
-          <Button title={confirmLabel} onPress={() => reason && onConfirm(reason)} disabled={!reason} loading={busy} style={{ flex: 2 }} />
+        <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
+          <Button title={confirmLabel} onPress={() => reason && onConfirm(reason, reason === 'other' ? explain.trim() : '')} disabled={!reason} loading={busy} />
+          <Button variant="secondary" title={t('common.cancel')} onPress={onClose} disabled={busy} />
         </View>
       </View>
     </Modal>

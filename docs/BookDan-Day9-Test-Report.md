@@ -4,6 +4,36 @@
 **Written for:** non-technical readers
 **What was tested:** the rest of the hotel app (booking problems, earnings, monthly statements, guest reviews, owner and receptionist rights, help and support, settings) and the guest's voucher.
 
+## Update: all problems fixed and re-tested
+
+The same day, the three problems in section 2 and most items in section 3 were fixed and re-tested on the local test server. All server tests (with a new one for Earnings lines), the money and booking checks, the 47 app tests and the code checks of both apps pass. **The server fixes reach the live site after the code is pushed; the app fixes reach phones after the guest and hotel app updates are published.**
+
+| Problem | What changed | Re-test |
+|---|---|---|
+| 1. Pay-at-hotel stay in Earnings (PA-E3) | The line says "Paid at the hotel", shows "Guest paid you at the hotel 1,725 ETB" and "You owe BookDan for this stay 297.56 ETB · Taken from what BookDan owes you". The list is now just "Bookings". The hotel web portal shows it the same way | Pass (the "You owe BookDan" box itself was unchanged and is covered by a server test; the fee on a pay-at-hotel stay is only charged after check-out, so it could not be produced today) |
+| 2. Receptionist sees "Cancel this booking" (Y34) | Receptionists see "Only a hotel owner can cancel a booking." instead of the button | Pass |
+| 3. Relocations and disputes counted as money to come | They have their own "On hold" total and are marked "On hold: new hotel" or "On hold: dispute". Admin Payouts and the hotel web portal show it too | Pass (22,743.83 after check-in + 9,040.43 on hold = the old 31,784.26) |
+| Guest booking after check-in | "You are checked in · Enjoy your stay"; a finished stay says "Stay completed" | Pass |
+| Guest booking needing a new hotel | Explains that support is looking for another place and that the guest can cancel for a full refund | Pass |
+| Voucher wording | "Payment: Paid online. Nothing to pay at the hotel" | Pass |
+| Voucher Call button | Now counted in the admin Calls tab | Not re-tested yet (uses the same call as the booking screen's button, which was tested on Day 9) |
+| "1 tries left" | "1 try left" | Pass (server test) |
+| Admin: relocation requests | Shown as waiting for support, not for the guest | Pass (server test) |
+| "Another reason" | A box to explain (up to 300 characters, for BookDan support only); the two buttons are one under the other | Pass |
+| "Check in guest" on future bookings | Only shown from the check-in date | Pass |
+| Statements | Months "Dec 2026", dates "Dec 6", a real minus sign, heading "Stays ending this month" | Pass |
+| Reviews | "Remove reply" asks first; changing a reply has Cancel; dates read "Dec 7" | Pass* |
+| Support | "Close this request" asks first | Pass* |
+| Receptionist | "Guest reviews" hidden in Settings; Earnings says "Ask the hotel owner if you need these figures" | Pass |
+| Receptionist removed while signed in (Y35) | Signed out with "You no longer have access to this hotel" | Pass |
+| Admin Payouts date | "Dec 7, 2026" instead of "12/7/2026" | Pass |
+
+Not changed: the admin label for an owner with two hotels, the nationality shown in English on the Amharic bookings list, and the review category scores for hotels (a new feature). The new Amharic wording needs a check by a native speaker.
+
+**Result now: 39 passed, 0 failed, 11 skipped** (the Z checks and PA-T4, PA-T5, PA-T8 need a phone).
+
+*The sections below describe the first test run, before these fixes.*
+
 ## 1. Summary
 
 | Page | Checks | Passed | Failed | Skipped |

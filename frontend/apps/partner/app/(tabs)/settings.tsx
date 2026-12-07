@@ -19,6 +19,7 @@ export default function Settings() {
   const qc = useQueryClient();
   const identity = useAuth((s) => s.identity);
   const setLanguage = usePrefs((s) => s.setLanguage);
+  const notOwner = usePrefs((s) => s.owner) === false; // receptionists cannot read reviews
   const inbox = useInbox();
   const router = useRouter();
 
@@ -42,14 +43,14 @@ export default function Settings() {
           <Ionicons name="chevron-forward" size={20} color={colors.muted} />
         </PressableScale>
 
-        <PressableScale scaleTo={0.98} onPress={() => router.push('/reviews')} accessibilityRole="button" style={{ marginTop: spacing.md, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line }}>
+        {notOwner ? null : <PressableScale scaleTo={0.98} onPress={() => router.push('/reviews')} accessibilityRole="button" style={{ marginTop: spacing.md, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line }}>
           <Ionicons name="star-outline" size={22} color={colors.primaryInk} />
           <View style={{ flex: 1 }}>
             <T variant="h3">{t('partner.reviews')}</T>
             <T variant="small" color={colors.inkSoft}>{t('partner.reviews_sub')}</T>
           </View>
           <Ionicons name="chevron-forward" size={20} color={colors.muted} />
-        </PressableScale>
+        </PressableScale>}
 
         <T variant="label" color={colors.muted} style={{ marginTop: spacing.xl }}>{t('partner.language').toUpperCase()}</T>
         <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
