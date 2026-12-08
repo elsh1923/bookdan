@@ -83,11 +83,35 @@ func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) error {
 	if len(name) < 2 || len(name) > 120 || len(nat) < 2 || len(nat) > 60 || !idTypes[in.IDType] {
 		return fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "Name, ID type and nationality are required")
 	}
+	uid := claimsFrom(r).Sub
+	// Editing only the name or nationality: an empty ID number keeps the saved one, as long as the ID type stays the same.
+	// The number is never sent back to the phone, so the guest would otherwise have to type it again for every small change.
+	if strings.TrimSpace(in.IDNumber) == "" {
+		err := s.tx(r.Context(), func(tx pgx.Tx) error {
+			tag, err := tx.Exec(r.Context(), `UPDATE guest_profiles SET full_name = $2, nationality = $3
+				WHERE user_id = $1 AND id_type = $4`, uid, name, nat, in.IDType)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return fail(http.StatusBadRequest, codeInvalidID, "Enter the ID number")
+			}
+			return s.audit(r, tx, "guest_profile_saved", nil)
+		})
+		if err != nil {
+			return err
+		}
+		p, err := s.readProfile(r, uid)
+		if err != nil {
+			return err
+		}
+		respond(w, http.StatusOK, profileResponse{httpx.NowMeta(), p})
+		return nil
+	}
 	number, ok := normalizeID(in.IDNumber)
 	if !ok {
 		return fail(http.StatusBadRequest, codeInvalidID, "That does not look like an ID number")
 	}
-	uid := claimsFrom(r).Sub
 	err := s.tx(r.Context(), func(tx pgx.Tx) error {
 		if _, err := tx.Exec(r.Context(), `
 			INSERT INTO guest_profiles (user_id, full_name, id_type, id_number_enc, id_number_hash, id_last4, nationality)

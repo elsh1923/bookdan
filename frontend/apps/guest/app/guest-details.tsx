@@ -49,11 +49,13 @@ export default function GuestDetails() {
   async function save() {
     const next: typeof errors = {};
     if (fullName.trim().length < 2) next.name = t('details.name_required');
-    const normalized = normalizeIdNumber(idNumber);
-    if (!normalized) next.id = t('details.invalid_id');
+    // With an ID already saved, an empty number keeps it (same ID type only): editing the name does not mean typing the ID again.
+    const keepId = !!profile.data && idNumber.trim() === '' && idType === profile.data.id_type;
+    const normalized = keepId ? '' : normalizeIdNumber(idNumber);
+    if (normalized === null) next.id = t('details.invalid_id');
     if (nationality.trim().length < 2) next.nationality = t('details.nationality_required');
     setErrors(next);
-    if (Object.keys(next).length > 0 || !normalized) return;
+    if (Object.keys(next).length > 0 || normalized === null) return;
 
     setBusy(true);
     try {
@@ -119,7 +121,7 @@ export default function GuestDetails() {
 
           <Field
             label={t('details.id_number')}
-            hint={profile.data ? t('details.id_number_again') : t('details.id_number_hint')}
+            hint={profile.data ? (idType === profile.data.id_type ? t('details.id_number_keep') : t('details.id_number_new_type')) : t('details.id_number_hint')}
             value={idNumber}
             onChangeText={setIdNumber}
             autoCapitalize="characters"

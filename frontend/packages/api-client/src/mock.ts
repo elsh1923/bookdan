@@ -332,7 +332,10 @@ export function createMockApi(opts: MockOptions = {}): Api {
       const owner = identityOf();
       const parsed = GuestProfileInputSchema.safeParse(input);
       if (!parsed.success) throw new ApiError('INVALID_STATE', 'Name, ID type and nationality are required');
-      const number = normalizeIdNumber(parsed.data.id_number);
+      // As on the server: an empty number keeps the saved one when the ID type is unchanged.
+      const saved = profiles.get(owner);
+      const keep = parsed.data.id_number.trim() === '' && saved && saved.id_type === parsed.data.id_type ? saved.id_number : null;
+      const number = keep ?? normalizeIdNumber(parsed.data.id_number);
       if (!number) throw new ApiError('INVALID_ID', 'That cannot be an ID number');
       const row = { full_name: parsed.data.full_name, id_type: parsed.data.id_type, id_number: number, nationality: parsed.data.nationality, updated_at: new Date().toISOString() };
       profiles.set(owner, row);
