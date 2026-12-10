@@ -11,6 +11,7 @@ import {
   encodeVoucherToken,
   idLast4,
   normalizeIdNumber,
+  addDays,
   nightsBetween,
   priceStay,
   type Booking,
@@ -288,6 +289,9 @@ export function createMockApi(opts: MockOptions = {}): Api {
         room_type_id: room.id, room_name: room.name,
         check_in: p.check_in, check_out: p.check_out, nights, guests: p.guests, rooms, rooms_available: available,
         nightly_santim: option.price_santim, ...priced, currency: room.currency,
+        // The demo rooms cost the same every night; the real server prices each night on its own (weekend, season, special dates).
+        night_prices: Array.from({ length: nights }, (_, i) => ({ night: addDays(p.check_in, i), price_santim: option.price_santim, source: 'base' as const })),
+        rates_vary: false,
         pay_at_hotel: s.amenities.includes('pay_at_hotel') && !couponCode, // a coupon is for online payment only
         meal, refundable, coupon_code: couponCode, discount_santim: list.total_santim - priced.total_santim, list_total_santim: list.total_santim, children,
         server_time: new Date().toISOString(),

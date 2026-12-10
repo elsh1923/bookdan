@@ -35,9 +35,9 @@ INSERT INTO room_types (id, property_id, name, capacity, amenities, total_rooms)
   ('b0000000-0000-0000-0000-000000000016', 'a0000000-0000-0000-0000-000000000008', 'Standard Room', 2, ARRAY['Private bathroom', 'TV']::text[], 6)
 ON CONFLICT (id) DO NOTHING;
 
--- One year of rates starting today.
+-- Open-ended base rates starting today (calendar pricing: weekend, season and day prices are set in the portals).
 INSERT INTO rate_plans (room_type_id, currency, nightly_price_santim, valid_from, valid_to)
-SELECT v.room_type_id::uuid, v.currency, v.price, current_date, current_date + 365
+SELECT v.room_type_id::uuid, v.currency, v.price, current_date, DATE '2099-12-31'
 FROM (VALUES
   ('b0000000-0000-0000-0000-000000000001', 'ETB', 320000),
   ('b0000000-0000-0000-0000-000000000002', 'ETB', 480000),

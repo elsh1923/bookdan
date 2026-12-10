@@ -6,7 +6,7 @@ import (
 	"github.com/bookdan/backend/internal/httpx"
 )
 
-// Bookings open this many days ahead: the room rates are published for a year, so a stay beyond it has no price.
+// Bookings open this many days ahead. (Base prices no longer expire: this is how far ahead BookDan sells, not how long a price lasts.)
 const maxAdvanceDays = 365
 
 // searchStay reads the stay for a search. The dates are optional: with none, hotels come back with a "from" price for tonight and no

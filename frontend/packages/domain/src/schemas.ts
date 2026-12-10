@@ -93,7 +93,9 @@ export const SearchResponseSchema = z.object({
 /** The ways to book a room: room only or with breakfast, with free cancellation or non-refundable (cheaper). */
 export const MealSchema = z.enum(['room_only', 'breakfast']);
 export type Meal = z.infer<typeof MealSchema>;
-export const RoomOptionSchema = z.object({ meal: MealSchema, refundable: z.boolean(), price_santim: z.number().int() });
+/** One way to book a room: price_santim per night (the average when nights cost different amounts) and stay_santim, the exact price of
+ *  one room for the whole stay (each night priced on its own). Older answers have no stay_santim. */
+export const RoomOptionSchema = z.object({ meal: MealSchema, refundable: z.boolean(), price_santim: z.number().int(), stay_santim: z.number().int().optional() });
 export type RoomOption = z.infer<typeof RoomOptionSchema>;
 
 export const RoomTypeSchema = z.object({
@@ -171,6 +173,11 @@ export type PropertyType = z.infer<typeof PropertyTypeSchema>;
 
 export const PaymentMethodSchema = z.enum(['telebirr', 'chapa', 'pay_at_hotel']);
 
+/** Where a night's price came from: a price for that date (override), a season, the weekend price or the base price. */
+export const NightSourceSchema = z.enum(['base', 'weekend', 'season', 'override']);
+export const QuoteNightSchema = z.object({ night: z.string(), price_santim: z.number().int(), source: NightSourceSchema.or(z.literal('')).default('base') });
+export type QuoteNight = z.infer<typeof QuoteNightSchema>;
+
 export const QuoteSchema = z.object({
   id: z.string(),
   property_id: z.string(),
@@ -185,7 +192,7 @@ export const QuoteSchema = z.object({
   rooms: z.number().int().min(1).default(1),
   /** How many of this room type could still be booked for these dates when the quote was made. */
   rooms_available: z.number().int().default(1),
-  /** The price of one room for one night. */
+  /** The price of one room for the first night (see night_prices when nights cost different amounts). */
   nightly_santim: z.number().int(),
   subtotal_santim: z.number().int(),
   vat_santim: z.number().int(),
@@ -206,6 +213,11 @@ export const QuoteSchema = z.object({
   check_out_time: z.string().default('12:00'),
   /** The member tier that gave the discount (null when a coupon or nothing applied). */
   member_tier: z.string().nullable().default(null),
+  /** The price of one room on each night, in order (the night's rate, any holiday boost and the room option). Their sum times rooms is
+   *  the room charge before a coupon or member discount. rates_vary is true when the nights do not all cost the same. Older servers send
+   *  neither: then every night costs nightly_santim. */
+  night_prices: z.array(QuoteNightSchema).default([]),
+  rates_vary: z.boolean().default(false),
   server_time: z.string(),
 });
 

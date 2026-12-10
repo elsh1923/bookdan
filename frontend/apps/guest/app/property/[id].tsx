@@ -61,7 +61,9 @@ function RoomCard({ room, nights, rooms, onSelect }: { room: RoomType; nights: n
   const [chosen, setChosen] = useState(optionKey(options[0]));
   const [gallery, setGallery] = useState(false);
   const option = options.find((o) => optionKey(o) === chosen) ?? options[0];
-  const total = option.price_santim * nights;
+  // The exact price of the stay: the server prices every night on its own (weekend, season and special-date prices); older answers have
+  // only the nightly price.
+  const total = option.stay_santim ?? option.price_santim * nights;
   return (
     <View style={{ backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.line, marginTop: spacing.md }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

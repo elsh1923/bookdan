@@ -68,6 +68,9 @@ paths:
   /properties/{id}:
     get:
       summary: Property detail with room types, prices and reviews
+      description: |
+        Each room type's price_santim is its average nightly price over the stay (nights can differ: weekend, season and day prices), rounded
+        half up; each option has price_santim per night and stay_santim, the exact price of one room for the whole stay.
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses: { "200": { description: OK } }
   /quotes:
@@ -75,7 +78,10 @@ paths:
       summary: Price a stay (valid 10 minutes)
       description: |
         Body: { property_id, room_type_id, check_in, check_out, guests, rooms? } (1 to 9 rooms of one type; guests >= rooms).
-        Amounts cover all rooms: nightly_santim is one room for one night; subtotal_santim, vat_santim and total_santim are for the stay.
+        Amounts cover all rooms: nightly_santim is one room for the first night; subtotal_santim, vat_santim and total_santim are for the stay.
+        night_prices lists every night for one room ({ night, price_santim, source: base | weekend | season | override }) with any holiday
+        boost and the room option applied; their sum times rooms is the room charge before a coupon or member discount. rates_vary is true
+        when the nights do not all cost the same.
         Optional: meal (room_only | breakfast), refundable (default true), coupon_code and children (each room needs an adult). The answer says what was chosen, discount_santim (how much cheaper the total is, VAT included)
         and list_total_santim (the price without the coupon). pay_at_hotel is false whenever a coupon is applied.
         Errors: SOLD_OUT (not enough rooms for every night), INVALID_STATE (too many guests, no price for those dates), PRICING_NOT_CONFIRMED.
@@ -186,7 +192,7 @@ paths:
       summary: One owned hotel with rooms, photos and team. Business and payout details are never included
       responses: { "200": { description: OK }, "404": { description: Not an owner of this hotel } }
     put:
-      summary: Edit an owned hotel. Status and the verified badge are ignored: only BookDan staff change them
+      summary: "Edit an owned hotel. Status and the verified badge are ignored: only BookDan staff change them"
       responses: { "200": { description: OK } }
   /admin/rates:
     get:
@@ -265,11 +271,12 @@ paths:
   /admin/calls:
     get:
       summary: Calls logged per hotel and the latest ones (platform admin only)
-      description: Query days (1 to 365, default 30). {hotels: [{id, name, calls, bookings_with_calls, confirmed_bookings, last_call_at}], recent: [{at, hotel, booking_code, guest_name, status}]}.
+      description: |
+        Query days (1 to 365, default 30). {hotels: [{id, name, calls, bookings_with_calls, confirmed_bookings, last_call_at}], recent: [{at, hotel, booking_code, guest_name, status}]}.
       responses: { "200": { description: OK } }
   /admin/rates/refresh:
     post:
-      summary: Fill the display exchange rates from the public feed (platform admin: finance or super)
+      summary: "Fill the display exchange rates from the public feed (platform admin: finance or super)"
       description: |
         Body {"force": false}. Reads FX_FEED_URL (default open.er-api.com) and writes the rate of every display currency that was never set, whose rate went stale, or that the
         feed set before; a rate an admin typed is left alone unless force is true. {written: [codes], left_alone: [codes]}. 409 FEED_OFF when no feed is configured, 502
@@ -324,7 +331,7 @@ paths:
   /bookings/{id}/change-dates/pay:
     post:
       summary: Start or resume the payment of a waiting change of dates
-      description: Body {"method": "chapa" | "telebirr"}. Returns the booking; its pending_date_change.payment.payment_url is the page to pay on (the same page while it is still open, a new one after a failed payment). 409 NO_PENDING_CHANGE when nothing waits.
+      description: 'Body {"method": "chapa" | "telebirr"}. Returns the booking; its pending_date_change.payment.payment_url is the page to pay on (the same page while it is still open, a new one after a failed payment). 409 NO_PENDING_CHANGE when nothing waits.'
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses: { "200": { description: The booking }, "404": { description: Not the guest's booking }, "409": { description: Nothing is waiting } }
   /bookings/{id}/change-dates/cancel:
@@ -496,7 +503,7 @@ paths:
   /partner/reviews:
     get:
       summary: Reviews of the owner's hotels (hotel owners only)
-      description: The latest 100, those without a reply first. {reviews: [{id, hotel, author, rating, text, date, booking_code, reply: {text, date} | null}]}. 403 for a receptionist.
+      description: "The latest 100, those without a reply first. {reviews: [{id, hotel, author, rating, text, date, booking_code, reply: {text, date} | null}]}. 403 for a receptionist."
       responses: { "200": { description: OK }, "403": { description: Not an owner } }
   /partner/reviews/{id}/reply:
     put:
@@ -556,10 +563,6 @@ paths:
       summary: Decline a booking (reason required)
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses: { "200": { description: OK } }
-  /partner/rooms:
-    get:
-      summary: Rooms and per-night states for the tape chart
-      responses: { "501": { $ref: "#/components/responses/NotImplemented" } }
   /partner/checkin/sync:
     post:
       summary: Send check-ins that were made offline
@@ -586,7 +589,7 @@ paths:
       responses: { "200": { description: The booking, now CHECKED_IN } }
   /partner/rooms:
     get:
-      summary: The hotel's rooms chart (query: property_id?, from?, days? up to 31)
+      summary: "The hotel's rooms chart (query: property_id?, from?, days? up to 31)"
       description: Per room type and night - capacity, booked (guests who booked in the app), held (being paid), blocked (the hotel's own walk-ins and blocks) and free.
       responses: { "200": { description: The chart } }
   /partner/rooms/blocks:
@@ -617,6 +620,65 @@ paths:
         (gross, commission, VAT, net, ready, held, method online or pay_at_hotel, collected_santim paid at the hotel; a pay-at-hotel line has a
         negative net: the fee the hotel owes) and the payouts so far.
       responses: { "200": { description: Earnings } }
+  /admin/hotels/{id}/rooms/{room}/price:
+    put:
+      summary: Set a room type's base nightly price (super admin, or the hotel's owner; also /partner/hotels/{id}/rooms/{room}/price)
+      description: |
+        Body { price_santim }: whole birr from 100 to 1,000,000 ETB (10000 to 100000000 santim). The base price applies from today with no
+        end date. Weekend, season and single-date prices sit on top of it; bookings and quotes keep the price they were made with.
+        Every change is written to audit_log.
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Room" }]
+      responses: { "200": { description: Saved }, "400": { description: Not a valid price }, "404": { description: No such hotel or room, or not the caller's hotel } }
+  /admin/hotels/{id}/rooms/{room}/weekend-rate:
+    put:
+      summary: Set or clear a room type's weekend price (super admin, or the hotel's owner; also under /partner)
+      description: |
+        Body { price_santim: santim or null to clear, days?: [0..6] }. days are the weekdays of the nights that cost the weekend price,
+        0 = Sunday to 6 = Saturday, of the night's date in Addis Ababa; Friday and Saturday ([5, 6]) when not given. Audit-logged.
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Room" }]
+      responses: { "200": { description: Saved }, "400": { description: Not a valid price or day }, "403": { description: An admin role other than super }, "404": { description: Not the caller's hotel or room } }
+  /admin/hotels/{id}/rooms/{room}/seasons:
+    get:
+      summary: A room type's seasons that have not ended, earliest first (also under /partner)
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Room" }]
+      responses: { "200": { description: "items: [{ id, label, price_santim, starts_on, ends_on }]" } }
+    post:
+      summary: Add a named season (also under /partner)
+      description: |
+        Body { label (1 to 60 characters), price_santim, starts_on, ends_on }: dates YYYY-MM-DD, both nights included, at most 366 nights,
+        not already over. Seasons of one room type never overlap (a PostgreSQL exclusion constraint): an overlap is 409 SEASON_OVERLAP
+        with a message naming the other season. Audit-logged.
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Room" }]
+      responses: { "200": { description: The new season }, "400": { description: Bad label, price or dates }, "409": { description: SEASON_OVERLAP } }
+  /admin/hotels/{id}/rooms/{room}/seasons/{seasonId}:
+    delete:
+      summary: Remove a season; its nights go back to the weekend or base price (also under /partner). Audit-logged
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Room" }, { name: seasonId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { "200": { description: Removed }, "404": { description: No such season } }
+  /admin/hotels/{id}/rooms/{room}/overrides/{date}:
+    put:
+      summary: Set the exact price of one night, today or later (also under /partner)
+      description: Body { price_santim }. It wins over seasons, weekend and base prices. At most five years ahead. Audit-logged.
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Room" }, { $ref: "#/components/parameters/Date" }]
+      responses: { "200": { description: Saved }, "400": { description: Not a valid price or date } }
+    delete:
+      summary: Clear the price of one night; it goes back to its season, weekend or base price (also under /partner). Audit-logged
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/Room" }, { $ref: "#/components/parameters/Date" }]
+      responses: { "200": { description: Cleared }, "404": { description: No price was set for that date } }
+  /admin/hotels/{id}/rooms/{room}/pricing-calendar:
+    get:
+      summary: A room type's price on each night, and where it comes from (also under /partner)
+      description: |
+        ?from=YYYY-MM-DD (default today, Addis Ababa) and ?days= 30 to 60 (default 42). Each night: date, weekday (0 = Sunday),
+        price_santim (null when there is no base price yet), source (override, season, weekend or base: the first that applies wins),
+        season_id, season_label and override_santim. Also base_price_santim, weekend_price_santim, weekend_days, currency and the seasons
+        that have not ended. Holiday boosts are not included: they are added when a stay is priced.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/Room" }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: days, in: query, schema: { type: integer, minimum: 30, maximum: 60, default: 42 } }
+      responses: { "200": { description: The calendar }, "400": { description: Bad from or days } }
   /admin/hotels/{id}/rooms/{room}/photos:
     post:
       summary: Add a photo to one room type (multipart field "photo"; at most 10 per room)
@@ -663,6 +725,18 @@ components:
       in: path
       required: true
       schema: { type: string }
+    Room:
+      name: room
+      in: path
+      required: true
+      description: A room type of the hotel
+      schema: { type: string, format: uuid }
+    Date:
+      name: date
+      in: path
+      required: true
+      description: A night, YYYY-MM-DD (Addis Ababa)
+      schema: { type: string, format: date }
   responses:
     NotImplemented:
       description: Endpoint exists in the contract but is not built yet

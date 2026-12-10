@@ -63,23 +63,50 @@ func (o roomOffer) night(base int64, opt rateOption) (int64, error) {
 	return price, nil
 }
 
-// roomOption is one way to book a room, as shown on the hotel page.
+// roomOption is one way to book a room, as shown on the hotel page. Price is per night (the average over the stay when nights cost
+// different amounts); Stay is the exact price of one room for the whole stay, every night priced on its own (before boosts, coupons,
+// the service charge and VAT).
 type roomOption struct {
 	Meal       string `json:"meal"`
 	Refundable bool   `json:"refundable"`
 	Price      int64  `json:"price_santim"`
+	Stay       int64  `json:"stay_santim"`
 }
 
-// options lists what the room offers, cheapest first within each meal, with the price per night for a base price.
-func (o roomOffer) options(base int64) []roomOption {
-	out := []roomOption{{mealRoomOnly, true, base}}
-	add := func(opt rateOption) {
-		if p, err := o.night(base, opt); err == nil {
-			out = append(out, roomOption{opt.Meal, opt.Refundable, p})
+// stayOptions lists the options of a room for a stay whose nights have the given base rates (one per night, in order).
+func (o roomOffer) stayOptions(nights []int64) []roomOption {
+	out := []roomOption{}
+	for _, opt := range []rateOption{{mealRoomOnly, true}, {mealRoomOnly, false}, {mealBreakfast, true}, {mealBreakfast, false}} {
+		var sum int64
+		ok := len(nights) > 0
+		for _, base := range nights {
+			p, err := o.night(base, opt)
+			if err != nil {
+				ok = false
+				break
+			}
+			sum += p
+		}
+		if ok {
+			out = append(out, roomOption{opt.Meal, opt.Refundable, averageNight(sum, len(nights)), sum})
 		}
 	}
-	add(rateOption{mealRoomOnly, false})
-	add(rateOption{mealBreakfast, true})
-	add(rateOption{mealBreakfast, false})
 	return out
+}
+
+func sumOf(xs []int64) int64 {
+	var s int64
+	for _, x := range xs {
+		s += x
+	}
+	return s
+}
+
+// averageNight is sum / nights in whole santim, rounded half up (amounts are never negative).
+func averageNight(sum int64, nights int) int64 {
+	if nights <= 0 {
+		return 0
+	}
+	n := int64(nights)
+	return (sum + n/2) / n
 }

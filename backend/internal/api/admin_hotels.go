@@ -181,6 +181,9 @@ type roomOut struct {
 	// What breakfast adds per night, and the non-refundable discount (basis points); empty when not offered.
 	BreakfastSantim  *int64 `json:"breakfast_santim"`
 	NonRefundableBPS *int   `json:"nonrefundable_bps"`
+	// The weekend price (null when none) and its nights (0 = Sunday … 6 = Saturday). Seasons and day prices: GET .../pricing-calendar.
+	WeekendPriceSantim *int64  `json:"weekend_price_santim"`
+	WeekendDays        []int16 `json:"weekend_days"`
 	// The room's own photos, cover first.
 	Photos []photoOut `json:"photos"`
 }
@@ -277,7 +280,7 @@ func (s *Server) adminGetHotel(w http.ResponseWriter, r *http.Request) error {
 		h.Amenities = []string{}
 	}
 
-	rr, err := s.pool.Query(ctx, `SELECT rt.id, rt.name, rt.capacity, rt.total_rooms, rt.amenities, rp.nightly_price_santim, coalesce(rp.currency, 'ETB'), rt.breakfast_santim, rt.nonrefundable_bps
+	rr, err := s.pool.Query(ctx, `SELECT rt.id, rt.name, rt.capacity, rt.total_rooms, rt.amenities, rp.nightly_price_santim, coalesce(rp.currency, 'ETB'), rt.breakfast_santim, rt.nonrefundable_bps, rt.weekend_price_santim, rt.weekend_days
 		FROM room_types rt LEFT JOIN LATERAL (SELECT nightly_price_santim, currency FROM rate_plans
 		  WHERE room_type_id = rt.id AND (now() AT TIME ZONE 'Africa/Addis_Ababa')::date BETWEEN valid_from AND valid_to LIMIT 1) rp ON true
 		WHERE rt.property_id = $1 ORDER BY rt.name`, id)
@@ -288,7 +291,7 @@ func (s *Server) adminGetHotel(w http.ResponseWriter, r *http.Request) error {
 	h.Rooms = []roomOut{}
 	for rr.Next() {
 		var ro roomOut
-		if err := rr.Scan(&ro.ID, &ro.Name, &ro.Capacity, &ro.TotalRooms, &ro.Amenities, &ro.PriceSantim, &ro.Currency, &ro.BreakfastSantim, &ro.NonRefundableBPS); err != nil {
+		if err := rr.Scan(&ro.ID, &ro.Name, &ro.Capacity, &ro.TotalRooms, &ro.Amenities, &ro.PriceSantim, &ro.Currency, &ro.BreakfastSantim, &ro.NonRefundableBPS, &ro.WeekendPriceSantim, &ro.WeekendDays); err != nil {
 			return err
 		}
 		if ro.Amenities == nil {
@@ -641,7 +644,8 @@ func (s *Server) adminUpdateRoom(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// adminSetPrice sets one nightly price for the next two years. (Seasonal prices come later.) Existing bookings keep the price
+// adminSetPrice sets the base nightly price from today on, with no end date (weekend, season and day prices sit on top of it: see
+// pricing_calendar.go). Existing bookings keep the price
 // they were sold at.
 func (s *Server) adminSetPrice(w http.ResponseWriter, r *http.Request) error {
 	id, room := chi.URLParam(r, "id"), chi.URLParam(r, "room")
@@ -669,7 +673,7 @@ func (s *Server) adminSetPrice(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if _, err := tx.Exec(r.Context(), `INSERT INTO rate_plans (room_type_id, currency, nightly_price_santim, valid_from, valid_to)
-			VALUES ($1, 'ETB', $2, $3::date, $3::date + 730)`, room, in.PriceSantim, s.addisToday()); err != nil {
+			VALUES ($1, 'ETB', $2, $3::date, DATE '2099-12-31')`, room, in.PriceSantim, s.addisToday()); err != nil {
 			return err
 		}
 		return s.adminAudit(r, tx, "admin_price_set", id, map[string]any{"room_type_id": room, "price_santim": in.PriceSantim})

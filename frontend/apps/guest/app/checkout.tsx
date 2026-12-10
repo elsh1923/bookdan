@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@bookdan/api-client';
-import { maskId, newIdempotencyKey, type Quote } from '@bookdan/domain';
+import { maskId, newIdempotencyKey, nightRuns, roomCharge, type Quote } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Animated, Button, Chip, EmptyState, FadeIn, Pop, ProgressFill, ScreenHeader, StepTransition, T, colors, radius, shadow, spacing } from '@bookdan/ui';
 import { api } from '../src/api';
@@ -232,9 +232,12 @@ export default function Checkout() {
     attemptKey.current = null;
     setCoupon(null);
   };
-  // What the coupon took off the room charges (before VAT), for the price lines.
-  const listBase = q.nightly_santim * q.nights * q.rooms;
+  // The room charge before any discount: every night's own price times the rooms (nights can cost different amounts: weekend, season
+  // and special-date prices), exactly as the server adds it up. What the coupon took off it (before VAT), for the price lines.
+  const listBase = roomCharge(q);
   const roomDiscount = Math.max(0, listBase - q.subtotal_santim);
+  // When the nights do not all cost the same, the price lines show each run of nights at one price.
+  const runs = q.rates_vary && q.night_prices.length === q.nights ? nightRuns(q.night_prices) : [];
 
   function next() {
     if (step === 1) {
@@ -377,7 +380,21 @@ export default function Checkout() {
                 ) : null}
 
                 <T variant="label" color={colors.muted} style={{ marginTop: spacing.xl }}>{t('checkout.price').toUpperCase()}</T>
-                <Row label={q.rooms > 1 ? t('checkout.nightly_rooms', { price: price(q.nightly_santim, q.currency), rooms: t('common.room', { count: q.rooms }), nights: t('common.night', { count: q.nights }) }) : t('checkout.nightly', { price: price(q.nightly_santim, q.currency), nights: q.nights })} value={price(roomDiscount > 0 ? listBase : q.subtotal_santim, q.currency)} />
+                {runs.length ? (
+                  <>
+                    <Row label={q.rooms > 1 ? t('checkout.rates_vary_rooms', { rooms: t('common.room', { count: q.rooms }), nights: t('common.night', { count: q.nights }) }) : t('checkout.rates_vary', { nights: t('common.night', { count: q.nights }) })} value={price(roomDiscount > 0 ? listBase : q.subtotal_santim, q.currency)} />
+                    {runs.map((r) => (
+                      <View key={r.from} style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xs, paddingLeft: spacing.md }}>
+                        <T variant="small" color={colors.muted} style={{ flex: 1, marginRight: spacing.md }}>
+                          {(r.nights > 1 ? t('checkout.night_range', { from: shortDate(r.from, months), to: shortDate(r.to, months) }) : shortDate(r.from, months)) + ' · ' + (q.rooms > 1 ? t('checkout.nightly_rooms', { price: price(r.price_santim, q.currency), rooms: t('common.room', { count: q.rooms }), nights: t('common.night', { count: r.nights }) }) : t('checkout.nightly', { price: price(r.price_santim, q.currency), nights: r.nights }))}
+                        </T>
+                        <T variant="small" color={colors.inkSoft}>{price(r.price_santim * r.nights * q.rooms, q.currency)}</T>
+                      </View>
+                    ))}
+                  </>
+                ) : (
+                  <Row label={q.rooms > 1 ? t('checkout.nightly_rooms', { price: price(q.nightly_santim, q.currency), rooms: t('common.room', { count: q.rooms }), nights: t('common.night', { count: q.nights }) }) : t('checkout.nightly', { price: price(q.nightly_santim, q.currency), nights: q.nights })} value={price(roomDiscount > 0 ? listBase : q.subtotal_santim, q.currency)} />
+                )}
                 {roomDiscount > 0 && q.coupon_code ? (
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.md }}>
                     <T color={colors.success} style={{ flex: 1, marginRight: spacing.md }}>{t('checkout.coupon_line', { code: q.coupon_code })}</T>

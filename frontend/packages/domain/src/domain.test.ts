@@ -5,7 +5,7 @@ import { addDays, nightsBetween, holdRemainingMs } from './dates.ts';
 import { isoToEthiopian } from './ethiopianCalendar.ts';
 import { convertEtb, etb, formatMoney } from './money.ts';
 import { b64urlDecode, b64urlEncode, decodeVoucherPayload, encodeVoucherToken, newIdempotencyKey } from './voucher.ts';
-import { DateChangeQuoteSchema, VoucherSchema } from './schemas.ts';
+import { DateChangeQuoteSchema, QuoteSchema, VoucherSchema } from './schemas.ts';
 import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisplayCurrency } from './currencies.ts';
 import { normalizeEmail } from './identity.ts';
 import { isOlderVersion, parseVersion } from './version.ts';
@@ -14,7 +14,7 @@ import { PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, isAwaitingAnswer
 import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
 import { BookingGuestSchema, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
 import { isPaymentInFlight, isStillChanging, shouldResumeOnLaunch } from './booking.ts';
-import { formatCountdown, normalizeEthiopianPhone, priceStay } from './pricing.ts';
+import { formatCountdown, nightRuns, normalizeEthiopianPhone, priceStay, quoteNightPrices, roomCharge } from './pricing.ts';
 import { enqueueCheckin, judgeVoucher, settleQueue, verifyVoucherToken } from './offlineCheckin.ts';
 
 test('Ethiopian new year 2019 starts on 2026-09-11', () => {
@@ -425,4 +425,42 @@ test('the hotel app understands every check-in state the server sends', () => {
   for (const state of ['ready', 'checked_in', 'too_early', 'ended', 'cancelled', 'waiting', 'disputed', 'not_ready']) {
     assert.ok((CHECKIN_STATES as readonly string[]).includes(state), state);
   }
+});
+
+test('nights that cost different amounts add up exactly to the room charge, and group into runs', () => {
+  const nights = [
+    { night: '2027-02-03', price_santim: 200_000 },
+    { night: '2027-02-04', price_santim: 200_000 },
+    { night: '2027-02-05', price_santim: 260_000 },
+    { night: '2027-02-06', price_santim: 350_000 },
+    { night: '2027-02-07', price_santim: 410_000 },
+  ];
+  const q = { nightly_santim: 200_000, nights: 5, rooms: 2, night_prices: nights };
+  assert.deepEqual(quoteNightPrices(q), [200_000, 200_000, 260_000, 350_000, 410_000]);
+  assert.equal(roomCharge(q), 2_840_000);
+  const runs = nightRuns(nights);
+  assert.deepEqual(runs.map((r) => [r.from, r.to, r.nights, r.price_santim]), [
+    ['2027-02-03', '2027-02-04', 2, 200_000],
+    ['2027-02-05', '2027-02-05', 1, 260_000],
+    ['2027-02-06', '2027-02-06', 1, 350_000],
+    ['2027-02-07', '2027-02-07', 1, 410_000],
+  ]);
+  // The run lines times the rooms are the room charge, to the santim.
+  assert.equal(runs.reduce((s, r) => s + r.price_santim * r.nights * q.rooms, 0), roomCharge(q));
+  // An older answer without night prices: every night costs nightly_santim.
+  assert.equal(roomCharge({ nightly_santim: 250_000, nights: 3, rooms: 1 }), 750_000);
+  assert.equal(roomCharge({ nightly_santim: 250_000, nights: 3, rooms: 1, night_prices: [] }), 750_000);
+});
+
+test('a quote with per-night prices parses, and an older one gets empty defaults', () => {
+  const base = {
+    id: 'q1', property_id: 'p', property_name: 'P', room_type_id: 'r', room_name: 'R', check_in: '2027-02-03', check_out: '2027-02-05', nights: 2, guests: 2,
+    nightly_santim: 200_000, subtotal_santim: 460_000, vat_santim: 69_000, total_santim: 529_000, currency: 'ETB', pay_at_hotel: false, server_time: '2027-01-01T00:00:00Z',
+  };
+  const old = QuoteSchema.parse(base);
+  assert.deepEqual(old.night_prices, []);
+  assert.equal(old.rates_vary, false);
+  const now = QuoteSchema.parse({ ...base, rates_vary: true, night_prices: [{ night: '2027-02-03', price_santim: 200_000, source: 'base' }, { night: '2027-02-04', price_santim: 260_000, source: 'weekend' }] });
+  assert.equal(roomCharge(now), now.subtotal_santim);
+  assert.equal(now.night_prices[1].source, 'weekend');
 });

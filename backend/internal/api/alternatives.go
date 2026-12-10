@@ -28,7 +28,7 @@ type altWindow struct {
 	CheckIn   string `json:"check_in"`
 	CheckOut  string `json:"check_out"` // the day the guest leaves (not a night)
 	Nights    int    `json:"nights"`
-	FromPrice int64  `json:"from_price_santim"` // the cheapest nightly price of a room that fits, for the first night
+	FromPrice int64  `json:"from_price_santim"` // the cheapest nightly price of a room that fits: its average over the window's nights
 	Currency  string `json:"currency"`
 }
 
@@ -52,7 +52,8 @@ type hotelStock struct {
 	rooms []roomStock
 }
 
-// windowPrice reports the cheapest room that can take the party on every night of days[from:to], and its price for the first night.
+// windowPrice reports the cheapest room that can take the party on every night of days[from:to], and its average nightly price there
+// (nights can cost different amounts: weekend, season and day prices), rounded half up as the search does.
 func (h hotelStock) windowPrice(from, to, guests, rooms int) (int64, string, bool) {
 	if from < 0 || from >= to {
 		return 0, "", false
@@ -65,17 +66,19 @@ func (h hotelStock) windowPrice(from, to, guests, rooms int) (int64, string, boo
 			continue
 		}
 		fits := true
+		var sum int64
 		for _, d := range r.days[from:to] {
 			if !d.ok || d.free < rooms {
 				fits = false
 				break
 			}
+			sum += d.price
 		}
 		if !fits {
 			continue
 		}
-		if p := r.days[from]; !found || p.price < best {
-			best, cur, found = p.price, p.cur, true
+		if p := averageNight(sum, to-from); !found || p < best {
+			best, cur, found = p, r.days[from].cur, true
 		}
 	}
 	return best, cur, found
@@ -247,33 +250,28 @@ func (s *Server) hotelStocks(ctx context.Context, propertyIDs []string, base, en
 		return nil, err
 	}
 
-	rates, err := s.pool.Query(ctx, `SELECT rp.room_type_id, rp.valid_from::text, rp.valid_to::text, rp.nightly_price_santim, rp.currency
-		FROM rate_plans rp WHERE rp.room_type_id = ANY($1::uuid[]) AND rp.valid_to >= $2::date AND rp.valid_from < $3::date
-		ORDER BY rp.valid_from, rp.id`, ids, pgDate(base), pgDate(end))
+	// Each night's price comes from room_night_rates with any holiday boost, as in the search and the quote.
+	rates, err := s.pool.Query(ctx, `SELECT rt.id, r.night::text, `+boostedRateSQL+`, r.currency
+		FROM room_types rt CROSS JOIN LATERAL room_night_rates(rt.id, $2::date, $3::date) r
+		WHERE rt.id = ANY($1::uuid[]) AND r.price_santim IS NOT NULL`, ids, pgDate(base), pgDate(end))
 	if err != nil {
 		return nil, err
 	}
 	for rates.Next() {
-		var id, from, until, cur string
+		var id, night, cur string
 		var price int64
-		if err := rates.Scan(&id, &from, &until, &price, &cur); err != nil {
+		if err := rates.Scan(&id, &night, &price, &cur); err != nil {
 			rates.Close()
 			return nil, err
 		}
-		f, err1 := time.Parse("2006-01-02", from)
-		t, err2 := time.Parse("2006-01-02", until)
-		if err1 != nil || err2 != nil {
+		d, err := time.Parse("2006-01-02", night)
+		if err != nil {
 			continue
 		}
 		h := out[roomProp[id]]
-		for i := dayIndex(f, base); i <= dayIndex(t, base); i++ {
-			if i < 0 || i >= span {
-				continue
-			}
+		if i := dayIndex(d, base); i >= 0 && i < span {
 			day := &h.rooms[roomIdx[id]].days[i]
-			if !day.ok { // the first rate plan that covers a night wins, as the search does
-				day.price, day.cur, day.ok = price, cur, true
-			}
+			day.price, day.cur, day.ok = price, cur, true
 		}
 	}
 	rates.Close()

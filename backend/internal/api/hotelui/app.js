@@ -601,11 +601,11 @@
 
   function roomsPanel(hotel, reload) {
     var wrap = h('div', {});
-    add(wrap, h('p', { class: 'soft' }, 'Set how many rooms of each kind you have and the price per night in birr. The price applies from today for the next two years. Bookings already made keep the price they were sold at.'));
+    add(wrap, h('p', { class: 'soft' }, 'Set how many rooms of each kind you have and the base price per night in birr. The base price applies from today and never expires; weekend, seasonal and single-date prices are set below. Bookings already made keep the price they were sold at.'));
     add(wrap, h('p', { class: 'soft' }, 'Optional extras guests can choose: a price for breakfast (added per room per night) and a discount for guests who accept no refund. Leave them empty to offer neither.'));
     var out = h('div', {});
     if (hotel.rooms.length) {
-      var table = h('table', {}, h('thead', {}, h('tr', {}, ['Room name', 'Guests per room', 'Rooms', 'Features (comma separated)', 'Price per night (ETB)', 'Breakfast per night (ETB)', 'Non-refundable discount (%)', ''].map(function (t) { return h('th', {}, t); }))));
+      var table = h('table', {}, h('thead', {}, h('tr', {}, ['Room name', 'Guests per room', 'Rooms', 'Features (comma separated)', 'Base price per night (ETB, never expires)', 'Breakfast per night (ETB)', 'Non-refundable discount (%)', ''].map(function (t) { return h('th', {}, t); }))));
       var body = h('tbody', {});
       hotel.rooms.forEach(function (r) {
         var name = h('input', { value: r.name }), cap = h('input', { value: r.capacity, inputmode: 'numeric', style: 'width:80px' }),
@@ -633,6 +633,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       add(wrap, h('div', { style: 'overflow-x:auto' }, table));
     } else add(wrap, h('p', {}, 'No rooms yet. Add the first one below.'));
     add(wrap, out);
+    if (hotel.rooms.length) add(wrap, calendarPricing(hotel));
 
     var n = h('input', { placeholder: 'e.g. Deluxe Double' }), c = h('input', { value: '2', inputmode: 'numeric' }), t = h('input', { value: '5', inputmode: 'numeric' }),
       f = h('input', { placeholder: 'Private bathroom, TV' }), p = h('input', { inputmode: 'numeric', placeholder: 'e.g. 3200' }), nb = h('input', { inputmode: 'numeric', placeholder: 'e.g. 300' }), nn = h('input', { inputmode: 'numeric', placeholder: 'e.g. 10' }), o2 = h('div', {});
@@ -648,8 +649,168 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         if (!isNaN(price)) return call('PUT', '/partner/hotels/' + hotel.id + '/rooms/' + res.id + '/price', { price_santim: price * 100 });
       }).then(function () { toast('Saved.'); reload(); }, function (err) { add_.disabled = false; add(o2, msg('err', err.message)); });
     } },
-      h('div', { class: 'grid' }, field('Room name', n), field('Guests per room', c), field('How many rooms', t), field('Features', f), field('Price per night (ETB)', p), field('Breakfast per night (ETB)', nb, 'A price in birr. Leave empty if there is no breakfast.'), field('Non-refundable discount (%)', nn, 'How much cheaper for guests who accept no refund (1 to 50). Leave empty to offer none.')),
+      h('div', { class: 'grid' }, field('Room name', n), field('Guests per room', c), field('How many rooms', t), field('Features', f), field('Base price per night (ETB)', p, 'Never expires. Weekend, seasonal and single-date prices can be added after.'), field('Breakfast per night (ETB)', nb, 'A price in birr. Leave empty if there is no breakfast.'), field('Non-refundable discount (%)', nn, 'How much cheaper for guests who accept no refund (1 to 50). Leave empty to offer none.')),
       h('div', { class: 'field' }, add_), o2));
+    return wrap;
+  }
+
+  var API_BASE = '/partner'; // where this page manages hotels: /admin for BookDan staff, /partner for hotel owners
+  // ---- calendar pricing: the base price never expires; a weekend price, named seasons and single-date prices sit on top of it.
+  // Each night takes the first of: the price for that date, a season, the weekend price, the base price.
+  var WEEKDAYS = [[1, 'Mon', 'Monday'], [2, 'Tue', 'Tuesday'], [3, 'Wed', 'Wednesday'], [4, 'Thu', 'Thursday'], [5, 'Fri', 'Friday'], [6, 'Sat', 'Saturday'], [0, 'Sun', 'Sunday']];
+  var SOURCES = { base: 'Base', weekend: 'Weekend', season: 'Season', override: 'Override' };
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function isoDay(d) { return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
+  function utcDate(iso) { var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
+  function wholeBirr(v) { var s = String(v).replace(/[,\s]/g, ''); return /^\d+$/.test(s) && +s >= 100 && +s <= 1000000 ? +s * 100 : null; }
+  var BIRR_HINT = 'Type a whole number of birr between 100 and 1,000,000, for example 3200.';
+
+  function calendarPricing(hotel) {
+    var wrap = h('div', { class: 'pricing' });
+    add(wrap, h('h3', { style: 'margin-top:28px' }, 'Weekend, seasonal and single-date prices'));
+    add(wrap, h('p', { class: 'soft' }, 'The base price in the table above never expires. On top of it you can charge more (or less) at weekends, for named seasons such as Timkat or Meskel, and on any single date. Each night uses the first that applies: a price for that date, then a season, then the weekend price, then the base price. Bookings already made keep the price they were sold at.'));
+    var pick = h('select', { 'aria-label': 'Room' }, hotel.rooms.map(function (r) { return h('option', { value: r.id }, r.name); }));
+    var body = h('div', {});
+    add(wrap, h('div', { class: 'field', style: 'max-width:320px' }, h('label', {}, 'Room'), pick));
+    add(wrap, body);
+    var month = null; // the first day of the month shown, as YYYY-MM-01
+    function roomPath() { return API_BASE + '/hotels/' + hotel.id + '/rooms/' + pick.value; }
+    function load() {
+      clear(body); add(body, h('p', { class: 'muted' }, 'Loading prices…'));
+      var today = null;
+      // The calendar shows six weeks from the Monday on or before the 1st of the month.
+      var first = month ? utcDate(month) : null;
+      var from = function (f) { var d = new Date(f.getTime()); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return isoDay(d); };
+      var q = first ? '?from=' + from(first) + '&days=42' : '?days=30';
+      call('GET', roomPath() + '/pricing-calendar' + q).then(function (cal) {
+        today = cal.today;
+        if (!month) { month = today.slice(0, 8) + '01'; return load(); }
+        paint(cal);
+      }, function (err) { clear(body); add(body, msg('err', err.message)); });
+    }
+    pick.addEventListener('change', function () { load(); });
+
+    function paint(cal) {
+      clear(body);
+      var room = hotel.rooms.filter(function (r) { return r.id === pick.value; })[0] || {};
+      add(body, h('div', { class: 'pricing-base' },
+        h('span', { class: 'pc-badge pc-base' }, 'Base'),
+        h('b', {}, cal.base_price_santim ? 'ETB ' + birr(cal.base_price_santim) + ' a night' : 'No base price yet'),
+        h('span', { class: 'soft' }, cal.base_price_santim ? ' · never expires. Change it in the table above.' : ' · set one in the table above: without it the room is not for sale.')));
+      add(body, h('div', { class: 'pricing-grid' }, weekendCard(cal), seasonsCard(cal)));
+      add(body, monthCard(cal, room));
+    }
+
+    // Weekend: which nights count as the weekend and their price.
+    function weekendCard(cal) {
+      var box = h('div', { class: 'pricing-card' }, h('h4', {}, 'Weekend pricing'));
+      var days = cal.weekend_days && cal.weekend_days.length ? cal.weekend_days : [5, 6];
+      var boxes = WEEKDAYS.map(function (d) { return [d[0], h('input', { type: 'checkbox', 'aria-label': d[2] + ' night', checked: days.indexOf(d[0]) >= 0 })]; });
+      add(box, h('p', { class: 'hint' }, 'The nights that start on these days cost the weekend price (Addis Ababa dates).'));
+      add(box, h('div', { class: 'checks' }, boxes.map(function (b, i) { return h('label', { class: 'check' }, b[1], WEEKDAYS[i][1]); })));
+      var price = h('input', { inputmode: 'numeric', placeholder: 'e.g. 3800', value: cal.weekend_price_santim ? birr(cal.weekend_price_santim) : '', 'aria-label': 'Weekend price per night (ETB)' });
+      var out = h('div', {});
+      var save = h('button', { class: 'secondary', onclick: function () {
+        clear(out);
+        var p = wholeBirr(price.value);
+        var chosen = boxes.filter(function (b) { return b[1].checked; }).map(function (b) { return b[0]; });
+        if (p === null) { add(out, msg('err', 'Weekend price: ' + BIRR_HINT)); return; }
+        if (!chosen.length) { add(out, msg('err', 'Tick at least one weekend night.')); return; }
+        save.disabled = true;
+        call('PUT', roomPath() + '/weekend-rate', { price_santim: p, days: chosen }).then(function () { toast('Weekend price saved.'); load(); }, function (err) { save.disabled = false; add(out, msg('err', err.message)); });
+      } }, 'Save weekend price');
+      var off = h('button', { class: 'ghost', onclick: function () {
+        clear(out); off.disabled = true;
+        call('PUT', roomPath() + '/weekend-rate', { price_santim: null, days: boxes.filter(function (b) { return b[1].checked; }).map(function (b) { return b[0]; }) })
+          .then(function () { toast('Weekend price cleared.'); load(); }, function (err) { off.disabled = false; add(out, msg('err', err.message)); });
+      } }, 'Clear');
+      add(box, field('Weekend price per night (ETB)', price, cal.weekend_price_santim ? '' : 'No weekend price: weekends cost the base price.'));
+      add(box, h('div', { class: 'row', style: 'margin-top:12px' }, save, cal.weekend_price_santim ? off : null), out);
+      return box;
+    }
+
+    // Seasons: a table, a form to add one, and a delete button. Seasons of one room cannot overlap.
+    function seasonsCard(cal) {
+      var box = h('div', { class: 'pricing-card' }, h('h4', {}, 'Seasonal rates'));
+      var out = h('div', {});
+      if (cal.seasons.length) {
+        var t = h('table', { class: 'compact' }, h('thead', {}, h('tr', {}, ['Season', 'From', 'To (last night)', 'Per night', ''].map(function (x) { return h('th', {}, x); }))));
+        var tb = h('tbody', {});
+        cal.seasons.forEach(function (s) {
+          var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () {
+            if (!confirm('Remove the season "' + s.label + '"? Its nights go back to the weekend or base price.')) return;
+            del.disabled = true;
+            call('DELETE', roomPath() + '/seasons/' + s.id).then(function () { toast('Season removed.'); load(); }, function (err) { del.disabled = false; clear(out); add(out, msg('err', err.message)); });
+          } }, 'Delete');
+          add(tb, h('tr', {}, h('td', {}, h('span', { class: 'pc-badge pc-season' }, s.label)), h('td', {}, s.starts_on), h('td', {}, s.ends_on), h('td', {}, 'ETB ' + birr(s.price_santim)), h('td', {}, del)));
+        });
+        add(t, tb);
+        add(box, h('div', { style: 'overflow-x:auto' }, t));
+      } else add(box, h('p', { class: 'hint' }, 'No seasons yet.'));
+      var label = h('input', { placeholder: 'e.g. Timkat', maxlength: '60' }), from = h('input', { type: 'date', min: cal.today }), to = h('input', { type: 'date', min: cal.today }),
+        price = h('input', { inputmode: 'numeric', placeholder: 'e.g. 4500' });
+      var addBtn = h('button', { type: 'submit', class: 'secondary' }, 'Add season');
+      add(box, h('form', { onsubmit: function (e) {
+        e.preventDefault(); clear(out);
+        var p = wholeBirr(price.value);
+        if (!label.value.trim()) { add(out, msg('err', 'Give the season a name, for example Timkat.')); return; }
+        if (!from.value || !to.value) { add(out, msg('err', 'Choose the first and the last night of the season.')); return; }
+        if (to.value < from.value) { add(out, msg('err', 'The last night must be on or after the first.')); return; }
+        if (p === null) { add(out, msg('err', 'Season price: ' + BIRR_HINT)); return; }
+        addBtn.disabled = true;
+        call('POST', roomPath() + '/seasons', { label: label.value.trim(), price_santim: p, starts_on: from.value, ends_on: to.value })
+          .then(function () { toast('Season added.'); load(); }, function (err) { addBtn.disabled = false; add(out, msg('err', err.code === 'SEASON_OVERLAP' ? 'Overlap: ' + err.message : err.message)); });
+      } }, h('div', { class: 'grid pricing-form' }, field('Season name', label), field('First night', from), field('Last night', to), field('Price per night (ETB)', price)), h('div', { class: 'field' }, addBtn), out));
+      return box;
+    }
+
+    // The month: every day's final price with where it comes from. Click a day (today or later) to set or clear its own price.
+    function monthCard(cal, room) {
+      var box = h('div', { class: 'pricing-card' });
+      var m = utcDate(month), thisMonth = cal.today.slice(0, 8) + '01';
+      var prev = h('button', { class: 'ghost', disabled: month <= thisMonth, 'aria-label': 'Previous month', onclick: function () { m.setUTCMonth(m.getUTCMonth() - 1); month = isoDay(m); load(); } }, '‹');
+      var next = h('button', { class: 'ghost', 'aria-label': 'Next month', onclick: function () { m.setUTCMonth(m.getUTCMonth() + 1); month = isoDay(m); load(); } }, '›');
+      add(box, h('div', { class: 'row between' }, h('h4', {}, 'Price calendar · ' + (room.name || '')), h('div', { class: 'row' }, prev, h('b', { class: 'pc-month' }, MONTHS[m.getUTCMonth()] + ' ' + m.getUTCFullYear()), next)));
+      add(box, h('div', { class: 'pc-legend' }, Object.keys(SOURCES).map(function (k) { return h('span', { class: 'pc-badge pc-' + k }, SOURCES[k]); }), h('span', { class: 'hint' }, 'Click a date to set or clear its own price.')));
+      var grid = h('div', { class: 'pc-grid', role: 'grid' }, WEEKDAYS.map(function (d) { return h('div', { class: 'pc-head', role: 'columnheader' }, d[1]); }));
+      var editor = h('div', {});
+      cal.nights.forEach(function (n) {
+        var inMonth = n.date.slice(0, 7) === month.slice(0, 7), past = n.date < cal.today;
+        var cls = 'pc-day' + (inMonth ? '' : ' pc-out') + (past ? ' pc-past' : '') + (n.date === cal.today ? ' pc-today' : '') + (n.source ? ' pc-src-' + n.source : '');
+        var cell = h(past ? 'div' : 'button', { class: cls, type: past ? null : 'button', title: n.source ? SOURCES[n.source] + (n.season_label ? ': ' + n.season_label : '') : 'No price',
+          'aria-label': n.date + ', ' + (n.price_santim ? 'ETB ' + birr(n.price_santim) + ', ' + SOURCES[n.source] : 'no price'),
+          onclick: past ? null : function () { edit(n); } },
+          h('span', { class: 'pc-date' }, String(+n.date.slice(8))),
+          h('span', { class: 'pc-price' }, n.price_santim ? birr(n.price_santim) : '—'),
+          n.source ? h('span', { class: 'pc-badge pc-' + n.source }, n.source === 'season' && n.season_label ? n.season_label : SOURCES[n.source]) : null);
+        add(grid, cell);
+      });
+      add(box, h('div', { class: 'pc-scroll' }, grid), editor);
+
+      function edit(n) {
+        clear(editor);
+        var price = h('input', { inputmode: 'numeric', placeholder: 'e.g. 5000', value: n.override_santim ? birr(n.override_santim) : '', 'aria-label': 'Price for ' + n.date + ' (ETB)' });
+        var out = h('div', {});
+        var set = h('button', { class: 'secondary', onclick: function () {
+          clear(out);
+          var p = wholeBirr(price.value);
+          if (p === null) { add(out, msg('err', BIRR_HINT)); return; }
+          set.disabled = true;
+          call('PUT', roomPath() + '/overrides/' + n.date, { price_santim: p }).then(function () { toast('Price for ' + n.date + ' saved.'); load(); }, function (err) { set.disabled = false; add(out, msg('err', err.message)); });
+        } }, 'Set price for this date');
+        var unset = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () {
+          clear(out); unset.disabled = true;
+          call('DELETE', roomPath() + '/overrides/' + n.date).then(function () { toast('Price for ' + n.date + ' cleared.'); load(); }, function (err) { unset.disabled = false; add(out, msg('err', err.message)); });
+        } }, 'Clear this date');
+        var cancel = h('button', { class: 'ghost', onclick: function () { clear(editor); } }, 'Cancel');
+        add(editor, h('div', { class: 'pc-editor' },
+          h('b', {}, n.date), h('span', { class: 'soft' }, ' · now ' + (n.price_santim ? 'ETB ' + birr(n.price_santim) + ' (' + SOURCES[n.source] + (n.season_label ? ': ' + n.season_label : '') + ')' : 'no price')),
+          h('div', { class: 'row', style: 'margin-top:10px' }, h('div', { style: 'width:160px' }, price), set, n.override_santim ? unset : null, cancel), out));
+        price.focus();
+      }
+      return box;
+    }
+    load();
     return wrap;
   }
 

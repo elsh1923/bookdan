@@ -206,3 +206,36 @@ table.sum tr.total td{border-top:2px solid var(--ink);border-bottom:0}
 /* sign-in box shown on top of the open page when the session has ended */
 .reauth{position:fixed;inset:0;z-index:1500;background:rgba(8,18,40,.6);overflow:auto;padding:0 16px 24px}
 .reauth .login{margin-top:8vh}
+
+/* ---- calendar pricing (Rooms & prices): weekend, seasons, single dates and the month grid. Badge colours: Base grey, Weekend blue,
+   Season amber, Override green. */
+.pricing-base{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--fill)}
+.pricing-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:16px}
+.pricing-card{border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-top:16px;background:#fff}
+.pricing-grid .pricing-card{margin-top:0}
+.pricing-card h4{margin:0 0 6px;font-size:15px}
+.pricing-card .hint{font-size:12px;color:var(--muted);margin:4px 0}
+.pricing-form{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+table.compact td,table.compact th{padding:8px 8px}
+.pc-badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.pc-base{background:#e9edf5;color:#4a5a78}
+.pc-weekend{background:#e3ebff;color:#1e43c4}
+.pc-season{background:#fff0d6;color:#8a4b00}
+.pc-override{background:#ddf4e7;color:#0d6b3f}
+.pc-legend{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 12px}
+.pc-month{min-width:150px;text-align:center}
+.pc-scroll{overflow-x:auto}
+.pc-grid{display:grid;grid-template-columns:repeat(7,minmax(84px,1fr));gap:6px;min-width:620px}
+.pc-head{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);text-align:center;padding:4px 0}
+.pc-day{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:78px;padding:7px 8px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit;text-align:left;box-shadow:none;cursor:pointer;transform:none;filter:none}
+button.pc-day:hover{border-color:var(--blue);background:var(--blue-soft);transform:none;box-shadow:none;filter:none}
+.pc-day.pc-src-weekend{border-color:#c9d7ff}
+.pc-day.pc-src-season{border-color:#f5d9a6}
+.pc-day.pc-src-override{border-color:#a8dcc0}
+.pc-day.pc-out{opacity:.55}
+.pc-day.pc-past{opacity:.4;cursor:default;background:var(--fill)}
+.pc-day.pc-today{outline:2px solid var(--blue);outline-offset:1px}
+.pc-date{font-size:12px;font-weight:700;color:var(--soft)}
+.pc-price{font-size:15px;font-weight:700}
+.pc-editor{margin-top:14px;padding:14px 16px;border:1.5px solid var(--blue);border-radius:12px;background:var(--blue-soft)}
+.pc-editor input{background:#fff}

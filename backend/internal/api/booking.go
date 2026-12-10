@@ -24,6 +24,9 @@ type nightPrice struct {
 	RateSantim  int64  `json:"rate_santim"`
 	BoostBP     int    `json:"boost_bp"`
 	PriceSantim int64  `json:"price_santim"`
+	// Source is where the night's rate came from: override, season, weekend or base (see room_night_rates in migration 00046).
+	// Snapshots frozen before calendar pricing have none.
+	Source string `json:"source,omitempty"`
 }
 
 type priced struct {
@@ -36,9 +39,9 @@ type priced struct {
 	Nights   []nightPrice
 }
 
-// priceStay prices every night (rate plus any boost, then the chosen room option), multiplies by the number of rooms, takes off a coupon
-// if there is one (disc gets the room charges and returns the discount), then adds the service charge and VAT from pricing_config.
-// Whole santim, rounded half up, never floats. The result is frozen into the quote.
+// priceStay prices every night (the night's calendar rate plus any boost, then the chosen room option), multiplies by the number of rooms,
+// takes off a coupon if there is one (disc gets the room charges and returns the discount), then adds the service charge and VAT from
+// pricing_config. Whole santim, rounded half up, never floats. The result is frozen into the quote.
 func (s *Server) priceStay(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 	QueryRow(context.Context, string, ...any) pgx.Row
@@ -47,13 +50,13 @@ func (s *Server) priceStay(ctx context.Context, q interface {
 	if err != nil {
 		return priced{}, err
 	}
+	// room_night_rates is the one place that decides a night's rate: day override, then season, then weekend, then base.
 	rows, err := q.Query(ctx, `
-		SELECT n.night::date, rp.nightly_price_santim, rp.currency,
-		  COALESCE((SELECT sum(b.percent_bp) FROM rate_boosts b WHERE b.property_id = rt.property_id AND n.night::date BETWEEN b.starts_on AND b.ends_on), 0)::int
+		SELECT r.night, r.price_santim, r.currency, coalesce(r.source, ''),
+		  COALESCE((SELECT sum(b.percent_bp) FROM rate_boosts b WHERE b.property_id = rt.property_id AND r.night BETWEEN b.starts_on AND b.ends_on), 0)::int
 		FROM room_types rt
-		CROSS JOIN generate_series($2::date, $3::date - 1, '1 day') AS n(night)
-		LEFT JOIN rate_plans rp ON rp.room_type_id = rt.id AND n.night::date BETWEEN rp.valid_from AND rp.valid_to
-		WHERE rt.id = $1 ORDER BY n.night`, roomTypeID, checkIn, checkOut)
+		CROSS JOIN LATERAL room_night_rates(rt.id, $2::date, $3::date) r
+		WHERE rt.id = $1 ORDER BY r.night`, roomTypeID, checkIn, checkOut)
 	if err != nil {
 		return priced{}, err
 	}
@@ -64,8 +67,9 @@ func (s *Server) priceStay(ctx context.Context, q interface {
 		var night time.Time
 		var rate *int64
 		var cur *string
+		var source string
 		var boost int
-		if err := rows.Scan(&night, &rate, &cur, &boost); err != nil {
+		if err := rows.Scan(&night, &rate, &cur, &source, &boost); err != nil {
 			return priced{}, err
 		}
 		if rate == nil {
@@ -78,13 +82,16 @@ func (s *Server) priceStay(ctx context.Context, q interface {
 		if len(p.Nights) == 0 {
 			p.Nightly, p.Currency = price, *cur
 		}
-		p.Nights = append(p.Nights, nightPrice{pgDate(night), *rate, boost, price})
+		p.Nights = append(p.Nights, nightPrice{pgDate(night), *rate, boost, price, source})
 		sum += price
 	}
 	if err := rows.Err(); err != nil {
 		return priced{}, err
 	}
 	rows.Close()
+	if len(p.Nights) == 0 {
+		return priced{}, fail(http.StatusConflict, codeInvalidState, "This room has no price for those dates")
+	}
 
 	var serviceBP, vatBP, depositBP int64
 	var confirmed bool
@@ -149,6 +156,28 @@ type quoteOut struct {
 	PhotoURL     *string `json:"photo_url"`
 	CheckInTime  string  `json:"check_in_time"`
 	CheckOutTime string  `json:"check_out_time"`
+	// NightPrices is the price of one room on each night (the night's rate, any boost and the room option), in order. Nightly above is
+	// the first of them. Their sum times Rooms is the room charge before any coupon or member discount, so the app can show the exact
+	// lines; RatesVary is true when the nights do not all cost the same.
+	NightPrices []quoteNight `json:"night_prices"`
+	RatesVary   bool         `json:"rates_vary"`
+}
+
+// quoteNight is one night of a quote, for one room.
+type quoteNight struct {
+	Night  string `json:"night"`
+	Price  int64  `json:"price_santim"`
+	Source string `json:"source"`
+}
+
+func quoteNights(ns []nightPrice) ([]quoteNight, bool) {
+	out := make([]quoteNight, len(ns))
+	vary := false
+	for i, n := range ns {
+		out[i] = quoteNight{n.Night, n.PriceSantim, n.Source}
+		vary = vary || n.PriceSantim != ns[0].PriceSantim
+	}
+	return out, vary
 }
 
 func (s *Server) createQuote(w http.ResponseWriter, r *http.Request) error {
@@ -268,7 +297,9 @@ func (s *Server) createQuote(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	nightPrices, vary := quoteNights(price.Nights)
 	respond(w, http.StatusOK, quoteOut{
+		NightPrices: nightPrices, RatesVary: vary,
 		Meta: httpx.NowMeta(), ID: id, PropertyID: in.PropertyID, PropertyName: propName, RoomTypeID: in.RoomTypeID, RoomName: roomName,
 		CheckIn: in.CheckIn, CheckOut: in.CheckOut, Nights: len(price.Nights), Guests: in.Guests, Rooms: in.Rooms, RoomsAvailable: left,
 		Nightly: price.Nightly, Subtotal: price.Base + price.Service, VAT: price.VAT, Total: price.Total, Currency: price.Currency,

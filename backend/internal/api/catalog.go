@@ -137,23 +137,27 @@ type roomType struct {
 	propertyID string
 }
 
-// roomsFor returns the room types of the given properties with the live price for checkIn and the rooms still free
-// on every night of the stay. A room type with no rate for check-in is not for sale and is left out.
+// roomsFor returns the room types of the given properties with their price for the stay [checkIn, checkOut) and the rooms still free on
+// every night of it. Each night is priced as the quote prices it: its calendar rate (room_night_rates: day price, season, weekend or base)
+// with any holiday boost. Nights can cost different amounts, so Price is the average nightly price over the stay, rounded half up to the
+// santim, and each option carries the exact total for the stay. A room type that has no rate for one of the nights is not for sale for
+// this stay and is left out.
 func (s *Server) roomsFor(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, propertyIDs []string, checkIn, checkOut string) (map[string][]roomType, error) {
 	rows, err := q.Query(ctx, `
-		SELECT rt.property_id, rt.id, rt.name, rt.capacity, rt.amenities, rp.nightly_price_santim, rp.currency, rt.breakfast_santim, rt.nonrefundable_bps,
+		SELECT rt.property_id, rt.id, rt.name, rt.capacity, rt.amenities, rp.prices, rp.currency, rt.breakfast_santim, rt.nonrefundable_bps,
 		  GREATEST(0, COALESCE((
 		    SELECT min(COALESCE(i.capacity - i.held - i.booked, rt.total_rooms))
 		    FROM generate_series($2::date, $3::date - 1, '1 day') AS n(night)
 		    LEFT JOIN inventory i ON i.room_type_id = rt.id AND i.night = n.night::date
 		  ), rt.total_rooms))::int AS rooms_left
 		FROM room_types rt
-		JOIN LATERAL (SELECT nightly_price_santim, currency FROM rate_plans
-		              WHERE room_type_id = rt.id AND $2::date BETWEEN valid_from AND valid_to LIMIT 1) rp ON true
+		JOIN LATERAL (SELECT array_agg(`+boostedRateSQL+` ORDER BY r.night) AS prices, (array_agg(r.currency ORDER BY r.night))[1] AS currency,
+		                     count(*) FILTER (WHERE r.price_santim IS NULL) AS missing, avg(`+boostedRateSQL+`) AS average
+		              FROM room_night_rates(rt.id, $2::date, $3::date) r) rp ON rp.prices IS NOT NULL AND rp.missing = 0
 		WHERE rt.property_id = ANY($1::uuid[])
-		ORDER BY rp.nightly_price_santim`, propertyIDs, checkIn, checkOut)
+		ORDER BY rp.average, rt.id`, propertyIDs, checkIn, checkOut)
 	if err != nil {
 		return nil, err
 	}
@@ -162,10 +166,12 @@ func (s *Server) roomsFor(ctx context.Context, q interface {
 	for rows.Next() {
 		var r roomType
 		var offer roomOffer
-		if err := rows.Scan(&r.propertyID, &r.ID, &r.Name, &r.Capacity, &r.Amenities, &r.Price, &r.Currency, &offer.breakfast, &offer.nrBPS, &r.RoomsLeft); err != nil {
+		var prices []int64
+		if err := rows.Scan(&r.propertyID, &r.ID, &r.Name, &r.Capacity, &r.Amenities, &prices, &r.Currency, &offer.breakfast, &offer.nrBPS, &r.RoomsLeft); err != nil {
 			return nil, err
 		}
-		r.Options = offer.options(r.Price)
+		r.Price = averageNight(sumOf(prices), len(prices))
+		r.Options = offer.stayOptions(prices)
 		out[r.propertyID] = append(out[r.propertyID], r)
 	}
 	return out, rows.Err()
