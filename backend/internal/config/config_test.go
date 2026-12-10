@@ -54,6 +54,18 @@ func TestValidate(t *testing.T) {
 	twilioOK.OTPProvider, twilioOK.TwilioSID, twilioOK.TwilioToken, twilioOK.SMSFrom = "twilio", "AC1", "tok", "+15005550006"
 	twilioNoFrom := twilioOK
 	twilioNoFrom.SMSFrom = ""
+	minGuestNoLink := safeProduction()
+	minGuestNoLink.MinAppVersionGuest = "0.3.0"
+	minGuestHTTP := minGuestNoLink
+	minGuestHTTP.GuestAppURL = "http://play.google.com/store/apps/details?id=et.bookdan.guest"
+	minGuestOK := minGuestNoLink
+	minGuestOK.GuestAppURL = "https://play.google.com/store/apps/details?id=et.bookdan.guest"
+	minPartnerNoLink := safeProduction()
+	minPartnerNoLink.MinAppVersionPartner = "0.3.0"
+	minPartnerBadLink := minPartnerNoLink
+	minPartnerBadLink.PartnerAppURL = "play store"
+	minPartnerOK := minPartnerNoLink
+	minPartnerOK.PartnerAppURL = "https://play.google.com/store/apps/details?id=et.bookdan.partner"
 
 	cases := []struct {
 		name    string
@@ -83,6 +95,13 @@ func TestValidate(t *testing.T) {
 		{"production with the sandbox username is refused", atSandboxUser, true},
 		{"production with Twilio and its credentials is allowed", twilioOK, false},
 		{"production with Twilio but no sender is refused", twilioNoFrom, true},
+		{"production with a guest minimum version but no download link is refused", minGuestNoLink, true},
+		{"production with a guest minimum version and an http link is refused", minGuestHTTP, true},
+		{"production with a guest minimum version and an https link is allowed", minGuestOK, false},
+		{"production with a partner minimum version but no download link is refused", minPartnerNoLink, true},
+		{"production with a partner minimum version and a link that is not a URL is refused", minPartnerBadLink, true},
+		{"production with a partner minimum version and an https link is allowed", minPartnerOK, false},
+		{"development with a minimum version and no link is allowed", Config{Env: "development", MinAppVersionGuest: "0.3.0"}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

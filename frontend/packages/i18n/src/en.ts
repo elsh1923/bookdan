@@ -796,6 +796,13 @@ const en = {
     title: 'Please update BookDan',
     body: 'This version of the app is too old to work with our servers. Install the latest version to continue.',
     button: 'Get the new version',
+    no_link: 'Open the Play Store on this phone and update BookDan from there. If you cannot find it, contact BookDan support.',
+    open_failed: 'We could not open the download page. Open the Play Store on this phone and update BookDan from there.',
+  },
+  crash: {
+    title: 'Something went wrong',
+    body: 'BookDan hit an unexpected problem. We have been told about it. Try again, and if it keeps happening, close and reopen the app.',
+    retry: 'Try again',
   },
   details: {
     title: 'Your details',

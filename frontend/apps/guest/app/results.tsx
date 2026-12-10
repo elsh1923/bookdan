@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@bookdan/api-client';
-import { ALL_AMENITIES, nightsBetween, type Amenity, type PropertyType, type SearchSort } from '@bookdan/domain';
+import { ALL_AMENITIES, amenitiesFromParam, nightsBetween, type Amenity, type PropertyType, type SearchSort } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Button, Chip, EmptyState, Reveal, Skeleton, T, colors, radius, shadow, spacing } from '@bookdan/ui';
 import { HotelMap } from '../src/HotelMap';
@@ -130,12 +130,16 @@ export default function Results() {
   useDisplay((st) => st.version); // redraw when the display currency changes
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const p = useLocalSearchParams<{ q?: string; in: string; out: string; guests: string; children?: string; rooms?: string; lat?: string; lng?: string }>();
+  const p = useLocalSearchParams<{ q?: string; in: string; out: string; guests: string; children?: string; rooms?: string; lat?: string; lng?: string; amenities?: string; pay_at_hotel?: string }>();
   // "Near me": the guest's position came with the search.
   const near = p.lat && p.lng && !isNaN(Number(p.lat)) && !isNaN(Number(p.lng)) ? { lat: Number(p.lat), lng: Number(p.lng) } : null;
   const months = t('months.short', { returnObjects: true }) as unknown as string[];
 
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // A link can open Results with amenities already picked (`?amenities=pay_at_hotel` or `?pay_at_hotel=1`, as the Home promo does); Reset clears them.
+  const [filters, setFilters] = useState<Filters>(() => {
+    const amenities = amenitiesFromParam(p.pay_at_hotel === '1' || p.pay_at_hotel === 'true' ? [p.amenities ?? '', 'pay_at_hotel'] : p.amenities);
+    return amenities.length ? { ...NO_FILTERS, amenities } : NO_FILTERS;
+  });
   const [sort, setSort] = useState<SearchSort>(near ? 'distance' : 'recommended');
   const [picked, setPicked] = useState<string | null>(null); // the hotel tapped on the map
   const [showFilters, setShowFilters] = useState(false);
@@ -215,6 +219,9 @@ export default function Results() {
           <IconChip icon="swap-vertical-outline" label={`${t('results.sort')}: ${t(`results.sort_${sort}`)}`} selected={sort !== 'recommended'} onPress={() => setShowSort(true)} />
           <IconChip icon="options-outline" label={`${t('results.filters')}${filterCount ? ` (${filterCount})` : ''}`} selected={filterCount > 0} onPress={() => setShowFilters(true)} />
           <Chip label={t('results.quick_rating')} selected={quickRating} onPress={() => setFilters({ ...filters, min_rating: quickRating ? 0 : 4 })} />
+          {filters.amenities.includes('pay_at_hotel') ? (
+            <Chip label={t('amenity.pay_at_hotel')} selected onPress={() => setFilters({ ...filters, amenities: filters.amenities.filter((a) => a !== 'pay_at_hotel') })} />
+          ) : null}
           <Chip label={t('filters.breakfast')} selected={filters.breakfast} onPress={() => setFilters({ ...filters, breakfast: !filters.breakfast })} />
           <Chip label={t('amenity.wifi')} selected={filters.amenities.includes('wifi')} onPress={() => setFilters({ ...filters, amenities: filters.amenities.includes('wifi') ? filters.amenities.filter((a) => a !== 'wifi') : [...filters.amenities, 'wifi'] })} />
           <Chip label={t('results.list')} selected={view === 'list'} onPress={() => setView('list')} />

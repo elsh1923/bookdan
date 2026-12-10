@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PropertyType, SearchItem } from '@bookdan/domain';
-import { addDays, todayAddis } from '@bookdan/domain';
+import { addDays, rankForHome, todayAddis } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Chip, EmptyState, PressableScale, Reveal, Skeleton, T, colors, gradients, radius, shadow, spacing } from '@bookdan/ui';
 import { CurrencyChip } from '../../src/CurrencyChip';
@@ -22,12 +22,8 @@ const MAX_COLUMN = 640; // matches the centred column set in the root layout
 const FEATURED_COUNT = 5;
 const GRID_COUNT = 6;
 
-// Stable pseudo-random value in [0,1) per (id, seed), so a refetch does not reshuffle the lists.
-function hashUnit(id: string, seed: number): number {
-  let x = Math.floor(seed * 2 ** 31) | 0;
-  for (let i = 0; i < id.length; i++) x = Math.imul(x ^ id.charCodeAt(i), 2654435761);
-  return ((x ^ (x >>> 15)) >>> 0) / 2 ** 32;
-}
+// Home prices are for two guests, like the search card shows, so Home and Results never disagree on rooms that sleep only one.
+const DEFAULT_HOME_GUESTS = 2;
 
 const CATEGORY_ICON: Record<Category, keyof typeof Ionicons.glyphMap> = {
   all: 'apps-outline',
@@ -131,13 +127,13 @@ export default function Home() {
   const gridWidth = Math.floor((column - spacing.lg * 2 - spacing.md) / 2);
   const offerWidth = Math.round(column * 0.72);
 
-  // Home runs on tonight plus one night and one guest until the guest picks dates in the search sheet.
+  // Home runs on tonight plus one night and two guests until the guest picks dates in the search sheet.
   const [today] = useState(() => todayAddis());
   const checkOut = addDays(today, 1);
   const [category, setCategory] = useState<Category>('all');
-  // Order is random per visit and when the guest pulls to refresh.
+  // Best hotels first; hotels that rank the same are shuffled per visit and when the guest pulls to refresh.
   const [shuffleSeed, setShuffleSeed] = useState(() => Math.random());
-  const all = useAllProperties({ check_in: today, check_out: checkOut, guests: 1, types: category === 'all' ? [] : [category] });
+  const all = useAllProperties({ check_in: today, check_out: checkOut, guests: DEFAULT_HOME_GUESTS, types: category === 'all' ? [] : [category] });
 
   // The lists can come from the copy saved on the phone, so Home checks the server each time it is shown and says when it cannot reach it.
   const server = useServerCheck();
@@ -146,11 +142,8 @@ export default function Home() {
   const showingSaved = all.items.length > 0 && (all.isError || server.isError);
 
   const { featured, more } = useMemo(() => {
-    const shuffled = [...all.items]
-      .map((item) => ({ item, key: hashUnit(item.id, shuffleSeed) }))
-      .sort((a, b) => a.key - b.key)
-      .map((x) => x.item);
-    return { featured: shuffled.slice(0, FEATURED_COUNT), more: shuffled.slice(FEATURED_COUNT, FEATURED_COUNT + GRID_COUNT) };
+    const ranked = rankForHome(all.items, shuffleSeed);
+    return { featured: ranked.slice(0, FEATURED_COUNT), more: ranked.slice(FEATURED_COUNT, FEATURED_COUNT + GRID_COUNT) };
   }, [all.items, shuffleSeed]);
 
   // Hotels the guest looked at before, newest first, for a quick way back.
@@ -158,7 +151,7 @@ export default function Home() {
   const recent = useMemo(() => viewedIds.map((id) => all.items.find((i) => i.id === id)).filter((x): x is SearchItem => !!x).slice(0, 6), [viewedIds, all.items]);
 
   const open = (item: SearchItem) =>
-    router.push({ pathname: '/property/[id]', params: { id: item.id, in: today, out: checkOut, guests: '1' } });
+    router.push({ pathname: '/property/[id]', params: { id: item.id, in: today, out: checkOut, guests: String(DEFAULT_HOME_GUESTS) } });
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -213,7 +206,7 @@ export default function Home() {
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <SearchField icon="calendar-outline" label={t('search.check_in')} value={t('home.dates')} onPress={() => router.push('/search')} style={{ flex: 1 }} />
                 <View style={{ width: 1, height: 40, backgroundColor: colors.hairline, marginHorizontal: spacing.sm }} />
-                <SearchField icon="person-outline" label={t('search.guests')} value="2" onPress={() => router.push('/search')} style={{ flex: 1 }} />
+                <SearchField icon="person-outline" label={t('search.guests')} value={String(DEFAULT_HOME_GUESTS)} onPress={() => router.push('/search')} style={{ flex: 1 }} />
               </View>
               <View style={{ marginTop: spacing.lg }}>
                 <Pressable
@@ -250,7 +243,7 @@ export default function Home() {
         <View style={{ marginTop: spacing.xl }}>
           <SectionHeader title={t('home.offers')} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={offerWidth + spacing.md} decelerationRate="fast" contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
-            <OfferCard icon="pricetag-outline" title={t('home.deal_title')} body={t('home.deal_body')} cta={t('home.see_all')} gradient={['#EE8C74', '#E05A47']} width={offerWidth} onPress={() => router.push('/search')} />
+            <OfferCard icon="pricetag-outline" title={t('home.deal_title')} body={t('home.deal_body')} cta={t('home.see_all')} gradient={['#EE8C74', '#E05A47']} width={offerWidth} onPress={() => router.push({ pathname: '/results', params: { in: today, out: checkOut, guests: String(DEFAULT_HOME_GUESTS), amenities: 'pay_at_hotel' } })} />
             <OfferCard icon="ribbon-outline" title={t('home.member_title')} body={t('home.member_body')} cta={t('home.see_all')} gradient={['#15243D', '#24304A']} width={offerWidth} onPress={() => router.navigate('/profile')} />
           </ScrollView>
         </View>

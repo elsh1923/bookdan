@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
+import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { isOlderVersion } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
@@ -17,8 +18,20 @@ export const APP_VERSION = Constants.expoConfig?.version ?? '';
 export function UpgradeGate() {
   const { t } = useTranslation();
   const config = useQuery({ queryKey: ['app-config'], queryFn: () => api.getAppConfig(), enabled: !isMockApi, staleTime: 5 * 60_000, retry: 1 });
+  const [openFailed, setOpenFailed] = useState(false);
   if (isMockApi || !config.data || !isOlderVersion(APP_VERSION, config.data.min_version)) return null;
   const link = config.data.download_url;
+  // Opening the store can fail (no browser or store app, a bad link), and openURL then rejects: say how to update by hand instead of doing nothing.
+  // canOpenURL is not asked first, because on Android it can answer no for links that open fine.
+  const openStore = async () => {
+    if (!link) return;
+    try {
+      await Linking.openURL(link);
+      setOpenFailed(false);
+    } catch {
+      setOpenFailed(true);
+    }
+  };
   return (
     <View
       accessibilityViewIsModal
@@ -29,7 +42,12 @@ export function UpgradeGate() {
       </View>
       <T variant="h1" style={{ textAlign: 'center' }}>{t('upgrade.title')}</T>
       <T color={colors.muted} style={{ textAlign: 'center', marginTop: spacing.sm, marginBottom: spacing.xl, maxWidth: 320 }}>{t('upgrade.body')}</T>
-      {link ? <Button title={t('upgrade.button')} icon="download-outline" onPress={() => Linking.openURL(link)} /> : null}
+      {link ? <Button title={t('upgrade.button')} icon="download-outline" onPress={() => void openStore()} /> : null}
+      {!link || openFailed ? (
+        <T accessibilityRole="alert" variant="small" color={colors.inkSoft} style={{ textAlign: 'center', marginTop: spacing.lg, maxWidth: 320 }}>
+          {t(link ? 'upgrade.open_failed' : 'upgrade.no_link')}
+        </T>
+      ) : null}
     </View>
   );
 }

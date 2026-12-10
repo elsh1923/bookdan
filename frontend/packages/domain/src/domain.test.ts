@@ -16,6 +16,8 @@ import { BookingGuestSchema, GuestProfileInputSchema, GuestProfileSchema, idLast
 import { isPaymentInFlight, isStillChanging, shouldResumeOnLaunch } from './booking.ts';
 import { formatCountdown, nightRuns, normalizeEthiopianPhone, priceStay, quoteNightPrices, roomCharge } from './pricing.ts';
 import { enqueueCheckin, judgeVoucher, settleQueue, verifyVoucherToken } from './offlineCheckin.ts';
+import { amenitiesFromParam, rankForHome } from './homeRank.ts';
+import { isSensitiveKey, scrubBreadcrumb, scrubCrashEvent, scrubText } from './crashScrub.ts';
 
 test('Ethiopian new year 2019 starts on 2026-09-11', () => {
   assert.deepEqual(isoToEthiopian('2026-09-11'), { year: 2019, month: 1, day: 1 });
@@ -463,4 +465,79 @@ test('a quote with per-night prices parses, and an older one gets empty defaults
   const now = QuoteSchema.parse({ ...base, rates_vary: true, night_prices: [{ night: '2027-02-03', price_santim: 200_000, source: 'base' }, { night: '2027-02-04', price_santim: 260_000, source: 'weekend' }] });
   assert.equal(roomCharge(now), now.subtotal_santim);
   assert.equal(now.night_prices[1].source, 'weekend');
+});
+
+test('Home ranks open, verified, well-rated, quick-replying hotels first and shuffles only true peers', () => {
+  const h = (id: string, o: Partial<{ available: boolean; badge: 'verified' | 'none'; rating: number | null; review_count: number; reply_minutes: number | null }> = {}) =>
+    ({ id, available: true, badge: 'verified' as const, rating: 4.5, review_count: 10, reply_minutes: 10, ...o });
+  const items = [
+    h('soldout', { available: false, rating: 5 }),
+    h('unverified', { badge: 'none', rating: 5 }),
+    h('norating', { rating: null }),
+    h('lower', { rating: 4.2 }),
+    h('fewer', { rating: 4.52, review_count: 3 }),
+    h('noreply', { reply_minutes: null }),
+    h('slow', { reply_minutes: 60 }),
+    h('peerA'), h('peerB'), h('peerC'),
+  ];
+  for (const seed of [0.1, 0.5, 0.9]) {
+    const order = rankForHome(items, seed).map((x) => x.id);
+    assert.deepEqual(order.slice(0, 3).sort(), ['peerA', 'peerB', 'peerC']);
+    assert.deepEqual(order.slice(3), ['slow', 'noreply', 'fewer', 'lower', 'norating', 'unverified', 'soldout']);
+  }
+  // The same seed gives the same order; the peers are not always in one fixed order across seeds.
+  assert.deepEqual(rankForHome(items, 0.3), rankForHome([...items].reverse(), 0.3));
+  const peerOrders = new Set(Array.from({ length: 20 }, (_, i) => rankForHome(items, i / 20).slice(0, 3).map((x) => x.id).join()));
+  assert.ok(peerOrders.size > 1);
+});
+
+test('amenity links keep only known amenities, once each', () => {
+  assert.deepEqual(amenitiesFromParam('pay_at_hotel'), ['pay_at_hotel']);
+  assert.deepEqual(amenitiesFromParam('wifi, pay_at_hotel,bogus,wifi'), ['wifi', 'pay_at_hotel']);
+  assert.deepEqual(amenitiesFromParam(['pool', 'nope']), ['pool']);
+  assert.deepEqual(amenitiesFromParam(undefined), []);
+});
+
+test('crash reports never carry tokens, codes, phones, emails or ID numbers', () => {
+  const event = {
+    event_id: 'abc123',
+    debug_meta: { images: [{ debug_id: '123e4567-e89b-12d3-a456-426614174000' }] },
+    message: 'Sign-in failed for abebe@example.com on +251 911 234 567 with code 123456',
+    user: { id: 'u-1', email: 'abebe@example.com', phone: '0911234567', ip_address: '10.0.0.1', username: 'Abebe' },
+    request: {
+      url: 'https://bookdan.onrender.com/v1/auth/verify?phone=0911234567&code=123456&lang=am',
+      headers: { Authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig', 'Content-Type': 'application/json', Cookie: 'sid=1' },
+      data: { phone: '0911234567', code: '123456' },
+      cookies: { sid: '1' },
+    },
+    breadcrumbs: [{ category: 'console', message: 'refresh_token=r-secret otp: 4321' }],
+    extra: { refreshToken: 'r-secret', guest: { national_id: '1234567890123456', id_last4: '3456', idType: 'fayda', nights: 3 } },
+    exception: { values: [{ type: 'Error', value: 'POST /v1/me/identity {"id_number":"FAN 1234 5678 9012 3456"} failed' }] },
+  };
+  const out = scrubCrashEvent(event);
+  const text = JSON.stringify(out);
+  for (const leak of ['abebe@example.com', '911 234 567', '0911234567', '123456', '4321', 'eyJ', 'r-secret', '1234567890123456', '"3456"', 'sid=1', '10.0.0.1', 'Abebe"']) {
+    assert.ok(!text.includes(leak), `leaked ${leak}: ${text}`);
+  }
+  assert.deepEqual(out.user, { id: 'u-1' });
+  assert.equal(out.request?.data, undefined);
+  assert.equal(out.request?.cookies, undefined);
+  assert.equal(out.request?.headers['Content-Type'], 'application/json');
+  assert.match(out.request?.url ?? '', /lang=am$/);
+  assert.equal(out.extra.guest.nights, 3);
+  assert.equal(out.extra.guest.idType, 'fayda');
+  assert.equal(out.debug_meta.images[0].debug_id, '123e4567-e89b-12d3-a456-426614174000');
+  assert.equal(out.event_id, 'abc123');
+  // The spaced-out ID number in the exception text is gone too.
+  assert.ok(!/\d{4} \d{4} \d{4} \d{4}/.test(out.exception.values[0].value), out.exception.values[0].value);
+});
+
+test('crash breadcrumbs drop bodies and scrub URLs and messages', () => {
+  const crumb = scrubBreadcrumb({ category: 'fetch', message: 'Signed in as tigist@example.et', data: { url: '/v1/auth/otp?email=tigist@example.et', method: 'POST', status_code: 200, request_body: '{"code":"999999"}' } });
+  assert.equal(crumb.message, 'Signed in as [Filtered]');
+  assert.equal(crumb.data?.request_body, undefined);
+  assert.equal(crumb.data?.status_code, 200);
+  assert.ok(!String(crumb.data?.url).includes('tigist'));
+  assert.ok(isSensitiveKey('X-Refresh-Token') && isSensitiveKey('guestPhone') && isSensitiveKey('id_number') && !isSensitiveKey('nights'));
+  assert.equal(scrubText('Total 2200 ETB for 3 nights'), 'Total 2200 ETB for 3 nights');
 });

@@ -10,7 +10,11 @@
       "android": {
         "buildType": "apk"
       },
-      "channel": "development"
+      "channel": "development",
+      "env": {
+        "EXPO_PUBLIC_SENTRY_DSN": "",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+      }
     },
     "preview": {
       "distribution": "internal",
@@ -20,7 +24,9 @@
       "channel": "preview",
       "env": {
         "EXPO_PUBLIC_API_MODE": "http",
-        "EXPO_PUBLIC_API_URL": "https://bookdan.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://bookdan.onrender.com",
+        "EXPO_PUBLIC_SENTRY_DSN": "",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     },
     "production": {
@@ -31,7 +37,9 @@
       "channel": "production",
       "env": {
         "EXPO_PUBLIC_API_MODE": "http",
-        "EXPO_PUBLIC_API_URL": "https://bookdan.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://bookdan.onrender.com",
+        "EXPO_PUBLIC_SENTRY_DSN": "",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     }
   }

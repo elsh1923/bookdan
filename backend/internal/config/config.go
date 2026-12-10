@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -242,10 +243,23 @@ func (c Config) Validate() error {
 	if c.PushProvider == "fcm" && c.FCMServiceAccountB64 == "" {
 		problems = append(problems, "FCM_SERVICE_ACCOUNT_B64 is required when PUSH_PROVIDER=fcm")
 	}
+	// A minimum app version blocks older builds behind an update screen, so it needs a working download link, or people are locked out with nowhere to go.
+	if c.MinAppVersionGuest != "" && !isHTTPSURL(c.GuestAppURL) {
+		problems = append(problems, "GUEST_APP_URL must be an https download link (the Play Store page) when MIN_APP_VERSION_GUEST is set")
+	}
+	if c.MinAppVersionPartner != "" && !isHTTPSURL(c.PartnerAppURL) {
+		problems = append(problems, "PARTNER_APP_URL must be an https download link (the Play Store page) when MIN_APP_VERSION_PARTNER is set")
+	}
 	if len(problems) == 0 {
 		return nil
 	}
 	return errors.New(fmt.Sprint("invalid production configuration: ", strings.Join(problems, "; ")))
+}
+
+// isHTTPSURL reports whether s is an absolute https URL with a host.
+func isHTTPSURL(s string) bool {
+	u, err := url.Parse(strings.TrimSpace(s))
+	return err == nil && u.Scheme == "https" && u.Host != ""
 }
 
 func get(key, fallback string) string {

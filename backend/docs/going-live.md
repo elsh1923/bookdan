@@ -114,6 +114,7 @@ Every rule is covered by tests that run on a real PostgreSQL (`go test ./...`).
 | 7 | **Hotels and staff** | Built: see "How a hotel gets on BookDan" below. |
 | 8 | **ID retention** | Built: a daily job erases the full ID number `ID_RETENTION_DAYS` days after check-out (and 7 days after a booking that never became a stay). It is **off until you set `ID_RETENTION_DAYS`** on the server: decide the period with legal advice (DECISION 5), then set it. |
 | 9 | **Abuse limits** | Sign-in codes are limited per identifier. Add per-IP limits at the host or a proxy before launch. |
+| 9b | **App download links** | Before the public launch, set `GUEST_APP_URL` and `PARTNER_APP_URL` to the **Google Play Store** pages (`https://play.google.com/store/apps/details?id=et.bookdan.guest` and `...id=et.bookdan.partner`), replacing the preview APK links. The update screen and the hotel invitation email send people there. Production refuses to start when `MIN_APP_VERSION_GUEST` or `MIN_APP_VERSION_PARTNER` is set without an https link for that app, so a forced update can never strand people with no way to get the new version. |
 | 10 | **Not built yet** | Hotel offline tools (rooms chart, walk-ins, QR check-in scanning, statements), reviews, cancellation by the guest, a map view. |
 
 ## 5. Security notes

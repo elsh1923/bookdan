@@ -3,7 +3,7 @@
     "name": "BookDan",
     "slug": "bookdan",
     "scheme": "hotelapp",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -44,7 +44,8 @@
         {
           "locationWhenInUsePermission": "BookDan uses your location to show hotels near you."
         }
-      ]
+      ],
+      "@sentry/react-native"
     ],
     "extra": {
       "apiMode": "mock",
