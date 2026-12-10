@@ -13,7 +13,7 @@ import { mergeSaved } from './saved.ts';
 import { PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, isAwaitingAnswer, sortInbox } from './partner.ts';
 import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
 import { BookingGuestSchema, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
-import { isPaymentInFlight, isStillChanging, shouldResumeOnLaunch } from './booking.ts';
+import { bookingTabIndicator, isPaymentInFlight, isStillChanging, shouldResumeOnLaunch } from './booking.ts';
 import { formatCountdown, nightRuns, normalizeEthiopianPhone, priceStay, quoteNightPrices, roomCharge } from './pricing.ts';
 import { enqueueCheckin, judgeVoucher, settleQueue, verifyVoucherToken } from './offlineCheckin.ts';
 import { amenitiesFromParam, rankForHome } from './homeRank.ts';
@@ -540,4 +540,22 @@ test('crash breadcrumbs drop bodies and scrub URLs and messages', () => {
   assert.ok(!String(crumb.data?.url).includes('tigist'));
   assert.ok(isSensitiveKey('X-Refresh-Token') && isSensitiveKey('guestPhone') && isSensitiveKey('id_number') && !isSensitiveKey('nights'));
   assert.equal(scrubText('Total 2200 ETB for 3 nights'), 'Total 2200 ETB for 3 nights');
+});
+
+test('booking tab indicator highlights active stays and live hold countdowns', () => {
+  const row = (status: Parameters<typeof bookingTabIndicator>[0][number]['status'], hold_expires_at: string | null = null) => ({
+    status,
+    hold_expires_at,
+    server_time: '2026-10-09T10:00:00Z',
+  });
+  assert.equal(bookingTabIndicator([]), 'none');
+  assert.equal(bookingTabIndicator([row('COMPLETED'), row('CANCELLED_REFUNDED'), row('EXPIRED')]), 'none');
+  assert.equal(bookingTabIndicator([row('CONFIRMED')]), 'active');
+  assert.equal(bookingTabIndicator([row('PAID_AWAITING_HOTEL')]), 'active');
+  assert.equal(bookingTabIndicator([row('CHECKED_IN')]), 'active');
+  assert.equal(bookingTabIndicator([row('NEEDS_RELOCATION')]), 'active');
+  // Expired hold falls back to active rather than pulsing hold
+  assert.equal(bookingTabIndicator([row('HELD', '2026-10-09T10:15:00Z')], 20 * 60_000), 'active');
+  // Live hold countdown wins over other active bookings
+  assert.equal(bookingTabIndicator([row('CONFIRMED'), row('HELD', '2026-10-09T10:15:00Z')], 60_000), 'held');
 });

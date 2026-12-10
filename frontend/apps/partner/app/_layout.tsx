@@ -1,5 +1,5 @@
 // Crash reporting starts before anything else loads, so a crash while the app starts is reported too (only when a DSN is set).
-import '../src/crashReporting';
+import { wrapRootLayout } from '../src/crashReporting';
 import {
   NotoSansEthiopic_400Regular,
   NotoSansEthiopic_500Medium,
@@ -25,7 +25,7 @@ import { usePrefs } from '../src/store';
 // A screen that throws while drawing shows this (translated) instead of a blank app, and the error is reported.
 export { CrashScreen as ErrorBoundary } from '../src/CrashScreen';
 
-export default function RootLayout() {
+function RootLayout() {
   const [fontsLoaded] = useFonts({
     NotoSansEthiopic_400Regular,
     NotoSansEthiopic_500Medium,
@@ -88,3 +88,5 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+export default wrapRootLayout(RootLayout);

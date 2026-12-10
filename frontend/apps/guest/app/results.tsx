@@ -202,7 +202,7 @@ export default function Results() {
           onPress={() => router.push('/search')}
           style={[{ marginHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line }, shadow.card]}
         >
-          <Pressable accessibilityLabel="Back" onPress={() => router.back()} hitSlop={8} style={{ width: 36, height: 36, justifyContent: 'center' }}>
+          <Pressable accessibilityLabel={t('common.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={8} style={{ width: 36, height: 36, justifyContent: 'center' }}>
             <Ionicons name="arrow-back" size={22} color={colors.ink} />
           </Pressable>
           <View style={{ flex: 1 }}>

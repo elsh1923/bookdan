@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/react-native';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
+import type { ComponentType } from 'react';
 import { scrubBreadcrumb, scrubCrashEvent } from '@bookdan/domain';
 
 /**
@@ -31,4 +32,9 @@ if (crashReportingOn) {
 /** Reports an error that a screen's error boundary caught (those never reach the global crash handler). */
 export function reportRenderError(error: unknown) {
   if (crashReportingOn) Sentry.captureException(error);
+}
+
+/** Wraps the root layout with Sentry when crash reporting is enabled; passes through untouched otherwise. */
+export function wrapRootLayout<P extends Record<string, unknown>>(Root: ComponentType<P>): ComponentType<P> {
+  return crashReportingOn ? Sentry.wrap(Root) : Root;
 }

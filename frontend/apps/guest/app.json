@@ -36,7 +36,7 @@
         "expo-notifications",
         {
           "icon": "./assets/android-icon-monochrome.png",
-          "color": "#2563EB"
+          "color": "#E05A47"
         }
       ],
       [

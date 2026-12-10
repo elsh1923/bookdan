@@ -41,7 +41,7 @@ export function LaunchScreen() {
           accessibilityLabel="BookDan"
           style={{ width: 120, height: 120, borderRadius: 28 }}
         />
-        <T variant="displaySm" color={dark.text} style={{ marginTop: spacing.md, letterSpacing: 0.5 }}>Bookdan</T>
+        <T variant="displaySm" color={dark.text} style={{ marginTop: spacing.md, letterSpacing: 0.5 }}>BookDan</T>
       </Animated.View>
       <View style={{ position: 'absolute', bottom: 96, width: 160, height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.14)' }}>
         <Animated.View style={{ position: 'absolute', top: 0, bottom: 0, width: 160, backgroundColor: colors.primary, transform: [{ translateX: barX }] }} />

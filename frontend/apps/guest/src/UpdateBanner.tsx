@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { AppState, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from '@bookdan/i18n';
-import { T, colors, radius, spacing } from '@bookdan/ui';
+import { T, colors, dark, radius, spacing } from '@bookdan/ui';
 
 const RECHECK_AFTER_MS = 60_000; // coming back to the app checks again, but never more than once a minute
 
@@ -46,9 +46,9 @@ export function UpdateBanner() {
           shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8,
         }}
       >
-        <Ionicons name="sparkles-outline" size={20} color="#fff" />
-        <T variant="small" color="#fff" style={{ flex: 1 }}>{t('updates.ready')}</T>
-        <T variant="small" color="#7DB1FF" style={{ fontWeight: '700' }}>{t('updates.restart')}</T>
+        <Ionicons name="sparkles-outline" size={20} color={dark.text} />
+        <T variant="small" color={dark.text} style={{ flex: 1 }}>{t('updates.ready')}</T>
+        <T variant="small" color={dark.accent} style={{ fontWeight: '700' }}>{t('updates.restart')}</T>
       </Pressable>
     </View>
   );

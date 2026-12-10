@@ -159,7 +159,16 @@ export default function Home() {
       <ScrollView
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={false} tintColor={colors.primary} onRefresh={() => { setShuffleSeed(Math.random()); all.refetch(); }} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={all.isRefetching}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
+            onRefresh={() => {
+              void all.refetch().then(() => setShuffleSeed(Math.random()));
+            }}
+          />
+        }
       >
         {/* Hero: logo, a short welcome, and the search card floating over the navy band. */}
         <View>
@@ -262,9 +271,27 @@ export default function Home() {
         ) : null}
 
         {all.isPending ? (
-          <View style={{ flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, marginTop: spacing.xl }}>
-            <Skeleton width={wideWidth} height={Math.round(wideWidth * 0.5625)} radius={radius.lg} />
-            <Skeleton width={wideWidth} height={Math.round(wideWidth * 0.5625)} radius={radius.lg} />
+          <View style={{ marginTop: spacing.xl, gap: spacing.xl }}>
+            <View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.lg, marginBottom: spacing.md }}>
+                <Skeleton width={190} height={24} radius={radius.sm} />
+                <Skeleton width={56} height={18} radius={radius.sm} />
+              </View>
+              <View style={{ flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg }}>
+                <Skeleton width={wideWidth} height={Math.round(wideWidth * 0.5625)} radius={radius.lg} />
+                <Skeleton width={wideWidth} height={Math.round(wideWidth * 0.5625)} radius={radius.lg} />
+              </View>
+            </View>
+            <View>
+              <View style={{ paddingHorizontal: spacing.lg, marginBottom: spacing.md }}>
+                <Skeleton width={170} height={24} radius={radius.sm} />
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, paddingHorizontal: spacing.lg }}>
+                {[0, 1, 2, 3].map((i) => (
+                  <Skeleton key={i} width={gridWidth} height={Math.round(gridWidth * 1.15)} radius={radius.lg} />
+                ))}
+              </View>
+            </View>
           </View>
         ) : all.isError && all.items.length === 0 ? (
           <EmptyState icon="⚠️" title={t('results.error_title')} body={t('results.error_body')} actionLabel={t('common.retry')} onAction={() => all.refetch()} />
@@ -296,7 +323,7 @@ export default function Home() {
                 <SectionHeader title={t('home.recently_viewed')} />
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
                   {recent.map((item) => (
-                    <StayCard key={item.id} item={item} width={gridWidth} height={Math.round(gridWidth * 0.95)} onPress={() => open(item)} />
+                    <StayCard key={item.id} item={item} width={gridWidth} height={Math.round(gridWidth * 1.15)} onPress={() => open(item)} />
                   ))}
                 </ScrollView>
               </View>
@@ -306,9 +333,16 @@ export default function Home() {
               <View style={{ marginTop: spacing.xl }}>
                 <SectionHeader title={t('home.more')} />
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, paddingHorizontal: spacing.lg }}>
-                  {more.map((item, i) => (
-                    <Reveal key={item.id} index={i}><StayCard item={item} width={gridWidth} height={Math.round(gridWidth * 0.95)} onPress={() => open(item)} /></Reveal>
-                  ))}
+                  {more.map((item, i) => {
+                    const isFullLast = more.length % 2 === 1 && i === more.length - 1;
+                    const cardWidth = isFullLast ? column - spacing.lg * 2 : gridWidth;
+                    const cardHeight = isFullLast ? Math.round(cardWidth * 0.5625) : Math.round(gridWidth * 1.15);
+                    return (
+                      <Reveal key={item.id} index={i}>
+                        <StayCard item={item} large={isFullLast} width={cardWidth} height={cardHeight} onPress={() => open(item)} />
+                      </Reveal>
+                    );
+                  })}
                 </View>
               </View>
             ) : null}
