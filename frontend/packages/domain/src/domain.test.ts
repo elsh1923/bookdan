@@ -6,6 +6,7 @@ import { isoToEthiopian } from './ethiopianCalendar.ts';
 import { convertEtb, etb, formatMoney } from './money.ts';
 import { b64urlDecode, b64urlEncode, decodeVoucherPayload, encodeVoucherToken, newIdempotencyKey } from './voucher.ts';
 import { DateChangeQuoteSchema, MyIdentitiesSchema, QuoteSchema, VoucherSchema } from './schemas.ts';
+import { quoteLines } from './pricing.ts';
 import { OTP_COOLDOWN_MS, passwordProblem, resendWaitSeconds, retryAfterSeconds, safeNext } from './auth.ts';
 import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisplayCurrency } from './currencies.ts';
 import { normalizeEmail } from './identity.ts';
@@ -788,4 +789,46 @@ test('a quote carries the service charge; identities carry the other sign-in met
   assert.deepEqual([old.has_password, old.google_linked, old.google_available], [false, false, false]);
   const now = MyIdentitiesSchema.parse({ email: 'a@b.co', phone: null, phone_available: true, has_password: true, google_linked: true, google_available: true });
   assert.deepEqual([now.has_password, now.google_linked, now.google_available], [true, true, true]);
+});
+
+// Checkout price lines: the server's subtotal holds the rooms (after any discount) and the service charge.
+test('quoteLines: no discount, no service charge', () => {
+  const l = quoteLines({ nightly_santim: 100_000, nights: 2, rooms: 1, subtotal_santim: 200_000, vat_santim: 30_000, total_santim: 230_000 });
+  assert.deepEqual(l, { rooms_santim: 200_000, discount_santim: 0, service_santim: 0, vat_santim: 30_000, total_santim: 230_000 });
+});
+
+test('quoteLines: the service charge is its own line and not part of the rooms', () => {
+  // 2 nights at 1,000 ETB, 10% service (20,000 santim), VAT on rooms + service.
+  const l = quoteLines({ nightly_santim: 100_000, nights: 2, rooms: 1, subtotal_santim: 220_000, service_santim: 20_000, vat_santim: 33_000, total_santim: 253_000 });
+  assert.equal(l.rooms_santim, 200_000);
+  assert.equal(l.discount_santim, 0);
+  assert.equal(l.service_santim, 20_000);
+  assert.equal(l.rooms_santim - l.discount_santim + l.service_santim + l.vat_santim, l.total_santim);
+});
+
+test('quoteLines: a coupon or member discount with a service charge still adds up', () => {
+  // List 200,000; 10% off the rooms = 180,000; service 18,000; VAT 15% of 198,000 = 29,700.
+  const l = quoteLines({
+    nightly_santim: 100_000, nights: 2, rooms: 1, subtotal_santim: 198_000, service_santim: 18_000, vat_santim: 29_700, total_santim: 227_700, discount_santim: 25_300,
+  });
+  assert.equal(l.rooms_santim, 200_000);
+  assert.equal(l.discount_santim, 20_000);
+  assert.equal(l.rooms_santim - l.discount_santim + l.service_santim + l.vat_santim, l.total_santim);
+});
+
+test('quoteLines: nights that cost different amounts, several rooms', () => {
+  const l = quoteLines({
+    nightly_santim: 100_000, nights: 2, rooms: 2,
+    night_prices: [{ night: '2027-01-01', price_santim: 100_000 }, { night: '2027-01-02', price_santim: 150_000 }],
+    subtotal_santim: 500_000, vat_santim: 75_000, total_santim: 575_000,
+  });
+  assert.equal(l.rooms_santim, 500_000);
+  assert.equal(l.discount_santim, 0);
+});
+
+test('quoteLines: never invents a discount the server did not give', () => {
+  // An older server: no per-night prices, the nights together cost less than nightly × nights, and no discount applied.
+  const l = quoteLines({ nightly_santim: 100_000, nights: 2, rooms: 1, subtotal_santim: 180_000, vat_santim: 27_000, total_santim: 207_000, discount_santim: 0 });
+  assert.equal(l.discount_santim, 0);
+  assert.equal(l.rooms_santim, 180_000);
 });

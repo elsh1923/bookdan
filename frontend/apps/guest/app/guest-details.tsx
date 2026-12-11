@@ -11,6 +11,11 @@ import { api } from '../src/api';
 import { useAuth } from '../src/auth';
 import { Field } from '../src/Field';
 import { useProfile } from '../src/queries';
+import { usePrefs } from '../src/store';
+
+// Hotels receive the nationality as typed, so the quick pick is stored in English whatever the app's language.
+const ETHIOPIAN = 'Ethiopian';
+const isEthiopian = (s: string) => s.trim().toLowerCase() === ETHIOPIAN.toLowerCase();
 
 /**
  * The guest's name, ID and nationality. They enter it once; when they request a room, the hotel receives a copy and
@@ -23,24 +28,32 @@ export default function GuestDetails() {
   const qc = useQueryClient();
   const token = useAuth((s) => s.token);
   const profile = useProfile(!!token);
+  const draftName = usePrefs((s) => s.draftGuestName); // the name typed at checkout before the guest came here
 
   const [fullName, setFullName] = useState('');
   const [idType, setIdType] = useState<IdType>('national_id');
   const [idNumber, setIdNumber] = useState('');
-  const [nationality, setNationality] = useState('Ethiopian');
+  const [nationality, setNationality] = useState(ETHIOPIAN);
+  const [otherNationality, setOtherNationality] = useState(false); // "Other" picked: the guest types it
   const [errors, setErrors] = useState<{ name?: string; id?: string; nationality?: string; form?: string }>({});
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
-  // Fill in what the guest saved before (the ID number is never sent back, so that field stays empty).
+  // Fill in what the guest saved before (the ID number is never sent back, so that field stays empty). With nothing saved yet, start
+  // from the name they typed at checkout.
   const filled = useRef(false);
   useEffect(() => {
-    if (filled.current || !profile.data) return;
+    if (filled.current || !profile.isSuccess) return;
     filled.current = true;
+    if (!profile.data) {
+      setFullName((n) => n || draftName.trim());
+      return;
+    }
     setFullName(profile.data.full_name);
     setIdType(profile.data.id_type);
     setNationality(profile.data.nationality);
-  }, [profile.data]);
+    setOtherNationality(!isEthiopian(profile.data.nationality));
+  }, [profile.isSuccess, profile.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!token) return <Redirect href={{ pathname: '/signin', params: { next: '/guest-details' } }} />;
 
@@ -74,8 +87,14 @@ export default function GuestDetails() {
     }
   }
 
+  function pickNationality(other: boolean) {
+    setOtherNationality(other);
+    setNationality(other ? (isEthiopian(nationality) ? '' : nationality) : ETHIOPIAN);
+    setErrors((e) => ({ ...e, nationality: undefined }));
+  }
+
+  // The first tap explains what removing does (bookings keep the hotel's copy); the button in that card removes.
   async function remove() {
-    if (!confirmRemove) return setConfirmRemove(true); // a second tap confirms
     setBusy(true);
     try {
       await api.deleteProfile();
@@ -100,6 +119,16 @@ export default function GuestDetails() {
             <Ionicons name="lock-closed-outline" size={20} color={colors.primaryInk} />
             <T variant="small" color={colors.primaryInk} style={{ flex: 1 }}>{t('details.privacy')}</T>
           </View>
+
+          {profile.isError ? (
+            <View accessibilityLiveRegion="polite" style={{ marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.dangerSoft }}>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Ionicons name="cloud-offline-outline" size={20} color={colors.danger} />
+                <T variant="small" color={colors.danger} style={{ flex: 1 }}>{t('details.load_failed')}</T>
+              </View>
+              <Button variant="secondary" icon="refresh" title={t('common.retry')} onPress={() => profile.refetch()} loading={profile.isFetching} style={{ marginTop: spacing.sm }} />
+            </View>
+          ) : null}
 
           {profile.data ? (
             <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center', marginTop: spacing.md }}>
@@ -132,7 +161,16 @@ export default function GuestDetails() {
             error={errors.id}
           />
 
-          <Field label={t('details.nationality')} value={nationality} onChangeText={setNationality} autoComplete="off" error={errors.nationality} />
+          <T variant="label" color={colors.muted} style={{ marginTop: spacing.lg }}>{t('details.nationality').toUpperCase()}</T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm }}>
+            <Chip label={t('details.nationality_ethiopian')} selected={!otherNationality} onPress={() => pickNationality(false)} />
+            <Chip label={t('details.nationality_other')} selected={otherNationality} onPress={() => pickNationality(true)} />
+          </View>
+          {otherNationality ? (
+            <Field label={t('details.nationality')} hint={t('details.nationality_other_hint')} value={nationality} onChangeText={setNationality} autoCapitalize="words" autoComplete="off" error={errors.nationality} />
+          ) : errors.nationality ? (
+            <T variant="small" color={colors.danger} style={{ marginTop: spacing.xs }}>✕ {errors.nationality}</T>
+          ) : null}
 
           {errors.form ? (
             <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.dangerSoft }}>
@@ -142,8 +180,16 @@ export default function GuestDetails() {
           ) : null}
 
           <Button title={t('details.save')} icon="shield-checkmark-outline" onPress={save} loading={busy} style={{ marginTop: spacing.xl }} />
-          {profile.data ? (
-            <Button variant="ghost" title={confirmRemove ? t('details.remove_confirm') : t('details.remove')} onPress={remove} disabled={busy} style={{ marginTop: spacing.sm }} />
+          {profile.data && !confirmRemove ? (
+            <Button variant="ghost" title={t('details.remove')} onPress={() => setConfirmRemove(true)} disabled={busy} style={{ marginTop: spacing.sm }} />
+          ) : null}
+          {profile.data && confirmRemove ? (
+            <View accessibilityLiveRegion="polite" style={{ marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.danger, backgroundColor: colors.dangerSoft }}>
+              <T variant="h3">{t('details.remove_title')}</T>
+              <T color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t('details.remove_body')}</T>
+              <Button variant="secondary" icon="trash-outline" title={t('details.remove_yes')} onPress={remove} loading={busy} style={{ marginTop: spacing.md }} />
+              <Button variant="ghost" title={t('common.cancel')} onPress={() => setConfirmRemove(false)} disabled={busy} style={{ marginTop: spacing.xs }} />
+            </View>
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>

@@ -77,3 +77,33 @@ export function normalizeEthiopianPhone(input: string): string | null {
   const m = digits.match(/^(?:\+?251|0)?([79]\d{8})$/);
   return m ? `+251${m[1]}` : null;
 }
+
+/** The parts of a quote the price lines need, beyond the nights. */
+export interface PricedQuote extends NightlyQuote {
+  subtotal_santim: number; // rooms after any discount + service charge, before VAT
+  service_santim?: number;
+  vat_santim: number;
+  total_santim: number;
+  discount_santim?: number; // what a coupon or member discount took off the total (VAT included); 0 when none applied
+}
+
+/** The checkout's price lines. rooms - discount + service + vat is always total. */
+export interface QuoteLines {
+  rooms_santim: number; // the room charge before the discount
+  discount_santim: number; // what the discount took off the room charge (before VAT); 0 when none
+  service_santim: number;
+  vat_santim: number;
+  total_santim: number;
+}
+
+/**
+ * Splits a quote into the lines the guest sees. The server's subtotal holds the rooms (after the discount) and the service charge, so the
+ * service charge is taken out first. A discount is shown only when the server says one applied: an older server that sends no per-night
+ * prices must never make the nights look dearer than the rooms and so invent a discount.
+ */
+export function quoteLines(q: PricedQuote): QuoteLines {
+  const service = Math.max(0, q.service_santim ?? 0);
+  const rooms = q.subtotal_santim - service;
+  const discount = (q.discount_santim ?? 0) > 0 ? Math.max(0, roomCharge(q) - rooms) : 0;
+  return { rooms_santim: rooms + discount, discount_santim: discount, service_santim: service, vat_santim: q.vat_santim, total_santim: q.total_santim };
+}
