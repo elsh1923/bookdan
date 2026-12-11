@@ -22,7 +22,7 @@ export default function SupportThread() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [askWithdraw, setAskWithdraw] = useState(false);
-  if (!token) return <Redirect href="/signin" />;
+  if (!token) return <Redirect href={{ pathname: '/signin', params: { next: `/support/${encodeURIComponent(id ?? '')}` } }} />;
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);

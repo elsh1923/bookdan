@@ -34,7 +34,7 @@ export default function ChangeDates() {
   const [quote, setQuote] = useState<DateChangeQuote | null>(null);
   const [error, setError] = useState<string | null>(null);
   const months = t('months.short', { returnObjects: true }) as unknown as string[];
-  if (!token) return <Redirect href="/signin" />;
+  if (!token) return <Redirect href={{ pathname: '/signin', params: { next: `/change-dates?id=${encodeURIComponent(id ?? '')}` } }} />;
 
   // Back to the booking it came from; opened from a link (no screen behind it), go to that booking rather than the list.
   const close = () => (router.canGoBack() ? router.back() : id ? router.replace({ pathname: '/booking/[id]', params: { id } }) : router.replace('/bookings'));

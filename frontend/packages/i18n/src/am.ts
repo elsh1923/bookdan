@@ -47,6 +47,7 @@ const am: Resources = {
     password_none: 'አልተዘጋጀም',
     password_add: 'የይለፍ ቃል ያክሉ',
     password_change: 'የይለፍ ቃል ቀይር',
+    change: 'ቀይር',
     current_password: 'የአሁኑ የይለፍ ቃል',
     wrong_password: 'የአሁኑ የይለፍ ቃልዎ ትክክል አይደለም።',
     password_added: 'የይለፍ ቃል ታክሏል። አሁን በእሱ መግባት ይችላሉ።',

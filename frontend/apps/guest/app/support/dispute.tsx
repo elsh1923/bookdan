@@ -21,7 +21,10 @@ export default function RaiseDispute() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!token) return <Redirect href="/signin" />;
+  if (!token) {
+    const back = new URLSearchParams({ booking: p.booking ?? '', ...(p.ref ? { ref: p.ref } : {}) });
+    return <Redirect href={{ pathname: '/signin', params: { next: `/support/dispute?${back}` } }} />;
+  }
   if (!p.booking) return <Redirect href="/bookings" />;
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/bookings'));

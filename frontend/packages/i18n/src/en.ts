@@ -44,6 +44,7 @@ const en = {
     password_none: 'Not set',
     password_add: 'Add a password',
     password_change: 'Change password',
+    change: 'Change',
     current_password: 'Current password',
     wrong_password: 'Your current password is wrong.',
     password_added: 'Password added. You can now sign in with it.',

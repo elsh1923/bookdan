@@ -10,6 +10,7 @@ import { PressableScale, ScreenHeader, T, colors, radius, shadow, spacing } from
 import { AccountHeader } from '../src/AccountHeader';
 import { api, publicSiteUrl } from '../src/api';
 import { useAuth } from '../src/auth';
+import { confirmAction } from '../src/confirm';
 import { useProfile } from '../src/queries';
 import { signOutAndWipe } from '../src/session';
 
@@ -52,6 +53,8 @@ export default function Account() {
   const profile = useProfile(!!token);
   // Set while signing out, so the screen does not send the guest to sign-in on its way out.
   const [leaving, setLeaving] = useState(false);
+  // The answer to "Sign out of all other devices": how many were signed out, or what went wrong.
+  const [others, setOthers] = useState<{ busy: boolean; done: string | null; error: string | null }>({ busy: false, done: null, error: null });
 
   if (leaving) return null;
   if (!token) return <Redirect href={{ pathname: '/signin', params: { next: '/account' } }} />;
@@ -59,19 +62,39 @@ export default function Account() {
   const close = () => (router.canGoBack() ? router.back() : router.replace('/profile'));
   const go = (href: Href) => router.push(href);
 
+  // confirmAction, not Alert.alert: on the web Alert shows nothing, so the tap did nothing there.
   const signOut = () =>
-    Alert.alert(t('account.sign_out_title'), t('account.sign_out_body'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('auth.sign_out'),
-        style: 'destructive',
-        onPress: async () => {
-          setLeaving(true);
-          await signOutAndWipe();
-          close(); // back to the Profile tab underneath, which now offers to sign in
-        },
+    confirmAction({
+      title: t('account.sign_out_title'),
+      body: t('account.sign_out_body'),
+      confirm: t('auth.sign_out'),
+      cancel: t('common.cancel'),
+      destructive: true,
+      onConfirm: async () => {
+        setLeaving(true);
+        await signOutAndWipe();
+        close(); // back to the Profile tab underneath, which now offers to sign in
       },
-    ]);
+    });
+
+  // Every other phone and browser is signed out; this one stays signed in. Asked first, then the result is shown under the row.
+  const signOutOthers = () =>
+    confirmAction({
+      title: t('account.sign_out_others_title'),
+      body: t('account.sign_out_others_body'),
+      confirm: t('account.sign_out_others_confirm'),
+      cancel: t('common.cancel'),
+      destructive: true,
+      onConfirm: async () => {
+        setOthers({ busy: true, done: null, error: null });
+        try {
+          const { revoked } = await api.logoutOtherDevices();
+          setOthers({ busy: false, error: null, done: revoked > 0 ? t('account.sign_out_others_done', { count: revoked }) : t('account.sign_out_others_none') });
+        } catch (e) {
+          setOthers({ busy: false, done: null, error: e instanceof ApiError && e.code === 'NETWORK' ? t('results.offline_body') : t('results.error_body') });
+        }
+      },
+    });
 
   // Closing the account is permanent, so it asks twice: a plain question, then the explanation of what goes and what stays.
   const askDelete = () =>
@@ -111,8 +134,11 @@ export default function Account() {
         <Group title={t('account.settings')}>
           <Row icon="id-card-outline" title={t('profile.my_details')} sub={details} onPress={() => go('/guest-details')} />
           <Row icon="key-outline" title={t('link.title')} sub={t('link.entry_sub')} onPress={() => go('/sign-in-methods')} />
+          <Row icon="phone-portrait-outline" title={t('account.sign_out_others')} sub={others.busy ? t('common.loading') : t('account.sign_out_others_sub')} onPress={others.busy ? () => {} : signOutOthers} action />
           <Row icon="log-out-outline" title={t('auth.sign_out')} onPress={signOut} action last />
         </Group>
+        {others.done ? <T accessibilityLiveRegion="polite" color={colors.success} style={{ marginTop: spacing.sm }}>✓ {others.done}</T> : null}
+        {others.error ? <T accessibilityLiveRegion="polite" color={colors.danger} style={{ marginTop: spacing.sm }}>✕ {others.error}</T> : null}
 
         <View style={[{ marginTop: spacing.xl, borderRadius: radius.lg, backgroundColor: colors.surface, overflow: 'hidden' }, shadow.card]}>
           <Row icon="trash-outline" title={t('account.delete')} onPress={askDelete} danger last />
