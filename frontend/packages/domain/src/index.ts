@@ -15,3 +15,4 @@ export * from './version';
 export * from './saved';
 export * from './homeRank';
 export * from './crashScrub';
+export * from './searchView';

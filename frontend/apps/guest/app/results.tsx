@@ -8,7 +8,7 @@ import { ApiError } from '@bookdan/api-client';
 import { ALL_AMENITIES, amenitiesFromParam, nightsBetween, type Amenity, type PropertyType, type SearchSort } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Button, Chip, EmptyState, Reveal, Skeleton, T, colors, radius, shadow, spacing } from '@bookdan/ui';
-import { HotelMap } from '../src/HotelMap';
+import { HotelMap, type MapStatus } from '../src/HotelMap';
 import { Photo } from '../src/Photo';
 import { OtherDates } from '../src/OtherDates';
 import { PropertyCard } from '../src/PropertyCard';
@@ -142,6 +142,7 @@ export default function Results() {
   });
   const [sort, setSort] = useState<SearchSort>(near ? 'distance' : 'recommended');
   const [picked, setPicked] = useState<string | null>(null); // the hotel tapped on the map
+  const [mapStatus, setMapStatus] = useState<MapStatus>('loading');
   const [showFilters, setShowFilters] = useState(false);
   const [showSort, setShowSort] = useState(false);
   const [view, setView] = useState<'list' | 'map'>('list');
@@ -235,8 +236,8 @@ export default function Results() {
           <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator size="large" color={colors.primary} /></View>
         ) : (
           <View style={{ flex: 1 }}>
-            <HotelMap items={items} me={near} onPick={setPicked} />
-            {pickedItem ? (
+            <HotelMap items={items} me={near} onPick={setPicked} selectedId={picked} onStatus={setMapStatus} />
+            {mapStatus !== 'ready' ? null : pickedItem ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => router.push({ pathname: '/property/[id]', params: { id: pickedItem.id, in: p.in, out: p.out, guests: p.guests, children: p.children ?? '0', rooms: p.rooms ?? '1' } })}
