@@ -18,6 +18,11 @@ import { formatCountdown, nightRuns, normalizeEthiopianPhone, priceStay, quoteNi
 import { enqueueCheckin, judgeVoucher, settleQueue, verifyVoucherToken } from './offlineCheckin.ts';
 import { amenitiesFromParam, rankForHome } from './homeRank.ts';
 import { isSensitiveKey, scrubBreadcrumb, scrubCrashEvent, scrubText } from './crashScrub.ts';
+import { SEARCH_LIMITS, mapPinItems, parseMapMessage, searchEditParams, searchInitial } from './searchView.ts';
+import { ROOM_AMENITY_KEYS, cheapestFitting, roomAmenityKey, roomFits, roomTooSmall, stickyAction } from './propertyView.ts';
+import { PLACE_ALIASES, aliasKey, amharicName, matchesTerms, searchTerms } from './placeAliases.ts';
+import en from '../../i18n/src/en.ts';
+import am from '../../i18n/src/am.ts';
 
 test('Ethiopian new year 2019 starts on 2026-09-11', () => {
   assert.deepEqual(isoToEthiopian('2026-09-11'), { year: 2019, month: 1, day: 1 });
@@ -558,4 +563,175 @@ test('booking tab indicator highlights active stays and live hold countdowns', (
   assert.equal(bookingTabIndicator([row('HELD', '2026-10-09T10:15:00Z')], 20 * 60_000), 'active');
   // Live hold countdown wins over other active bookings
   assert.equal(bookingTabIndicator([row('CONFIRMED'), row('HELD', '2026-10-09T10:15:00Z')], 60_000), 'held');
+});
+
+// ---- Search results: map pins and the map page's messages
+
+test('only hotels with a position, a free room and a real price get a map pin', () => {
+  const it = (id: string, o: Partial<{ lat: number; lng: number; available: boolean; from_price_santim: number }>) =>
+    ({ id, lat: 9.01, lng: 38.76, available: true, from_price_santim: 150000, ...o });
+  const pins = mapPinItems([
+    it('ok', {}),
+    it('sold-out', { available: false }),
+    it('no-price', { from_price_santim: 0 }),
+    it('no-lat', { lat: 0 }),
+    it('no-lng', { lng: 0 }),
+  ]);
+  assert.deepEqual(pins.map((p) => p.id), ['ok']);
+});
+
+test('the map page messages: a tapped pin, ready, and an error that says whether the phone is offline', () => {
+  assert.deepEqual(parseMapMessage(JSON.stringify({ id: 'p-1' })), { kind: 'pick', id: 'p-1' });
+  assert.deepEqual(parseMapMessage(JSON.stringify({ type: 'ready' })), { kind: 'ready' });
+  assert.deepEqual(parseMapMessage(JSON.stringify({ type: 'error', online: false })), { kind: 'error', offline: true });
+  assert.deepEqual(parseMapMessage(JSON.stringify({ type: 'error', online: true })), { kind: 'error', offline: false });
+  assert.deepEqual(parseMapMessage(JSON.stringify({ type: 'error' })), { kind: 'error', offline: false });
+  // Anything else (another frame's message, a malformed string, an empty id) is ignored.
+  for (const raw of ['not json', '42', 'null', JSON.stringify({ id: '' }), JSON.stringify({ id: 7 }), JSON.stringify({ type: 'zoom' }), undefined]) {
+    assert.equal(parseMapMessage(raw), null, String(raw));
+  }
+});
+
+// ---- Editing a search: from Results back to the Search screen
+
+test('editing a search keeps every part of it, and derives adults from older links that only carry guests', () => {
+  assert.deepEqual(searchEditParams({ q: 'Bole', in: '2026-12-21', out: '2026-12-23', guests: '5', adults: '3', children: '2', rooms: '2' }),
+    { q: 'Bole', in: '2026-12-21', out: '2026-12-23', guests: '5', adults: '3', children: '2', rooms: '2' });
+  // Older link: guests = adults + children.
+  assert.deepEqual(searchEditParams({ q: 'Bole', guests: '4', children: '1' }), { q: 'Bole', in: '', out: '', guests: '4', adults: '3', children: '1', rooms: '1' });
+  // Nothing at all: two adults, one room.
+  assert.deepEqual(searchEditParams({}), { q: '', in: '', out: '', guests: '2', adults: '2', children: '0', rooms: '1' });
+  // At least one adult per room, whatever the link says.
+  assert.equal(searchEditParams({ guests: '2', children: '2', rooms: '3' }).adults, '3');
+  // Junk numbers fall back.
+  assert.deepEqual(searchEditParams({ adults: 'x', children: '-1', rooms: '0' }), { q: '', in: '', out: '', guests: '2', adults: '2', children: '0', rooms: '1' });
+});
+
+test('the Search screen starts from route params, but a bad or old link cannot set impossible values', () => {
+  const today = '2026-12-11';
+  assert.deepEqual(searchInitial({}, today), { q: '', checkIn: today, checkOut: '2026-12-12', adults: 2, children: 0, rooms: 1 });
+  assert.deepEqual(searchInitial({ q: 'Bole', in: '2026-12-21', out: '2026-12-23', adults: '3', children: '1', rooms: '2' }, today),
+    { q: 'Bole', checkIn: '2026-12-21', checkOut: '2026-12-23', adults: 3, children: 1, rooms: 2 });
+  // A past check-in becomes today; its check-out, now before or at the check-in, becomes one night later.
+  assert.deepEqual(searchInitial({ in: '2026-12-01', out: '2026-12-03' }, today), { q: '', checkIn: today, checkOut: '2026-12-12', adults: 2, children: 0, rooms: 1 });
+  // A check-out before the check-in, a stay over 30 nights, or a date that does not exist: one night.
+  assert.equal(searchInitial({ in: '2026-12-21', out: '2026-12-20' }, today).checkOut, '2026-12-22');
+  assert.equal(searchInitial({ in: '2026-12-21', out: '2027-02-01' }, today).checkOut, '2026-12-22');
+  assert.equal(searchInitial({ in: '2026-12-21', out: '2026-12-21' }, today).checkOut, '2026-12-22');
+  assert.equal(searchInitial({ in: '2026-02-30', out: '2026-03-02' }, today).checkIn, today);
+  // Exactly 30 nights is allowed.
+  assert.equal(searchInitial({ in: '2026-12-21', out: '2027-01-20' }, today).checkOut, '2027-01-20');
+  // Counts the counters could never reach are capped, rooms first (then at least one adult per room): 50 guests with 40 children
+  // is 10 adults; the children are capped at 10.
+  assert.deepEqual(searchInitial({ rooms: '50', guests: '50', children: '40' }, today),
+    { q: '', checkIn: today, checkOut: '2026-12-12', adults: 10, children: SEARCH_LIMITS.maxChildren, rooms: SEARCH_LIMITS.maxRooms });
+  // A link with 50 rooms and 2 guests: 9 rooms, so 9 adults (one per room).
+  assert.deepEqual(searchInitial({ rooms: '50', guests: '2' }, today),
+    { q: '', checkIn: today, checkOut: '2026-12-12', adults: SEARCH_LIMITS.maxRooms, children: 0, rooms: SEARCH_LIMITS.maxRooms });
+  assert.equal(searchInitial({ adults: '99' }, today).adults, SEARCH_LIMITS.maxAdults);
+});
+
+// ---- Property page: which rooms fit, the sticky footer, room features
+
+const roomOf = (id: string, capacity: number, rooms_left: number, price_santim: number, options = 1) =>
+  ({ id, capacity, rooms_left, price_santim, options: Array.from({ length: options }, (_, i) => ({ id: id + i })) as any[] });
+
+test('a room fits when enough rooms are free and they sleep the whole party', () => {
+  const twin = roomOf('twin', 2, 3, 200000);
+  assert.equal(roomFits(twin, 1, 2), true);
+  assert.equal(roomFits(twin, 1, 3), false); // too small
+  assert.equal(roomFits(twin, 2, 3), true); // two rooms sleep four
+  assert.equal(roomFits(twin, 4, 4), false); // only three free
+  assert.equal(roomTooSmall(twin, 1, 3), true);
+  assert.equal(roomTooSmall(twin, 2, 3), false);
+  assert.equal(roomTooSmall(roomOf('sold', 2, 0, 1), 1, 2), false, 'sold out is not "too small"');
+});
+
+test('the sticky footer shows the cheapest room that fits, not the cheapest room', () => {
+  const rooms = [roomOf('single', 1, 4, 100000), roomOf('twin', 2, 3, 200000), roomOf('family', 4, 1, 350000), roomOf('suite', 2, 1, 180000)];
+  assert.equal(cheapestFitting(rooms, 1, 1)?.id, 'single');
+  assert.equal(cheapestFitting(rooms, 1, 2)?.id, 'suite');
+  assert.equal(cheapestFitting(rooms, 1, 3)?.id, 'family');
+  assert.equal(cheapestFitting(rooms, 1, 5), null);
+  assert.equal(cheapestFitting(rooms, 2, 4)?.id, 'twin'); // two twins; only one suite and one family room are free
+  assert.equal(cheapestFitting([], 1, 1), null);
+});
+
+test('the sticky button goes to checkout only when there is nothing to choose', () => {
+  // One room type, one way to book it: straight to checkout.
+  assert.deepEqual(stickyAction([roomOf('twin', 2, 3, 1)], 1, 2), { kind: 'checkout', roomId: 'twin' });
+  // One room type but breakfast or non-refundable options: scroll to its card.
+  assert.deepEqual(stickyAction([roomOf('twin', 2, 3, 1, 3)], 1, 2), { kind: 'scroll', roomId: 'twin' });
+  // Several types, only one fits the party: scroll to that one.
+  assert.deepEqual(stickyAction([roomOf('single', 1, 4, 1), roomOf('family', 4, 1, 1)], 1, 3), { kind: 'scroll', roomId: 'family' });
+  // Several fit: scroll to the rooms section.
+  assert.deepEqual(stickyAction([roomOf('single', 1, 4, 1), roomOf('twin', 2, 3, 1)], 1, 1), { kind: 'scroll', roomId: null });
+  // None fits: disabled.
+  assert.deepEqual(stickyAction([roomOf('single', 1, 4, 1)], 1, 2), { kind: 'none' });
+  assert.deepEqual(stickyAction([], 1, 2), { kind: 'none' });
+});
+
+test('room features hotels type are recognised however they are written, and unknown ones are left as typed', () => {
+  assert.equal(roomAmenityKey('Free Wi-Fi'), 'wifi');
+  assert.equal(roomAmenityKey('  flat-screen   TV '), 'tv');
+  assert.equal(roomAmenityKey('A/C'), 'ac');
+  assert.equal(roomAmenityKey('En-suite bathroom'), 'private_bathroom');
+  assert.equal(roomAmenityKey('Tea & coffee'), 'kettle');
+  assert.equal(roomAmenityKey('Jacuzzi'), null);
+  assert.equal(roomAmenityKey(''), null);
+});
+
+test('every room feature key has an English and an Amharic label', () => {
+  const enLabels = en.room_amenity as Record<string, string>;
+  const amLabels = am.room_amenity as Record<string, string>;
+  for (const k of ROOM_AMENITY_KEYS) {
+    assert.ok(enLabels[k], 'en room_amenity.' + k);
+    assert.ok(amLabels[k], 'am room_amenity.' + k);
+  }
+});
+
+// ---- Search in Amharic or English (the demo mirrors the server's alias table)
+
+test('a city or area typed in Amharic or another spelling also searches its other spellings', () => {
+  const cases: [string, string][] = [
+    ['አዲስ አበባ', 'addis ababa'], ['ቦሌ', 'bole'], ['ፒያሳ', 'piassa'], ['ካዛንቺስ', 'kazanchis'], ['ሀዋሳ', 'hawassa'],
+    ['ባህር ዳር', 'bahir dar'], ['አዳማ', 'adama'], ['ጎንደር', 'gondar'], ['ቢሾፍቱ', 'bishoftu'], ['መቀሌ', 'mekelle'],
+    ['awassa', 'hawassa'], ['piazza', 'piassa'], ['mekele', 'mekelle'], ['bole', 'ቦሌ'], ['addis', 'አዲስ አበባ'],
+  ];
+  for (const [typed, alsoSearches] of cases) {
+    const terms = searchTerms(typed.toLowerCase());
+    assert.equal(terms[0], typed.toLowerCase(), 'the words come first');
+    assert.ok(terms.includes(alsoSearches), typed + ' → ' + alsoSearches);
+    assert.equal(new Set(terms).size, terms.length, 'no repeats');
+  }
+  // A single letter or nothing adds no aliases; a word no place contains adds none.
+  assert.deepEqual(searchTerms('b'), ['b']);
+  assert.deepEqual(searchTerms(''), ['']);
+  assert.deepEqual(searchTerms('meskel'), ['meskel']);
+  // A partial Amharic word finds the place, as the guest types.
+  assert.ok(searchTerms('አዲስ').includes('addis ababa'));
+  assert.equal(matchesTerms('Addis Ababa', searchTerms('አዲስ')), true);
+  assert.equal(matchesTerms('Gondar', searchTerms('መቀሌ')), false);
+});
+
+test('each place is one suggestion whatever spelling it is listed under, and English names get their Amharic spelling', () => {
+  assert.equal(aliasKey('ፒያሳ'), aliasKey('Piassa'));
+  assert.equal(aliasKey('Piazza'), aliasKey(' piassa '));
+  assert.notEqual(aliasKey('Bole'), aliasKey('Piassa'));
+  assert.equal(aliasKey('Meskel Square'), 'meskel square'); // not in the table: itself
+  assert.equal(amharicName('Bahir Dar'), 'ባህር ዳር');
+  assert.equal(amharicName('Awassa'), 'ሀዋሳ');
+  assert.equal(amharicName('Meskel Square'), '');
+});
+
+test('the alias table: every place has an Amharic spelling and no spelling belongs to two places', () => {
+  const seen = new Map<string, string>();
+  for (const group of PLACE_ALIASES) {
+    assert.ok(amharicName(group[0]), group[0] + ' has an Amharic spelling');
+    for (const a of group) {
+      const k = a.toLowerCase();
+      assert.ok(!seen.has(k), a + ' is in ' + seen.get(k) + ' and ' + group[0]);
+      seen.set(k, group[0]);
+    }
+  }
 });

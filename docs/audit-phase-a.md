@@ -294,6 +294,7 @@ API documentation (`openapi.yaml`) and `.env.example` are updated.
 10. Add error monitoring and alerts.
 11. Load-test booking creation against a staging copy of the database.
 12. Store listing, privacy policy and terms.
+13. Run the search checks the local test database cannot do (it is WIN1252 and has no PostGIS, so they are skipped there): Amharic city and area search and suggestions (`TestSearchAndSuggestInAmharic`), and landmark search listing the closest hotels first within 5 km (`TestLandmarkSearchListsTheClosestHotelsFirst`). Point `TEST_DATABASE_URL` at a **throwaway** UTF8 database with PostGIS (a staging copy, never the live database: the tests drop and rebuild the `app` schema), then run `cd backend && go test ./internal/api -run 'SearchAndSuggestInAmharic|LandmarkSearchListsTheClosest|S1_16' -tags audit -count=1 -v`. Then phone check D2.
 
 ---
 
