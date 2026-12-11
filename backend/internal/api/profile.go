@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -22,6 +23,12 @@ var (
 func normalizeID(in string) (string, bool) {
 	n := strings.ToUpper(spacesRE.ReplaceAllString(in, ""))
 	return n, idNumberRE.MatchString(n)
+}
+
+// lettersBetween reports whether s has min to max letters (runes), counted as a person counts them, not in bytes.
+func lettersBetween(s string, min, max int) bool {
+	n := utf8.RuneCountInString(s)
+	return n >= min && n <= max
 }
 
 func last4(n string) string {
@@ -80,7 +87,7 @@ func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	name, nat := strings.TrimSpace(in.FullName), strings.TrimSpace(in.Nationality)
-	if len(name) < 2 || len(name) > 120 || len(nat) < 2 || len(nat) > 60 || !idTypes[in.IDType] {
+	if !lettersBetween(name, 2, 120) || !lettersBetween(nat, 2, 60) || !idTypes[in.IDType] {
 		return fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "Name, ID type and nationality are required")
 	}
 	uid := claimsFrom(r).Sub

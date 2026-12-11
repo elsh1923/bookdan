@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -666,11 +667,12 @@ func (s *Server) createBooking(w http.ResponseWriter, r *http.Request) error {
 		key = in.IdempotencyKey
 	}
 	name := strings.TrimSpace(in.GuestName)
-	if len(key) < 8 || len(key) > 255 || len(name) < 2 || len(name) > 120 || in.QuoteID == "" {
+	// Names and requests are limited in letters, not bytes: an Amharic letter takes three bytes (as in support.go and the database's length()).
+	if len(key) < 8 || len(key) > 255 || !lettersBetween(name, 2, 120) || in.QuoteID == "" {
 		return fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "quote_id, guest_name and an idempotency key are required")
 	}
 	in.SpecialRequests, in.GuestPhone = strings.TrimSpace(in.SpecialRequests), strings.TrimSpace(in.GuestPhone)
-	if len(in.SpecialRequests) > 400 || (in.GuestPhone != "" && (!phoneAnyRE.MatchString(in.GuestPhone) || len(in.GuestPhone) > 30)) {
+	if utf8.RuneCountInString(in.SpecialRequests) > 400 || (in.GuestPhone != "" && (!phoneAnyRE.MatchString(in.GuestPhone) || len(in.GuestPhone) > 30)) {
 		return fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "Special requests are at most 400 characters; give the guest's phone number as digits")
 	}
 	uid := claimsFrom(r).Sub

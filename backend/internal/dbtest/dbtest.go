@@ -85,6 +85,8 @@ func Start() (*sql.DB, func(), error) {
 		Version(embeddedpostgres.V16).
 		Port(uint32(port)).
 		Username("postgres").Password("postgres").Database("bookdan_test").
+		// UTF8 like the hosted database, so length() counts letters (an Amharic letter is three bytes): on Windows the default would be WIN1252.
+		Encoding("UTF8").Locale("C").
 		BinariesPath(filepath.Join(base, "bin")).
 		RuntimePath(filepath.Join(dataDir, "run")).
 		DataPath(filepath.Join(dataDir, "data")))
