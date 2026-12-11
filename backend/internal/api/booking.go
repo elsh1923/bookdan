@@ -139,7 +139,8 @@ type quoteOut struct {
 	Rooms          int    `json:"rooms"`
 	RoomsAvailable int    `json:"rooms_available"`
 	Nightly        int64  `json:"nightly_santim"`
-	Subtotal       int64  `json:"subtotal_santim"`
+	Subtotal       int64  `json:"subtotal_santim"` // rooms + service charge, before VAT
+	Service        int64  `json:"service_santim"`  // the service charge alone (part of the subtotal)
 	VAT            int64  `json:"vat_santim"`
 	Total          int64  `json:"total_santim"`
 	Currency       string `json:"currency"`
@@ -302,7 +303,7 @@ func (s *Server) createQuote(w http.ResponseWriter, r *http.Request) error {
 		NightPrices: nightPrices, RatesVary: vary,
 		Meta: httpx.NowMeta(), ID: id, PropertyID: in.PropertyID, PropertyName: propName, RoomTypeID: in.RoomTypeID, RoomName: roomName,
 		CheckIn: in.CheckIn, CheckOut: in.CheckOut, Nights: len(price.Nights), Guests: in.Guests, Rooms: in.Rooms, RoomsAvailable: left,
-		Nightly: price.Nightly, Subtotal: price.Base + price.Service, VAT: price.VAT, Total: price.Total, Currency: price.Currency,
+		Nightly: price.Nightly, Subtotal: price.Base + price.Service, Service: price.Service, VAT: price.VAT, Total: price.Total, Currency: price.Currency,
 		// A booking with a coupon is paid online: nobody could fund the discount on money collected at the hotel.
 		PayAtHotel: payAtHotel && coupon == nil && memberTier == nil,
 		MemberTier: memberTier,

@@ -122,6 +122,7 @@ paths:
       description: |
         Body: { property_id, room_type_id, check_in, check_out, guests, rooms? } (1 to 9 rooms of one type; guests >= rooms).
         Amounts cover all rooms: nightly_santim is one room for the first night; subtotal_santim, vat_santim and total_santim are for the stay.
+        service_santim is the service charge alone (already inside subtotal_santim: rooms after any discount = subtotal_santim - service_santim).
         night_prices lists every night for one room ({ night, price_santim, source: base | weekend | season | override }) with any holiday
         boost and the room option applied; their sum times rooms is the room charge before a coupon or member discount. rates_vary is true
         when the nights do not all cost the same.
