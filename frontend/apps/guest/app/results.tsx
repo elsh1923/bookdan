@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@bookdan/api-client';
-import { ALL_AMENITIES, amenitiesFromParam, nightsBetween, type Amenity, type PropertyType, type SearchSort } from '@bookdan/domain';
+import { ALL_AMENITIES, amenitiesFromParam, nightsBetween, searchEditParams, type Amenity, type PropertyType, type SearchSort } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Button, Chip, EmptyState, Reveal, Skeleton, T, colors, radius, shadow, spacing } from '@bookdan/ui';
 import { HotelMap, type MapStatus } from '../src/HotelMap';
@@ -130,7 +130,7 @@ export default function Results() {
   useDisplay((st) => st.version); // redraw when the display currency changes
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const p = useLocalSearchParams<{ q?: string; in: string; out: string; guests: string; children?: string; rooms?: string; lat?: string; lng?: string; amenities?: string; pay_at_hotel?: string }>();
+  const p = useLocalSearchParams<{ q?: string; in: string; out: string; guests: string; adults?: string; children?: string; rooms?: string; lat?: string; lng?: string; amenities?: string; pay_at_hotel?: string }>();
   // "Near me": the guest's position came with the search.
   const near = p.lat && p.lng && !isNaN(Number(p.lat)) && !isNaN(Number(p.lng)) ? { lat: Number(p.lat), lng: Number(p.lng) } : null;
   const months = t('months.short', { returnObjects: true }) as unknown as string[];
@@ -179,6 +179,9 @@ export default function Results() {
   const filterCount =
     filters.types.length + filters.amenities.length + (filters.min_price || filters.max_price ? 1 : 0) + (filters.min_rating ? 1 : 0) + (filters.breakfast ? 1 : 0) + (filters.deals ? 1 : 0);
   const quickRating = filters.min_rating === 4;
+  const hasAmenity = (a: Amenity) => filters.amenities.includes(a);
+  const toggleAmenity = (a: Amenity) =>
+    setFilters({ ...filters, amenities: hasAmenity(a) ? filters.amenities.filter((x) => x !== a) : [...filters.amenities, a] });
 
   const errorView = () => {
     const offline = query.error instanceof ApiError && query.error.code === 'NETWORK';
@@ -200,7 +203,7 @@ export default function Results() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('search.heading')}
-          onPress={() => router.push('/search')}
+          onPress={() => router.push({ pathname: '/search', params: searchEditParams(p) })}
           style={[{ marginHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line }, shadow.card]}
         >
           <Pressable accessibilityLabel={t('common.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={8} style={{ width: 36, height: 36, justifyContent: 'center' }}>
@@ -220,11 +223,11 @@ export default function Results() {
           <IconChip icon="swap-vertical-outline" label={`${t('results.sort')}: ${t(`results.sort_${sort}`)}`} selected={sort !== 'recommended'} onPress={() => setShowSort(true)} />
           <IconChip icon="options-outline" label={`${t('results.filters')}${filterCount ? ` (${filterCount})` : ''}`} selected={filterCount > 0} onPress={() => setShowFilters(true)} />
           <Chip label={t('results.quick_rating')} selected={quickRating} onPress={() => setFilters({ ...filters, min_rating: quickRating ? 0 : 4 })} />
-          {filters.amenities.includes('pay_at_hotel') ? (
-            <Chip label={t('amenity.pay_at_hotel')} selected onPress={() => setFilters({ ...filters, amenities: filters.amenities.filter((a) => a !== 'pay_at_hotel') })} />
-          ) : null}
+          {/* One-tap filters that are always there: on, then off again with a second tap. */}
+          <Chip label={t('amenity.pay_at_hotel')} selected={hasAmenity('pay_at_hotel')} onPress={() => toggleAmenity('pay_at_hotel')} />
           <Chip label={t('filters.breakfast')} selected={filters.breakfast} onPress={() => setFilters({ ...filters, breakfast: !filters.breakfast })} />
-          <Chip label={t('amenity.wifi')} selected={filters.amenities.includes('wifi')} onPress={() => setFilters({ ...filters, amenities: filters.amenities.includes('wifi') ? filters.amenities.filter((a) => a !== 'wifi') : [...filters.amenities, 'wifi'] })} />
+          <Chip label={t('results.quick_deals')} selected={filters.deals} onPress={() => setFilters({ ...filters, deals: !filters.deals })} />
+          <Chip label={t('amenity.wifi')} selected={hasAmenity('wifi')} onPress={() => toggleAmenity('wifi')} />
           <Chip label={t('results.list')} selected={view === 'list'} onPress={() => setView('list')} />
           <Chip label={t('results.map')} selected={view === 'map'} onPress={() => setView('map')} />
         </ScrollView>
@@ -234,6 +237,9 @@ export default function Results() {
       {view === 'map' ? (
         query.isPending ? (
           <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator size="large" color={colors.primary} /></View>
+        ) : query.isError && items.length === 0 ? (
+          // The search itself failed (offline, server down): the same error as the list, not an empty map that invites a tap.
+          errorView()
         ) : (
           <View style={{ flex: 1 }}>
             <HotelMap items={items} me={near} onPick={setPicked} selectedId={picked} onStatus={setMapStatus} />

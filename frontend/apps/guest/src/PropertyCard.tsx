@@ -25,7 +25,7 @@ export function PropertyCard({ item, bestPrice, onPress }: { item: SearchItem; b
     <View style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, marginBottom: spacing.lg, overflow: 'hidden' }, shadow.card]}>
       <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={item.name} scaleTo={0.99}>
         <View>
-          <Photo uri={item.photo_url} accent={item.accent} name={item.name} style={{ width: '100%', aspectRatio: 4 / 3 }} />
+          <Photo uri={item.photo_url} accent={item.accent} name={item.name} style={{ width: '100%', aspectRatio: 4 / 3, opacity: item.available ? 1 : 0.55 }} />
           {/* Lowest price among the results on screen (only when it is strictly lower than the next hotel). */}
           {bestPrice ? (
             <View style={{ position: 'absolute', right: spacing.md, bottom: spacing.md, backgroundColor: 'rgba(22,101,52,0.95)', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 }}>
@@ -79,21 +79,25 @@ export function PropertyCard({ item, bestPrice, onPress }: { item: SearchItem; b
             </View>
           ) : null}
 
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: spacing.md, marginTop: spacing.md }}>
-            <View style={{ flexShrink: 1 }}>
-              {item.available ? (
-                null
-              ) : (
-                <T variant="label" color={colors.danger}>✕ {t('results.sold_out')}</T>
-              )}
+          {item.available ? (
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-end', gap: spacing.md, marginTop: spacing.md }}>
+              <View style={{ alignItems: 'flex-end' }}>
+                <T variant="label" color={colors.muted}>{t('common.from')}</T>
+                <T variant="h1" color={colors.ink}>{price(item.from_price_santim, item.currency)}</T>
+                <T variant="label" color={colors.muted}>{t('common.per_night')}</T>
+                <T variant="label" color={colors.muted}>{t('common.taxes_extra')}</T>
+              </View>
             </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <T variant="label" color={colors.muted}>{t('common.from')}</T>
-              <T variant="h1" color={item.available ? colors.ink : colors.muted}>{price(item.from_price_santim, item.currency)}</T>
-              <T variant="label" color={colors.muted}>{t('common.per_night')}</T>
-              <T variant="label" color={colors.muted}>{t('common.taxes_extra')}</T>
+          ) : (
+            // Nothing can be booked for these dates: no big price that looks bookable, just a clear sold-out line.
+            <View
+              accessibilityLabel={t('results.sold_out')}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', marginTop: spacing.md, backgroundColor: colors.dangerSoft, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 }}
+            >
+              <Ionicons name="close-circle" size={16} color={colors.danger} />
+              <T variant="label" color={colors.danger}>{t('results.sold_out')}</T>
             </View>
-          </View>
+          )}
         </View>
       </PressableScale>
 

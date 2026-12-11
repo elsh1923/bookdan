@@ -169,6 +169,7 @@ const en = {
     ratings_one: '{{count}} rating',
     ratings: '{{count}} ratings',
     quick_rating: '4★ and above',
+    quick_deals: 'Deals',
     title: 'Results',
     count_one: '{{count}} stay',
     count_other: '{{count}} stays',

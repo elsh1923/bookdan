@@ -172,6 +172,7 @@ const am: Resources = {
     ratings_one: '{{count}} ደረጃ',
     ratings: '{{count}} ደረጃዎች',
     quick_rating: '4★ እና በላይ',
+    quick_deals: 'ቅናሾች',
     title: 'ውጤቶች',
     count_one: '{{count}} ማረፊያ',
     count_other: '{{count}} ማረፊያዎች',
