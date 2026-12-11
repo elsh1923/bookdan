@@ -92,5 +92,5 @@ export function useAllProperties(c: Omit<SearchCriteria, 'q' | 'amenities'>) {
     if (hasNextPage && !isFetchingNextPage) fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   const items = query.data?.pages.flatMap((pg) => pg.items) ?? [];
-  return { items, isPending: query.isPending, isError: query.isError, isRefetching: query.isRefetching, refetch: query.refetch };
+  return { items, isPending: query.isPending, isError: query.isError, error: query.error, isRefetching: query.isRefetching, refetch: query.refetch };
 }

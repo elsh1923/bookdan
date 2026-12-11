@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { DISPLAY_CURRENCIES, currencyName, type CurrencyInfo, type ShownCurrency } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
-import { ScreenHeader, T, colors, fonts, radius, shadow, spacing } from '@bookdan/ui';
+import { Button, ScreenHeader, T, colors, fonts, radius, shadow, spacing } from '@bookdan/ui';
 import { useDisplay } from '../src/display';
 import { usePrefs } from '../src/store';
 
@@ -20,6 +21,10 @@ export default function CurrencyScreen() {
   const setCurrency = usePrefs((s) => s.setCurrency);
   const [searching, setSearching] = useState(false);
   const [needle, setNeedle] = useState('');
+  // The rates are read once for the whole app (DisplaySync); with none (offline, or the server had none fresh) the guest can ask again.
+  const queryClient = useQueryClient();
+  const loadingRates = useIsFetching({ queryKey: ['rates'] }) > 0;
+  const retryRates = () => { void queryClient.refetchQueries({ queryKey: ['rates'] }); };
 
   const { popular, more } = useMemo(() => {
     const n = needle.trim().toLowerCase();
@@ -110,7 +115,12 @@ export default function CurrencyScreen() {
             {rows(more)}
           </>
         ) : null}
-        {available.length === 0 ? <T color={colors.inkSoft} style={{ marginTop: spacing.lg }}>{t('currency.none')}</T> : null}
+        {available.length === 0 ? (
+          <>
+            <T color={colors.inkSoft} style={{ marginTop: spacing.lg }}>{t('currency.none')}</T>
+            <Button variant="secondary" icon="refresh" title={t('common.retry')} loading={loadingRates} disabled={loadingRates} onPress={retryRates} style={{ marginTop: spacing.md }} />
+          </>
+        ) : null}
         {needle.trim() && !etbMatches && popular.length + more.length === 0 ? <T color={colors.inkSoft} style={{ marginTop: spacing.lg }}>{t('currency.no_match')}</T> : null}
         <T variant="small" color={colors.muted} style={{ marginTop: spacing.xl }}>{t('currency.attribution')}</T>
       </ScrollView>
