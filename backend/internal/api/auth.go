@@ -164,6 +164,9 @@ type tokensOut struct {
 	Token        string    `json:"token"`
 	RefreshToken string    `json:"refresh_token"`
 	Identity     *identity `json:"identity,omitempty"`
+	// HasPassword and GoogleLinked say which other sign-in methods the account has (on sign-in answers only, so the app can offer to add them).
+	HasPassword  *bool `json:"has_password,omitempty"`
+	GoogleLinked *bool `json:"google_linked,omitempty"`
 }
 
 func (s *Server) verifyOTP(w http.ResponseWriter, r *http.Request) error {
@@ -178,17 +181,9 @@ func (s *Server) verifyOTP(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	app := r.Header.Get("X-App")
-	if app != "guest" && app != "partner" {
-		return fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "X-App header must be guest or partner")
-	}
-	deviceID := r.Header.Get("X-Device-Id")
-	if len(deviceID) < 8 || len(deviceID) > 100 {
-		return fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "X-Device-Id header is required")
-	}
-	platform := r.Header.Get("X-Platform")
-	if platform != "android" && platform != "ios" {
-		platform = "web"
+	dev, err := sessionHeaders(r)
+	if err != nil {
+		return err
 	}
 	ctx := r.Context()
 
@@ -197,29 +192,14 @@ func (s *Server) verifyOTP(w http.ResponseWriter, r *http.Request) error {
 		if err := s.checkOTP(ctx, tx, id, in.Code); err != nil {
 			return err
 		}
-
-		userID, role, err := s.userFor(ctx, tx, id, app)
+		userID, role, err := s.userFor(ctx, tx, id, dev.app)
 		if err != nil {
 			return err
 		}
-		if app == "partner" {
-			// First sign-in of invited staff: they have joined.
-			if _, err := tx.Exec(ctx, `UPDATE property_staff SET joined_at = now() WHERE user_id = $1 AND joined_at IS NULL`, userID); err != nil {
-				return err
-			}
-		}
-		var devPK string
-		if err := tx.QueryRow(ctx, `INSERT INTO devices (user_id, device_id, app, platform, last_seen_at) VALUES ($1, $2, $3, $4, now())
-			ON CONFLICT (user_id, device_id, app) DO UPDATE SET last_seen_at = now(), revoked_at = NULL, platform = EXCLUDED.platform
-			RETURNING id`, userID, deviceID, app, platform).Scan(&devPK); err != nil {
+		if out, err = s.startSession(ctx, tx, userID, role, dev); err != nil {
 			return err
 		}
-		family := newUUID()
-		access, refresh, err := s.issue(ctx, tx, userID, role, app, devPK, family)
-		if err != nil {
-			return err
-		}
-		out = tokensOut{Meta: httpx.NowMeta(), Token: access, RefreshToken: refresh, Identity: &id}
+		out.Identity = &id
 		return nil
 	})
 	var wc *wrongCode

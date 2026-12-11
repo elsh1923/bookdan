@@ -109,11 +109,13 @@ type Providers struct {
 	EmailReal bool
 	// SMSReal is the same for phone numbers: true when codes really go out by SMS.
 	SMSReal bool
+	// GoogleKeys are Google's public keys for checking "Continue with Google" ID tokens (Google's published keys; tests use their own).
+	GoogleKeys GoogleKeys
 }
 
 // DevProviders returns the stand-ins.
 func DevProviders(cfg config.Config) Providers {
-	return Providers{OTP: logSender{}, Mail: logMailer{}, Gateway: devGateway{publicURL: cfg.PublicURL}, Push: logPusher{}}
+	return Providers{OTP: logSender{}, Mail: logMailer{}, Gateway: devGateway{publicURL: cfg.PublicURL}, Push: logPusher{}, GoogleKeys: newGoogleJWKS(googleCertsURL)}
 }
 
 // ProvidersFor selects integrations by name. Real ones are added here as they are built.

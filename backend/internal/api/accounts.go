@@ -63,7 +63,9 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 			{`DELETE FROM otp_challenges WHERE identifier IN (coalesce($1, ''), coalesce($2, ''))`, []any{email, phone}},
 			{`DELETE FROM idempotency_keys WHERE user_id = $1`, []any{uid}},
 			// Closed, and the address freed. The placeholder keeps the row valid (an account needs an email or a phone).
-			{`UPDATE users SET email = 'deleted-' || id::text || '@deleted.invalid', phone = NULL, display_name = NULL, status = 'suspended' WHERE id = $1`, []any{uid}},
+			// Its Google account and password go too: neither can open it again.
+			{`UPDATE users SET email = 'deleted-' || id::text || '@deleted.invalid', phone = NULL, display_name = NULL, status = 'suspended',
+				google_sub = NULL, password_hash = NULL, password_updated_at = NULL WHERE id = $1`, []any{uid}},
 		}
 		for _, st := range steps {
 			if _, err := tx.Exec(ctx, st.sql, st.args...); err != nil {

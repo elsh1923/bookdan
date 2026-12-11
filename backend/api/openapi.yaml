@@ -40,9 +40,22 @@ paths:
       summary: Exchange the identity plus code for access and refresh tokens
       description: |
         Body: { "type", "value", "code" }. Headers X-App and X-Device-Id are required. Five wrong codes spend the challenge.
-        Response: { token, refresh_token }. The access token lasts 15 minutes. The partner app admits only hotel staff (403 NOT_STAFF).
+        Response: { token, refresh_token, identity, has_password, google_linked }. The access token lasts 15 minutes. The partner app admits
+        only hotel staff (403 NOT_STAFF).
         Errors: INVALID_OTP.
       responses: { "200": { description: Signed in } }
+  /auth/google:
+    post:
+      summary: Continue with Google
+      description: |
+        Body: { "id_token" } (a Google ID token). Headers as /auth/otp/verify. The server checks Google's RS256 signature with Google's published
+        keys, iss (accounts.google.com), aud (one of GOOGLE_CLIENT_IDS), exp and email_verified = true. The account is found by the Google account,
+        then by its email (the Google account is then remembered on it). The guest app creates a guest account when there is none; the partner app
+        never creates one and admits only active hotel staff (403 NOT_STAFF).
+        Response as /auth/otp/verify (identity is the Google email).
+        Errors: GOOGLE_SIGNIN_OFF (503, GOOGLE_CLIENT_IDS not set), INVALID_GOOGLE_TOKEN (401), GOOGLE_EMAIL_UNVERIFIED (403),
+        GOOGLE_UNAVAILABLE (503, Google's keys unreachable), IDENTITY_IN_USE (409, the email belongs to an account tied to another Google account).
+      responses: { "200": { description: Signed in }, "401": { description: Token not accepted }, "403": { description: Not staff or email not verified } }
   /auth/refresh:
     post:
       summary: Trade a refresh token for a new pair (rotation)
@@ -167,9 +180,25 @@ paths:
       description: |
         Body: {"confirm": "DELETE"}. Refused with 409 ACTIVE_BOOKINGS while a booking is held, paid, confirmed or checked in (cancel first).
         Removes the profile and full ID number, the phone numbers and notes on bookings, the text of reviews, the sign-in codes; revokes every
-        session and phone at once (existing tokens stop working immediately); frees the email address (signing in with it later starts an
-        empty account). Bookings, the ledger and the hotel's copy of the guest's name are kept as records.
+        session and phone at once (existing tokens stop working immediately); frees the email address and unlinks the Google account (signing in
+        with either later starts an empty account). Bookings, the ledger and the hotel's copy of the guest's name are kept as records.
       responses: { "200": { description: OK }, "400": { description: Missing confirmation }, "409": { description: ACTIVE_BOOKINGS } }
+  /me/identities:
+    get:
+      summary: The account's sign-in methods
+      description: |
+        { email, phone, phone_available, google_linked, google_available }. phone_available is false when the server cannot send text messages;
+        google_available is false when Google sign-in is off (GOOGLE_CLIENT_IDS not set).
+      responses: { "200": { description: OK } }
+  /me/identities/google:
+    post:
+      summary: Link a Google account to the signed-in guest account
+      description: |
+        Body: { "id_token" }, checked as in /auth/google. Afterwards Continue with Google opens this account. An account without an email takes
+        the Google email when no other account has it. Linking the same Google account again is fine. Answer as GET /me/identities.
+        Errors: ALREADY_HAS_IDENTITY (409, another Google account is linked), IDENTITY_IN_USE (409, that Google account signs in to another
+        account; it is never moved), GOOGLE_SIGNIN_OFF, INVALID_GOOGLE_TOKEN, GOOGLE_EMAIL_UNVERIFIED.
+      responses: { "200": { description: Linked }, "409": { description: In use } }
   /me/export:
     get:
       summary: Everything the app holds about the guest, as one JSON document

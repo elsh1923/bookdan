@@ -113,6 +113,7 @@ func (s *Server) Routes(root chi.Router) {
 
 		r.Post("/auth/otp/request", s.h(s.requestOTP))
 		r.Post("/auth/otp/verify", s.h(s.verifyOTP))
+		r.Post("/auth/google", s.h(s.googleSignIn))
 		r.Post("/auth/refresh", s.h(s.refresh))
 		r.Post("/auth/logout", s.h(s.logout))
 		r.Get("/keys/voucher", s.h(s.voucherKey))
@@ -149,6 +150,7 @@ func (s *Server) Routes(root chi.Router) {
 			r.Get("/me/identities", s.h(s.myIdentities))
 			r.Post("/me/identities/code", s.h(s.linkCode))
 			r.Post("/me/identities/confirm", s.h(s.linkConfirm))
+			r.Post("/me/identities/google", s.h(s.linkGoogle))
 			r.Get("/me/saved", s.h(s.listSaved))
 			r.Post("/me/saved/sync", s.h(s.syncSaved))
 			r.Put("/me/saved/{propertyId}", s.h(s.saveProperty))

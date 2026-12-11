@@ -39,11 +39,21 @@ type myIdentitiesOut struct {
 	Phone *string `json:"phone"`
 	// PhoneAvailable is false when the server cannot send text messages (email-only launch): a phone number cannot be verified then.
 	PhoneAvailable bool `json:"phone_available"`
+	// GoogleLinked: "Continue with Google" opens this account. GoogleAvailable: the server accepts Google sign-in (GOOGLE_CLIENT_IDS is set).
+	GoogleLinked    bool `json:"google_linked"`
+	GoogleAvailable bool `json:"google_available"`
+}
+
+// identitiesOf is the account's sign-in methods as GET /me/identities shows them.
+func (s *Server) identitiesOf(ctx context.Context, uid string) (myIdentitiesOut, error) {
+	out := myIdentitiesOut{Meta: httpx.NowMeta(), PhoneAvailable: s.cfg.OTPProvider != "off", GoogleAvailable: s.googleOn() == nil}
+	err := s.pool.QueryRow(ctx, `SELECT email, phone, google_sub IS NOT NULL FROM users WHERE id = $1`, uid).Scan(&out.Email, &out.Phone, &out.GoogleLinked)
+	return out, err
 }
 
 func (s *Server) myIdentities(w http.ResponseWriter, r *http.Request) error {
-	out := myIdentitiesOut{Meta: httpx.NowMeta(), PhoneAvailable: s.cfg.OTPProvider != "off"}
-	if err := s.pool.QueryRow(r.Context(), `SELECT email, phone FROM users WHERE id = $1`, claimsFrom(r).Sub).Scan(&out.Email, &out.Phone); err != nil {
+	out, err := s.identitiesOf(r.Context(), claimsFrom(r).Sub)
+	if err != nil {
 		return err
 	}
 	respond(w, http.StatusOK, out)
@@ -106,8 +116,8 @@ func (s *Server) mergeCheck(ctx context.Context, tx pgx.Tx, drop string) (mergeF
 // mergeGuests moves everything of the account `drop` into `keep`, closes `drop`, and gives `keep` the sign-in method that was just proven.
 func (s *Server) mergeGuests(r *http.Request, tx pgx.Tx, keep, drop string, id identity) error {
 	ctx := r.Context()
-	var dropEmail, dropPhone, dropName *string
-	if err := tx.QueryRow(ctx, `SELECT email, phone, display_name FROM users WHERE id = $1`, drop).Scan(&dropEmail, &dropPhone, &dropName); err != nil {
+	var dropEmail, dropPhone, dropName, dropGoogle *string
+	if err := tx.QueryRow(ctx, `SELECT email, phone, display_name, google_sub FROM users WHERE id = $1`, drop).Scan(&dropEmail, &dropPhone, &dropName, &dropGoogle); err != nil {
 		return err
 	}
 	// What belongs to the person moves over. (The columns that point at hotel staff and admins cannot be on a guest account: mergeCheck refused those.)
@@ -140,9 +150,15 @@ func (s *Server) mergeGuests(r *http.Request, tx pgx.Tx, keep, drop string, id i
 	}
 	// Close the other account and free its sign-in methods, then give this account the one that was just proven (and the other one it had, if this
 	// account has no such method of its own).
+	// Its Google account and password go with it (this account keeps its own password; a Google account moves over when this one has none).
 	if _, err := tx.Exec(ctx, `UPDATE users SET email = 'deleted-' || id::text || '@deleted.invalid', phone = NULL, display_name = NULL, status = 'suspended',
-			suspended_at = now(), suspended_reason = $2 WHERE id = $1`, drop, "Merged into account "+keep+" by its owner"); err != nil {
+			suspended_at = now(), suspended_reason = $2, google_sub = NULL, password_hash = NULL, password_updated_at = NULL WHERE id = $1`, drop, "Merged into account "+keep+" by its owner"); err != nil {
 		return err
+	}
+	if dropGoogle != nil {
+		if _, err := tx.Exec(ctx, `UPDATE users SET google_sub = $2 WHERE id = $1 AND google_sub IS NULL`, keep, *dropGoogle); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE users SET `+identityColumn(id.Type)+` = $2, display_name = coalesce(display_name, $3) WHERE id = $1`, keep, id.Value, dropName); err != nil {
 		return err
@@ -245,8 +261,8 @@ func (s *Server) linkConfirm(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out := myIdentitiesOut{Meta: httpx.NowMeta(), PhoneAvailable: s.cfg.OTPProvider != "off"}
-	if err := s.pool.QueryRow(ctx, `SELECT email, phone FROM users WHERE id = $1`, uid).Scan(&out.Email, &out.Phone); err != nil {
+	out, err := s.identitiesOf(ctx, uid)
+	if err != nil {
 		return err
 	}
 	respond(w, http.StatusOK, struct {
