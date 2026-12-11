@@ -95,6 +95,9 @@ type client struct {
 	refresh  string
 	appName  string
 	deviceID string
+	// cooldown keeps the 30 seconds between two codes for one address. Off by default: tests sign the same addresses in again and again, so
+	// before each code request the client moves that address's earlier codes 31 seconds into the past.
+	cooldown bool
 }
 
 func newClient(t *testing.T, appName string) *client {
@@ -126,6 +129,11 @@ func (c *client) do(method, path string, body any, headers ...string) resp {
 		b, _ := json.Marshal(body)
 		rd = bytes.NewReader(b)
 	}
+	if !c.cooldown && method == "POST" && (path == "/auth/otp/request" || path == "/me/identities/code") {
+		if m, ok := body.(map[string]string); ok {
+			pastCooldown(c.t, m["value"])
+		}
+	}
 	req, _ := http.NewRequest(method, srv.URL+"/v1"+path, rd)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-App", c.appName)
@@ -145,6 +153,15 @@ func (c *client) do(method, path string, body any, headers ...string) resp {
 	out := resp{status: res.StatusCode, raw: raw}
 	_ = json.Unmarshal(raw, &out.body)
 	return out
+}
+
+// pastCooldown moves the codes already sent to an address 31 seconds back, as if the person had waited before asking again.
+func pastCooldown(t *testing.T, value string) {
+	t.Helper()
+	v := strings.ToLower(strings.TrimSpace(value))
+	if _, err := pool.Exec(context.Background(), `UPDATE otp_challenges SET created_at = created_at - interval '31 seconds' WHERE identifier IN ($1, $2)`, value, v); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (c *client) signIn(typ, value string) {

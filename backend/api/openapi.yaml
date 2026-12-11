@@ -32,7 +32,8 @@ paths:
       summary: Send a one-time code by SMS (phone) or email
       description: |
         Body: { "type": "phone" | "email", "value": "+2519..." | "name@example.com" }. Phones are Ethiopian (+2519 or +2517);
-        email is for visitors without an Ethiopian number and is lower-cased. At most 5 codes per identifier per 10 minutes (429 TOO_MANY_REQUESTS).
+        email is for visitors without an Ethiopian number and is lower-cased. At most 5 codes per identifier per 10 minutes, and one per
+        30 seconds (429 TOO_MANY_REQUESTS; the 30-second wait carries details.retry_after_seconds). The same wait applies to /me/identities/code.
         Codes last 5 minutes. Errors: INVALID_PHONE, INVALID_EMAIL, SEND_FAILED (502: the provider could not send it), and 503 PHONE_SIGNIN_OFF when the server has phone sign-in switched off (OTP_PROVIDER=off): use email.
       responses: { "200": { description: Code sent } }
   /auth/otp/verify:
@@ -44,6 +45,31 @@ paths:
         only hotel staff (403 NOT_STAFF).
         Errors: INVALID_OTP.
       responses: { "200": { description: Signed in } }
+  /auth/password/login:
+    post:
+      summary: Sign in with a password
+      description: |
+        Body: { "type", "value", "password" }. Headers as /auth/otp/verify; response as /auth/otp/verify. An unknown address, an account with no
+        password and a wrong password all get 401 INVALID_CREDENTIALS with the same message. Five wrong passwords for an address lock it for 15
+        minutes (also an address no account uses), and 30 wrong passwords from one connection in 15 minutes stop it (both 429 TOO_MANY_REQUESTS).
+        Only after the right password: 403 for a suspended account, and the partner app admits only hotel staff (403 NOT_STAFF).
+      responses: { "200": { description: Signed in }, "401": { description: INVALID_CREDENTIALS }, "429": { description: Locked } }
+  /auth/password/register:
+    post:
+      summary: Sign up (or add a first password) with a code
+      description: |
+        Body: { "type", "value", "code", "password" }; the code comes from /auth/otp/request and proves the address is the person's, so nobody
+        can put a password on someone else's address. Headers and response as /auth/otp/verify; the guest app creates the account when there
+        is none, the partner app admits only staff. Passwords: 8 to 72 characters (72 bytes: Amharic letters count as three), not only spaces
+        (400 WEAK_PASSWORD); stored as bcrypt (cost 12). 409 PASSWORD_EXISTS when the account already has one (sign in, or reset it).
+      responses: { "200": { description: Signed in }, "409": { description: PASSWORD_EXISTS } }
+  /auth/password/reset:
+    post:
+      summary: Forgot password - set a new one with a code
+      description: |
+        Body: { "type", "value", "code", "new_password" }. The code (from /auth/otp/request) is spent; the lock ends; every session and device
+        of the account is signed out. No session is started: sign in with the new password. 404 NO_ACCOUNT when no account uses the address.
+      responses: { "200": { description: Password changed }, "401": { description: INVALID_OTP } }
   /auth/google:
     post:
       summary: Continue with Google
@@ -187,9 +213,16 @@ paths:
     get:
       summary: The account's sign-in methods
       description: |
-        { email, phone, phone_available, google_linked, google_available }. phone_available is false when the server cannot send text messages;
+        { email, phone, phone_available, google_linked, google_available, has_password }. phone_available is false when the server cannot send text messages;
         google_available is false when Google sign-in is off (GOOGLE_CLIENT_IDS not set).
       responses: { "200": { description: OK } }
+  /me/password:
+    put:
+      summary: Set or change the signed-in guest's password
+      description: |
+        Body: { "new_password", "current_password"? }. A first password needs no current one (being signed in proves the account); changing
+        one does (403 WRONG_PASSWORD; five wrong ones lock it for 15 minutes, 429). Rules as /auth/password/register. Answer as GET /me/identities.
+      responses: { "200": { description: Saved }, "403": { description: WRONG_PASSWORD } }
   /me/identities/google:
     post:
       summary: Link a Google account to the signed-in guest account

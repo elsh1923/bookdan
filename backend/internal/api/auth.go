@@ -25,10 +25,10 @@ var (
 
 const (
 	otpTTL         = 5 * time.Minute
-	otpMaxPerHour  = 5
 	demoOTP        = "123456"
 	otpWindow      = 10 * time.Minute
 	otpMaxInWindow = 5
+	otpCooldown    = 30 * time.Second // between two codes for the same address
 )
 
 type identity struct {
@@ -79,6 +79,16 @@ func (s *Server) sendCode(r *http.Request, id identity, channel string) error {
 		return fail(http.StatusServiceUnavailable, "PHONE_SIGNIN_OFF", "Phone sign-in is not available. Sign in with your email.")
 	}
 
+	// One code at a time: another is sent only 30 seconds after the last (the app counts down meanwhile).
+	var wait int
+	if err := s.pool.QueryRow(ctx, `SELECT coalesce(ceil(extract(epoch FROM max(created_at) + $2::interval - now())), 0)::int FROM otp_challenges WHERE identifier = $1`,
+		id.Value, fmt.Sprintf("%d seconds", int(otpCooldown.Seconds()))).Scan(&wait); err != nil {
+		return err
+	}
+	if wait > 0 {
+		return failWith(http.StatusTooManyRequests, codeTooMany, fmt.Sprintf("A code was just sent. Wait %d seconds before asking for another.", wait),
+			map[string]int{"retry_after_seconds": wait})
+	}
 	var recent int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM otp_challenges WHERE identifier = $1 AND created_at > now() - $2::interval`,
 		id.Value, fmt.Sprintf("%d seconds", int(otpWindow.Seconds()))).Scan(&recent); err != nil {

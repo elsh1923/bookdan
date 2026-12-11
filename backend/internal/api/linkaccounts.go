@@ -42,12 +42,14 @@ type myIdentitiesOut struct {
 	// GoogleLinked: "Continue with Google" opens this account. GoogleAvailable: the server accepts Google sign-in (GOOGLE_CLIENT_IDS is set).
 	GoogleLinked    bool `json:"google_linked"`
 	GoogleAvailable bool `json:"google_available"`
+	// HasPassword: the account can also sign in with a password (PUT /me/password sets or changes it).
+	HasPassword bool `json:"has_password"`
 }
 
 // identitiesOf is the account's sign-in methods as GET /me/identities shows them.
 func (s *Server) identitiesOf(ctx context.Context, uid string) (myIdentitiesOut, error) {
 	out := myIdentitiesOut{Meta: httpx.NowMeta(), PhoneAvailable: s.cfg.OTPProvider != "off", GoogleAvailable: s.googleOn() == nil}
-	err := s.pool.QueryRow(ctx, `SELECT email, phone, google_sub IS NOT NULL FROM users WHERE id = $1`, uid).Scan(&out.Email, &out.Phone, &out.GoogleLinked)
+	err := s.pool.QueryRow(ctx, `SELECT email, phone, google_sub IS NOT NULL, password_hash IS NOT NULL FROM users WHERE id = $1`, uid).Scan(&out.Email, &out.Phone, &out.GoogleLinked, &out.HasPassword)
 	return out, err
 }
 

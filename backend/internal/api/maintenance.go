@@ -26,6 +26,7 @@ func (s *Server) RunMaintenance(ctx context.Context) {
 	s.emailStatements(ctx)
 	s.eraseOldIDs(ctx)
 	s.tidyOutbox(ctx)
+	s.tidyPasswordAttempts(ctx)
 }
 
 func (s *Server) completeStays(ctx context.Context) {
