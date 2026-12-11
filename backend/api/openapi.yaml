@@ -64,6 +64,7 @@ paths:
         3 stays each (windows: nearby dates or part of the stay) that the hotel can sell; nothing is held by a suggestion.
         Without dates, hotels come back with a "from" price for tonight and dates_known=false: no claim is made about rooms.
         q matches a hotel's name, area or city, and (with PostGIS) hotels within 5 km of a landmark whose English or Amharic name it matches.
+        Cities and areas match in English or Amharic and in common spellings ("ቦሌ" finds Bole, "Awassa" finds Hawassa).
         With sort=recommended (the default), hotels the words name come first, then those found through a landmark, closest first.
         Reads and bookings are rate-limited per address (429 TOO_MANY_REQUESTS with Retry-After): 600 and 60 a minute by default in production.
       responses: { "200": { description: OK }, "400": { description: Bad dates or party size }, "429": { description: Too many requests } }
@@ -93,7 +94,7 @@ paths:
   /suggest:
     get:
       summary: Place suggestions as the guest types (public)
-      description: Landmarks, areas and cities with a published hotel, and hotels by name. With q empty, the popular landmarks. Each item has kind (landmark, area, city, hotel), text, subtitle and, for a hotel, property_id.
+      description: Landmarks, areas and cities with a published hotel, and hotels by name. With q empty, the popular landmarks. Each item has kind (landmark, area, city, hotel), text, subtitle and, for a hotel, property_id. q matches in English or Amharic and in common spellings of cities and areas; each place is listed once, and landmarks, areas and cities carry text_am (the Amharic name) when known.
       responses: { "200": { description: Up to 10 suggestions } }
   /bookings:
     get:

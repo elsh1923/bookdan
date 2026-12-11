@@ -14,6 +14,10 @@ import {
   addDays,
   nightsBetween,
   priceStay,
+  searchTerms,
+  matchesTerms,
+  aliasKey,
+  amharicName,
   type Booking,
   type GuestProfile,
   type NewSupportTicket,
@@ -109,9 +113,13 @@ function summarize(reviews: { rating: number }[]) {
 function matches(q: string, s: (typeof SEED)[number]): boolean {
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
-  const hit = Object.entries(LANDMARKS).find(([k]) => needle.includes(k) || k.includes(needle));
+  // As the server: the words in English or Amharic, plus the other spellings of the places they name; a landmark named in Amharic
+  // counts as its English name.
+  const terms = searchTerms(needle);
+  const named = [...terms, ...PLACES.filter((p) => p.name_am.includes(needle)).map((p) => p.name.toLowerCase())];
+  const hit = Object.entries(LANDMARKS).find(([k]) => named.some((t) => t.includes(k) || k.includes(t)));
   if (hit && hit[1].includes(s.id)) return true;
-  return [s.name, s.area, s.city].some((f) => f.toLowerCase().includes(needle));
+  return [s.name, s.area, s.city].some((f) => matchesTerms(f, terms));
 }
 
 export interface MockStore {
@@ -602,8 +610,8 @@ export function createMockApi(opts: MockOptions = {}): Api {
       await gate();
       // Direct name/area/city hits rank above "near this landmark" hits.
       const needle = (p.q ?? '').trim().toLowerCase();
-      const direct = (s: (typeof SEED)[number]) =>
-        needle !== '' && [s.name, s.area, s.city].some((f) => f.toLowerCase().includes(needle));
+      const terms = searchTerms(needle);
+      const direct = (s: (typeof SEED)[number]) => needle !== '' && [s.name, s.area, s.city].some((f) => matchesTerms(f, terms));
       let found = SEED.filter((s) => matches(p.q ?? '', s)).sort((a, b) => Number(direct(b)) - Number(direct(a)));
       if (p.types?.length) found = found.filter((s) => p.types!.includes(s.type));
       if (p.amenities?.length) found = found.filter((s) => p.amenities!.every((a) => s.amenities.includes(a)));
@@ -666,16 +674,19 @@ export function createMockApi(opts: MockOptions = {}): Api {
     async suggest(q: string) {
       await gate();
       const needle = q.trim().toLowerCase();
-      const places = PLACES.filter((p) => !needle || p.name.toLowerCase().includes(needle) || p.name_am.includes(needle))
+      const terms = searchTerms(needle); // as the server: English or Amharic, each place once
+      const places = PLACES.filter((p) => !needle || matchesTerms(p.name, terms) || matchesTerms(p.name_am, terms))
         .slice(0, 6)
         .map((p) => ({ kind: 'landmark' as const, text: p.name, text_am: p.name_am, subtitle: 'Ethiopia' }));
       if (!needle) return places;
-      const seen = new Set(places.map((p) => p.text.toLowerCase()));
-      const areas = [...new Set(SEED.filter((s) => s.area.toLowerCase().includes(needle)).map((s) => s.area))].filter((a) => !seen.has(a.toLowerCase()))
-        .map((a) => ({ kind: 'area' as const, text: a, text_am: undefined, subtitle: SEED.find((s) => s.area === a)!.city }));
-      const cities = [...new Set(SEED.filter((s) => s.city.toLowerCase().includes(needle)).map((s) => s.city))].filter((c) => !seen.has(c.toLowerCase()))
-        .map((c) => ({ kind: 'city' as const, text: c, text_am: undefined, subtitle: 'Ethiopia' }));
-      const hotels = SEED.filter((s) => s.name.toLowerCase().includes(needle)).slice(0, 4)
+      const seen = new Set(places.flatMap((p) => [aliasKey(p.text), aliasKey(p.text_am)]));
+      const once = (name: string) => !seen.has(aliasKey(name)) && !!seen.add(aliasKey(name));
+      const amharic = (name: string) => { const am = amharicName(name); return am && am !== name ? am : undefined; };
+      const areas = [...new Set(SEED.filter((s) => matchesTerms(s.area, terms)).map((s) => s.area))].filter(once)
+        .map((a) => ({ kind: 'area' as const, text: a, text_am: amharic(a), subtitle: SEED.find((s) => s.area === a)!.city }));
+      const cities = [...new Set(SEED.filter((s) => matchesTerms(s.city, terms)).map((s) => s.city))].filter(once)
+        .map((c) => ({ kind: 'city' as const, text: c, text_am: amharic(c), subtitle: 'Ethiopia' }));
+      const hotels = SEED.filter((s) => matchesTerms(s.name, terms)).slice(0, 4)
         .map((s) => ({ kind: 'hotel' as const, text: s.name, text_am: undefined, subtitle: `${s.area}, ${s.city}`, property_id: s.id }));
       return [...places, ...areas, ...cities, ...hotels].slice(0, 10);
     },

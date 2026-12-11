@@ -129,16 +129,17 @@ func nearLandmarks(ls []landmark, lat, lng float64, maxM, limit int) []placeRef 
 // landmark's point; in Addis Ababa the closest hotels are still listed first, so the wider circle only adds to the end of the list.
 const landmarkSearchRadiusM = 5000
 
-// matchingLandmarks returns the landmarks whose English or Amharic name contains the guest's words (already lower case), as the
-// search query matches them.
-func matchingLandmarks(ls []landmark, needle string) []landmark {
-	if needle == "" {
-		return nil
-	}
+// matchingLandmarks returns the landmarks whose English or Amharic name contains one of the search terms (lower case, see
+// searchTerms), as the search query matches them.
+func matchingLandmarks(ls []landmark, terms []string) []landmark {
 	var out []landmark
 	for _, l := range ls {
-		if strings.Contains(strings.ToLower(l.name), needle) || strings.Contains(strings.ToLower(l.nameAm), needle) {
-			out = append(out, l)
+		name, nameAm := strings.ToLower(l.name), strings.ToLower(l.nameAm)
+		for _, t := range terms {
+			if t != "" && (strings.Contains(name, t) || strings.Contains(nameAm, t)) {
+				out = append(out, l)
+				break
+			}
 		}
 	}
 	return out
@@ -333,22 +334,25 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 		offset = 0
 	}
 
-	// Every hotel that matches the words (name, area, city, and with PostGIS a landmark within landmarkSearchRadiusM). Type, amenities, price and
+	// Every hotel that matches the words (name, area, city, and with PostGIS a landmark within landmarkSearchRadiusM), in English
+	// or Amharic: $3 holds the words and the other spellings of the places they name (searchTerms). Type, amenities, price and
 	// rating are applied below, after prices are known, so sorting and paging by price are exact and the filter counts can be shown.
+	terms := searchTerms(plan.needle)
+	patterns := likePatterns(terms, true)
 	near := ""
 	if s.postgis {
-		near = ` OR EXISTS (SELECT 1 FROM landmarks l WHERE (lower(l.name) LIKE '%' || $1 || '%' OR lower(coalesce(l.name_am, '')) LIKE '%' || $1 || '%') AND ST_DWithin(l.location, p.location, ` + strconv.Itoa(landmarkSearchRadiusM) + `))`
+		near = ` OR EXISTS (SELECT 1 FROM landmarks l WHERE (lower(l.name) LIKE ANY($3) OR lower(coalesce(l.name_am, '')) LIKE ANY($3)) AND ST_DWithin(l.location, p.location, ` + strconv.Itoa(landmarkSearchRadiusM) + `))`
 	}
 	lat, lng := s.latLng("p.location")
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT p.id, p.name, p.area, p.city, p.type, p.verified, `+hotelAmenitiesSQL+`, pr.rating::float8, coalesce(pr.review_count, 0),
 		       `+lat+`, `+lng+`, (SELECT pp.id FROM property_photos pp WHERE pp.property_id = p.id AND pp.room_type_id IS NULL ORDER BY pp.position, pp.created_at LIMIT 1),
-		       (lower(p.name) LIKE '%' || $1 || '%' OR lower(p.area) LIKE '%' || $1 || '%' OR lower(p.city) LIKE '%' || $1 || '%')
+		       (lower(p.name) LIKE ANY($3) OR lower(p.area) LIKE ANY($3) OR lower(p.city) LIKE ANY($3))
 		FROM properties p LEFT JOIN property_ratings pr ON pr.property_id = p.id
 		WHERE p.status = 'active'
-		  AND ($1 = '' OR lower(p.name) LIKE '%' || $1 || '%' OR lower(p.area) LIKE '%' || $1 || '%' OR lower(p.city) LIKE '%' || $1 || '%'`+near+`)
+		  AND ($1 = '' OR lower(p.name) LIKE ANY($3) OR lower(p.area) LIKE ANY($3) OR lower(p.city) LIKE ANY($3)`+near+`)
 		ORDER BY p.name
-		LIMIT $2`, plan.needle, maxSearchCandidates)
+		LIMIT $2`, plan.needle, maxSearchCandidates, patterns)
 	if err != nil {
 		return err
 	}
@@ -401,8 +405,8 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var named []landmark // the landmarks the words name: only the recommended sort ranks by them
-	if plan.sort == "recommended" {
-		named = matchingLandmarks(marks, plan.needle)
+	if plan.sort == "recommended" && plan.needle != "" {
+		named = matchingLandmarks(marks, terms)
 	}
 	for i := range all {
 		it := &all[i]

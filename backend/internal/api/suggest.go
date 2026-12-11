@@ -27,8 +27,8 @@ func likeEscape(s string) string {
 
 func (s *Server) suggest(w http.ResponseWriter, r *http.Request) error {
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	if len(q) > 60 {
-		q = q[:60]
+	if r := []rune(q); len(r) > 60 { // by letters: an Amharic letter is three bytes, and cutting one in half is not valid text
+		q = string(r[:60])
 	}
 	out, err := s.suggestions(r.Context(), q)
 	if err != nil {
@@ -45,7 +45,9 @@ func (s *Server) suggest(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) suggestions(ctx context.Context, q string) ([]suggestion, error) {
-	like := "%" + likeEscape(q) + "%"
+	// The words and the other spellings of the places they name, in English or Amharic ("ቦሌ" also finds "Bole").
+	terms := searchTerms(q)
+	like, prefix := likePatterns(terms, true), likePatterns(terms, false)
 	// read runs a query and turns each row into a suggestion.
 	read := func(sql string, args []any, build func(pgx.Rows) (suggestion, error)) ([]suggestion, error) {
 		rows, err := s.pool.Query(ctx, sql, args...)
@@ -66,8 +68,9 @@ func (s *Server) suggestions(ctx context.Context, q string) ([]suggestion, error
 
 	// Landmarks first. With nothing typed these are the "popular places" the guest sees.
 	out, err := read(`SELECT name, coalesce(name_am, ''), city FROM landmarks
-		WHERE $1 = '' OR lower(name) LIKE $2 OR lower(coalesce(name_am, '')) LIKE $2 ORDER BY (lower(name) LIKE $3) DESC, name LIMIT 6`,
-		[]any{q, like, likeEscape(q) + "%"}, func(r pgx.Rows) (suggestion, error) {
+		WHERE $1 = '' OR lower(name) LIKE ANY($2) OR lower(coalesce(name_am, '')) LIKE ANY($2)
+		ORDER BY (lower(name) LIKE ANY($3) OR lower(coalesce(name_am, '')) LIKE ANY($3)) DESC, name LIMIT 6`,
+		[]any{q, like, prefix}, func(r pgx.Rows) (suggestion, error) {
 			sg := suggestion{Kind: "landmark"}
 			err := r.Scan(&sg.Text, &sg.TextAm, &sg.Subtitle)
 			return sg, err
@@ -79,9 +82,10 @@ func (s *Server) suggestions(ctx context.Context, q string) ([]suggestion, error
 		return out, nil
 	}
 
-	// Areas and cities that have a published hotel (skipping a name already listed as a landmark).
-	areas, err := read(`SELECT 'area', area, city FROM properties WHERE status = 'active' AND lower(area) LIKE $1 GROUP BY area, city
-		UNION ALL SELECT 'city', city, 'Ethiopia' FROM properties WHERE status = 'active' AND lower(city) LIKE $1 GROUP BY city LIMIT 6`,
+	// Areas and cities that have a published hotel. Each place is listed once: a name already listed as a landmark, or another
+	// spelling of a place already listed ("ቦሌ" and "Bole"), is skipped. An English name gets its Amharic spelling for Amharic readers.
+	areas, err := read(`SELECT 'area', area, city FROM properties WHERE status = 'active' AND lower(area) LIKE ANY($1) GROUP BY area, city
+		UNION ALL SELECT 'city', city, 'Ethiopia' FROM properties WHERE status = 'active' AND lower(city) LIKE ANY($1) GROUP BY city LIMIT 12`,
 		[]any{like}, func(r pgx.Rows) (suggestion, error) {
 			var sg suggestion
 			err := r.Scan(&sg.Kind, &sg.Text, &sg.Subtitle)
@@ -92,17 +96,25 @@ func (s *Server) suggestions(ctx context.Context, q string) ([]suggestion, error
 	}
 	seen := map[string]bool{}
 	for _, sg := range out {
-		seen[strings.ToLower(sg.Text)] = true
+		seen[aliasKey(sg.Text)] = true
+		if sg.TextAm != "" {
+			seen[aliasKey(sg.TextAm)] = true
+		}
 	}
+	added := 0
 	for _, sg := range areas {
-		if !seen[strings.ToLower(sg.Text)] {
-			seen[strings.ToLower(sg.Text)] = true
+		if k := aliasKey(sg.Text); !seen[k] && added < 6 {
+			seen[k] = true
+			added++
+			if am := amharicName(sg.Text); am != "" && am != sg.Text {
+				sg.TextAm = am
+			}
 			out = append(out, sg)
 		}
 	}
 
 	// Hotels by name.
-	hotels, err := read(`SELECT id::text, name, area || ', ' || city FROM properties WHERE status = 'active' AND lower(name) LIKE $1 ORDER BY name LIMIT 4`,
+	hotels, err := read(`SELECT id::text, name, area || ', ' || city FROM properties WHERE status = 'active' AND lower(name) LIKE ANY($1) ORDER BY name LIMIT 4`,
 		[]any{like}, func(r pgx.Rows) (suggestion, error) {
 			sg := suggestion{Kind: "hotel"}
 			err := r.Scan(&sg.PropertyID, &sg.Text, &sg.Subtitle)
