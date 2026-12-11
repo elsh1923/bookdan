@@ -9,8 +9,8 @@ import { useTranslation } from '@bookdan/i18n';
 import { Button, Chip, ScreenHeader, T, colors, fonts, radius, shadow, spacing } from '@bookdan/ui';
 import { api } from '../src/api';
 import { CurrencyChip } from '../src/CurrencyChip';
-import { DateRangePicker } from '../src/DateRangePicker';
-import { ethiopianLine, shortDate } from '../src/format';
+import { DatesSheet, GuestsSheet } from '../src/StayPickers';
+import { ethiopianLine } from '../src/format';
 import { usePrefs } from '../src/store';
 
 // Shown if the server cannot be reached.
@@ -56,23 +56,6 @@ function Highlight({ text, query }: { text: string; query: string }) {
       <Text style={{ fontFamily: fonts.bold }}>{text.slice(i, i + q.length)}</Text>
       {text.slice(i + q.length)}
     </T>
-  );
-}
-
-function Counter({ label, value, onChange, min, max }: { label: string; value: string; onChange: (d: number) => void; min?: boolean; max?: boolean }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-      <T variant="h3">{label}</T>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Pressable accessibilityLabel={`${label} -`} disabled={min} onPress={() => onChange(-1)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: min ? 0.3 : 1 }}>
-          <T variant="h2" color={colors.primaryInk}>−</T>
-        </Pressable>
-        <T variant="h3" style={{ minWidth: 36, textAlign: 'center' }}>{value}</T>
-        <Pressable accessibilityLabel={`${label} +`} disabled={max} onPress={() => onChange(1)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: max ? 0.3 : 1 }}>
-          <T variant="h2" color={colors.primaryInk}>+</T>
-        </Pressable>
-      </View>
-    </View>
   );
 }
 
@@ -316,43 +299,12 @@ export default function SearchSheet() {
       </Modal>
 
       {/* Rooms, adults and children. */}
-      <Modal visible={pickGuests} animationType="slide" transparent onRequestClose={() => setPickGuests(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={() => setPickGuests(false)} />
-        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: spacing.xl, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
-          <T variant="h2">{t('search.travellers')}</T>
-          <Counter label={t('search.rooms')} value={String(rooms)} min={rooms <= 1} max={rooms >= 9} onChange={(d) => { const n = rooms + d; setRooms(n); if (adults < n) setAdults(n); }} />
-          <Counter label={t('search.adults_label')} value={String(adults)} min={adults <= rooms} max={adults >= 20} onChange={(d) => setAdults(adults + d)} />
-          <Counter label={t('search.children_label')} value={String(children)} min={children <= 0} max={children >= 10} onChange={(d) => setChildren(children + d)} />
-          <T variant="small" color={colors.muted} style={{ marginTop: spacing.sm }}>{t('search.children_hint')}</T>
-          <Button title={t('search.date_done')} onPress={() => setPickGuests(false)} style={{ marginTop: spacing.lg }} />
-        </View>
-      </Modal>
-    </View>
-  );
-}
-
-/** The calendar screen: what to tap next, the nights chosen, and Done once both days are set. */
-function DatesSheet({ today, start, end, onClose, onDone }: { today: string; start: string; end: string; onClose: () => void; onDone: (s: string, e: string) => void }) {
-  const { t } = useTranslation();
-  const [s, setS] = useState<string | null>(start);
-  const [e, setE] = useState<string | null>(end);
-  const [long, setLong] = useState(false);
-  const months = t('months.short', { returnObjects: true }) as unknown as string[];
-  const hint = !s || e ? t('search.date_pick_start') : t('search.date_pick_end');
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScreenHeader compact title={t('search.date_title')} onBack={onClose} backLabel={t('common.cancel')} backIcon="close" />
-      <T variant="small" color={long ? colors.danger : colors.inkSoft} style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>{long ? t('search.date_max') : hint}</T>
-      <View style={{ flex: 1 }}>
-        <DateRangePicker start={s} end={e} today={today} onChange={(a, b) => { setS(a); setE(b); setLong(false); }} onTooLong={() => setLong(true)} />
-      </View>
-      <View style={{ padding: spacing.lg, borderTopWidth: 1, borderTopColor: colors.line }}>
-        <Button
-          title={s && e ? `${t('search.date_done')} · ${shortDate(s, months)} – ${shortDate(e, months)} · ${t('common.night', { count: nightsBetween(s, e) })}` : t('search.date_done')}
-          disabled={!s || !e}
-          onPress={() => s && e && onDone(s, e)}
-        />
-      </View>
+      <GuestsSheet
+        visible={pickGuests}
+        value={{ rooms, adults, children }}
+        onChange={(v) => { setRooms(v.rooms); setAdults(v.adults); setChildren(v.children); }}
+        onClose={() => setPickGuests(false)}
+      />
     </View>
   );
 }

@@ -110,3 +110,13 @@ func averageNight(sum int64, nights int) int64 {
 	n := int64(nights)
 	return (sum + n/2) / n
 }
+
+// ratesVary reports whether the nights of a stay do not all cost the same.
+func ratesVary(nights []int64) bool {
+	for _, n := range nights[min(1, len(nights)):] {
+		if n != nights[0] {
+			return true
+		}
+	}
+	return false
+}

@@ -70,7 +70,8 @@ paths:
       summary: Property detail with room types, prices and reviews
       description: |
         Each room type's price_santim is its average nightly price over the stay (nights can differ: weekend, season and day prices), rounded
-        half up; each option has price_santim per night and stay_santim, the exact price of one room for the whole stay.
+        half up, and stay_rates_vary is true when the nights do not all cost the same; each option has price_santim per night and
+        stay_santim, the exact price of one room for the whole stay.
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses: { "200": { description: OK } }
   /quotes:

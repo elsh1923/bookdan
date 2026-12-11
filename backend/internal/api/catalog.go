@@ -129,6 +129,8 @@ type roomType struct {
 	Currency  string   `json:"currency"`
 	Amenities []string `json:"amenities"`
 	RoomsLeft int      `json:"rooms_left"`
+	// StayRatesVary is true when the nights of the stay do not all cost the same (weekend, season or day prices), so Price is an average.
+	StayRatesVary bool `json:"stay_rates_vary"`
 	// Options are the ways to book this room (meal and cancellation), each with its price per night.
 	Options []roomOption `json:"options"`
 	// Photos are this room's own pictures (full size), cover first; Thumb is the first one, small, for the card.
@@ -171,6 +173,7 @@ func (s *Server) roomsFor(ctx context.Context, q interface {
 			return nil, err
 		}
 		r.Price = averageNight(sumOf(prices), len(prices))
+		r.StayRatesVary = ratesVary(prices)
 		r.Options = offer.stayOptions(prices)
 		out[r.propertyID] = append(out[r.propertyID], r)
 	}

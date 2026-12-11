@@ -106,6 +106,8 @@ export const RoomTypeSchema = z.object({
   currency: CurrencySchema,
   amenities: z.array(z.string()),
   rooms_left: z.number().int(),
+  /** The nights of this stay do not all cost the same (weekend, season or day prices): price_santim is then an average. */
+  stay_rates_vary: z.boolean().default(false),
   /** What this room offers, each with its price per night. Always has the plain room first. */
   options: z.array(RoomOptionSchema).default([]),
   /** This room's own pictures (full size), cover first, and the first one small for the card. */

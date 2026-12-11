@@ -686,7 +686,7 @@ export function createMockApi(opts: MockOptions = {}): Api {
       if (!s) throw new ApiError('NOT_FOUND', 'Property not found');
       return PropertyDetailSchema.parse({
         property: { ...toItem(s), description: s.description, phone: s.phone, address: s.address, house_rules: s.house_rules, photos: s.photos, check_in_time: '12:00', check_out_time: '11:00' },
-        room_types: s.rooms.map((r) => ({ ...r, options: roomOptions(r) })),
+        room_types: s.rooms.map((r) => ({ ...r, options: roomOptions(r), stay_rates_vary: false })), // demo rooms cost the same every night
         reviews: s.reviews,
         rating_summary: summarize(s.reviews),
         nearby: placesNear(s.lat, s.lng, 5000, 6),

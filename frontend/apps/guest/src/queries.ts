@@ -36,6 +36,8 @@ export function useProperty(id: string, check_in: string, check_out: string) {
   return useQuery({
     queryKey: ['property', id, check_in, check_out],
     queryFn: () => api.getProperty({ id, check_in, check_out }),
+    // New dates for the same hotel keep the page on screen (with the old prices marked as updating) instead of a blank spinner.
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === id ? prev : undefined),
     // Shown at once from the saved copy (also offline), then refreshed when older than 2 minutes: new reviews, replies and rooms appear quickly.
     staleTime: 2 * 60_000,
   });

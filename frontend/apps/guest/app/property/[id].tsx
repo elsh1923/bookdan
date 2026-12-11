@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addDays, nightsBetween, todayAddis, type Amenity, type RoomOption, type RoomType } from '@bookdan/domain';
+import { addDays, cheapestFitting, nightsBetween, roomAmenityKey, roomTooSmall, searchInitial, stickyAction, todayAddis, type Amenity, type RoomOption, type RoomType } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Animated, Badge, Button, Chip, EmptyState, Reveal, T, colors, radius, spacing, useBounce } from '@bookdan/ui';
 import { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -15,6 +15,7 @@ import { RoomOptionPicker, optionKey } from '../../src/RoomOptions';
 import { callPhone, openDirections } from '../../src/links';
 import { RatingBadge, distanceText } from '../../src/rating';
 import { FOOTER_CLEARANCE, StickyFooter } from '../../src/StickyFooter';
+import { DatesSheet, GuestsSheet, type Party } from '../../src/StayPickers';
 import { price, shortDate } from '../../src/format';
 import { useProperty } from '../../src/queries';
 import { usePrefs } from '../../src/store';
@@ -37,6 +38,7 @@ const AMENITY_ICON: Record<Amenity, keyof typeof Ionicons.glyphMap> = {
   water_tank: 'water',
 };
 const LOW_STOCK = 3; // "Only 3 left" appears at this many rooms or fewer
+const AMENITIES_SHOWN = 8; // two rows on a phone; "View all" shows the rest
 
 type Section = 'overview' | 'amenities' | 'reviews' | 'rules';
 
@@ -51,8 +53,16 @@ function RoomTag({ label, tone }: { label: string; tone?: 'good' | 'warn' }) {
   );
 }
 
-function RoomCard({ room, nights, rooms, onSelect }: { room: RoomType; nights: number; rooms: number; onSelect: (o: RoomOption) => void }) {
+/** A room feature as the hotel typed it, in the guest's language when it is a known one. */
+function roomAmenityLabel(t: (k: string) => string, raw: string): string {
+  const key = roomAmenityKey(raw);
+  return key ? t(`room_amenity.${key}`) : raw.trim();
+}
+
+function RoomCard({ room, nights, rooms, guests, busy, onSelect }: { room: RoomType; nights: number; rooms: number; guests: number; busy: boolean; onSelect: (o: RoomOption) => void }) {
   const { t } = useTranslation();
+  // Free, but even the rooms asked for together sleep fewer than the party: say how many it takes, and do not let it be chosen.
+  const tooSmall = room.rooms_left >= rooms && roomTooSmall(room, rooms, guests);
   // The hotel's extras (breakfast, non-refundable) show as choices; a room with none shows just its price.
   const options: RoomOption[] = room.options?.length ? room.options : [{ meal: 'room_only', refundable: true, price_santim: room.price_santim }];
   // Guard against an older cached room that predates these fields, so the page never crashes.
@@ -78,10 +88,15 @@ function RoomCard({ room, nights, rooms, onSelect }: { room: RoomType; nights: n
         <View style={{ flex: 1 }}>
           <T variant="h3">{room.name}</T>
           <T variant="small" color={colors.inkSoft}>{t('property.sleeps', { count: room.capacity })}</T>
+          {tooSmall ? (
+            <T variant="small" color={colors.danger} style={{ marginTop: 2 }}>
+              {t('property.fits_up_to', { guests: t('common.guest', { count: room.capacity * rooms }), rooms: t('common.room', { count: rooms }) })}
+            </T>
+          ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs }}>
             {option.meal === 'breakfast' ? <RoomTag label={t('property.tag_breakfast_incl')} tone="good" /> : null}
             {option.refundable ? <RoomTag label={t('property.tag_free_cancel')} tone="good" /> : <RoomTag label={t('property.tag_nonref')} tone="warn" />}
-            {amenities.slice(0, 2).map((a) => <RoomTag key={a} label={a} />)}
+            {amenities.filter((a) => a.trim()).slice(0, 2).map((a) => <RoomTag key={a} label={roomAmenityLabel(t, a)} />)}
           </View>
           {room.rooms_left > 0 && room.rooms_left <= LOW_STOCK
             ? <T variant="label" color={colors.danger} style={{ marginTop: spacing.xs }}>⚑ {t('property.rooms_left', { count: room.rooms_left })}</T>
@@ -90,14 +105,14 @@ function RoomCard({ room, nights, rooms, onSelect }: { room: RoomType; nights: n
         {options.length === 1 ? (
           <View style={{ alignItems: 'flex-end', marginLeft: spacing.sm }}>
             <T variant="h3" color={colors.primaryInk}>{price(option.price_santim, room.currency)}</T>
-            <T variant="label" color={colors.muted}>{t('common.per_night')}</T>
+            <T variant="label" color={colors.muted} style={{ textAlign: 'right', maxWidth: 140 }}>{t(room.stay_rates_vary ? 'property.rates_vary_avg' : 'common.per_night')}</T>
             <T variant="label" color={colors.muted}>{t('common.taxes_extra')}</T>
           </View>
         ) : null}
       </View>
       {options.length > 1 ? (
         <>
-          <RoomOptionPicker options={options} value={chosen} currency={room.currency} onChange={(o) => setChosen(optionKey(o))} />
+          <RoomOptionPicker options={options} value={chosen} currency={room.currency} ratesVary={room.stay_rates_vary} onChange={(o) => setChosen(optionKey(o))} />
           <T variant="label" color={colors.muted} style={{ marginTop: spacing.xs }}>{t('common.taxes_extra')}</T>
         </>
       ) : null}
@@ -109,7 +124,7 @@ function RoomCard({ room, nights, rooms, onSelect }: { room: RoomType; nights: n
       {photos.length ? <PhotoGallery photos={photos} visible={gallery} name={room.name} onClose={() => setGallery(false)} /> : null}
       <Button
         title={room.rooms_left >= rooms ? t('property.select_room') : room.rooms_left > 0 ? t('property.only_left', { count: room.rooms_left }) : t('results.sold_out')}
-        disabled={room.rooms_left < rooms}
+        disabled={room.rooms_left < rooms || tooSmall || busy}
         onPress={() => onSelect(option)}
         style={{ marginTop: spacing.md }}
       />
@@ -123,15 +138,37 @@ export default function PropertyScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const raw = useLocalSearchParams<{ id: string; in?: string; out?: string; guests?: string; children?: string; rooms?: string }>();
+  const raw = useLocalSearchParams<{ id: string; in?: string; out?: string; guests?: string; adults?: string; children?: string; rooms?: string }>();
   // A link without dates (shared, typed or reopened in a browser) shows tonight rather than a blank screen.
   const [today] = useState(() => todayAddis());
   const isDay = (s?: string) => /^\d{4}-\d{2}-\d{2}$/.test(s ?? '');
   const datesOk = isDay(raw.in) && isDay(raw.out) && raw.in! >= today && raw.out! > raw.in!;
   const p = { ...raw, in: datesOk ? raw.in! : today, out: datesOk ? raw.out! : addDays(today, 1) };
   const query = useProperty(p.id, p.in, p.out);
+  // New dates are being priced: the old answer stays on screen, but nothing can be chosen until the new prices are in.
+  const updating = query.isPlaceholderData;
+  const guests = Number(p.guests) || 1;
+  const roomCount = Number(p.rooms) || 1;
   const [showVerified, setShowVerified] = useState(false);
   const [allAmenities, setAllAmenities] = useState(false);
+  // The stay can be changed here: the dates box opens the calendar, the guests box the rooms/adults/children counters. On Done the page's
+  // params change, so prices and rooms left are fetched for the new stay.
+  const [editDates, setEditDates] = useState(false);
+  const [editGuests, setEditGuests] = useState(false);
+  const partyNow = (): Party => {
+    const s = searchInitial({ ...raw, guests: String(guests), rooms: String(roomCount) }, today);
+    return { rooms: s.rooms, adults: s.adults, children: s.children };
+  };
+  const [party, setParty] = useState<Party>(partyNow);
+  const openGuests = () => { setParty(partyNow()); setEditGuests(true); };
+  const closeGuests = () => {
+    setEditGuests(false);
+    const now = partyNow();
+    if (party.rooms !== now.rooms || party.adults !== now.adults || party.children !== now.children) {
+      router.setParams({ guests: String(party.adults + party.children), adults: String(party.adults), children: String(party.children), rooms: String(party.rooms) });
+    }
+  };
+  const [cardYs, setCardYs] = useState<Record<string, number>>({}); // each room card's place in the rooms section, to scroll to it
   const scroller = useRef<ScrollView>(null);
   const [ys, setYs] = useState<Record<Section | 'rooms', number>>({ overview: 0, amenities: 0, reviews: 0, rules: 0, rooms: 0 });
   const [tab, setTab] = useState<Section>('overview');
@@ -183,11 +220,10 @@ export default function PropertyScreen() {
   }
 
   const { property: prop, room_types, reviews, rating_summary, nearby } = query.data;
-  const available = room_types.filter((r) => r.rooms_left > 0);
-  const cheapest = available.length ? Math.min(...available.map((r) => r.price_santim)) : null;
-  const cheapestRoom = available.find((r) => r.price_santim === cheapest);
-  const guests = Number(p.guests) || 1;
-  const roomCount = Number(p.rooms) || 1;
+  // The footer shows the cheapest room the party fits in: enough rooms free, and enough beds across them.
+  const cheapestRoom = cheapestFitting(room_types, roomCount, guests);
+  const action = stickyAction(room_types, roomCount, guests);
+  const anyFree = room_types.some((r) => r.rooms_left > 0);
   const sheetTop = heroHeight - 28; // the white sheet overlaps the photo by 28
   const goTo = (s: Section) => { setTab(s); scroller.current?.scrollTo({ y: Math.max(sheetTop + ys[s] - 8, 0), animated: true }); };
   const mark = (s: Section | 'rooms') => ({ onLayout: (e: { nativeEvent: { layout: { y: number } } }) => { const y = e.nativeEvent.layout.y; setYs((c) => (c[s] === y ? c : { ...c, [s]: y })); } });
@@ -263,17 +299,28 @@ export default function PropertyScreen() {
               <Ionicons name="chevron-forward" size={18} color={colors.primaryInk} />
             </Pressable>
 
-            {/* Your stay, as chosen in the search */}
+            {/* Your stay, as chosen in the search: tap either box to change it here. */}
             <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
-              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.md, padding: spacing.md }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('property.change_dates')}
+                onPress={() => setEditDates(true)}
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.md, padding: spacing.md }}
+              >
                 <Ionicons name="calendar-outline" size={18} color={colors.primaryInk} />
-                <T variant="small" color={colors.primaryInk}>{shortDate(p.in, months)} – {shortDate(p.out, months)}</T>
-              </View>
-              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.md, padding: spacing.md }}>
+                <T variant="small" color={colors.primaryInk} style={{ flexShrink: 1 }}>{shortDate(p.in, months)} – {shortDate(p.out, months)}</T>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('property.change_guests')}
+                onPress={openGuests}
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.md, padding: spacing.md }}
+              >
                 <Ionicons name="person-outline" size={18} color={colors.primaryInk} />
-                <T variant="small" color={colors.primaryInk}>{t('common.guest', { count: guests })} · {t('common.room', { count: roomCount })}</T>
-              </View>
+                <T variant="small" color={colors.primaryInk} style={{ flexShrink: 1 }}>{t('common.guest', { count: guests })} · {t('common.room', { count: roomCount })}</T>
+              </Pressable>
             </View>
+            {updating ? <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.sm, alignSelf: 'flex-start' }} /> : null}
             <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.sm }}>
               {t('property.check_in_from', { time: prop.check_in_time })} · {t('property.check_out_until', { time: prop.check_out_time })}
             </T>
@@ -317,30 +364,39 @@ export default function PropertyScreen() {
           <View {...mark('rooms')}>
             <T variant="displaySm" style={{ marginTop: spacing.xl }}>{t('property.rooms')}</T>
             {room_types.map((r, i) => (
-              <Reveal key={r.id} index={i}>
-                <RoomCard
-                  room={r}
-                  nights={nights}
-                  rooms={roomCount}
-                  onSelect={(o) => router.push({ pathname: '/checkout', params: { id: prop.id, room: r.id, in: p.in, out: p.out, guests: p.guests ?? '1', children: p.children ?? '0', rooms: p.rooms ?? '1', meal: o.meal, refundable: String(o.refundable) } })}
-                />
-              </Reveal>
+              <View key={r.id} onLayout={(e) => { const y = e.nativeEvent.layout.y; setCardYs((c) => (c[r.id] === y ? c : { ...c, [r.id]: y })); }}>
+                <Reveal index={i}>
+                  <RoomCard
+                    room={r}
+                    nights={nights}
+                    rooms={roomCount}
+                    guests={guests}
+                    busy={updating}
+                    onSelect={(o) => router.push({ pathname: '/checkout', params: { id: prop.id, room: r.id, in: p.in, out: p.out, guests: p.guests ?? '1', children: p.children ?? '0', rooms: p.rooms ?? '1', meal: o.meal, refundable: String(o.refundable) } })}
+                  />
+                </Reveal>
+              </View>
             ))}
           </View>
 
           <View {...mark('amenities')}>
             <T variant="displaySm" style={{ marginTop: spacing.xl }}>{t('property.tab_amenities')}</T>
-            {/* Amenity icons, each with a caption (never icon alone) */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.md, marginTop: spacing.md, paddingRight: spacing.lg }}>
-              {prop.amenities.map((a) => (
+            {/* Amenity icons, each with a caption (never icon alone): the first two rows, and "View all" for the rest. */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.md }}>
+              {(allAmenities ? prop.amenities : prop.amenities.slice(0, AMENITIES_SHOWN)).map((a) => (
                 <View key={a} style={{ alignItems: 'center', width: 72 }}>
                   <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-                    <Ionicons name={AMENITY_ICON[a]} size={22} color={colors.primaryInk} />
+                    <Ionicons name={AMENITY_ICON[a] ?? 'checkmark-circle-outline'} size={22} color={colors.primaryInk} />
                   </View>
                   <T variant="label" color={colors.inkSoft} numberOfLines={2} style={{ textAlign: 'center', marginTop: spacing.xs }}>{t(`amenity.${a}`)}</T>
                 </View>
               ))}
-            </ScrollView>
+            </View>
+            {prop.amenities.length > AMENITIES_SHOWN ? (
+              <Pressable accessibilityRole="button" onPress={() => setAllAmenities(!allAmenities)} hitSlop={8} style={{ alignSelf: 'flex-start', marginTop: spacing.md, minHeight: 44, justifyContent: 'center' }}>
+                <T variant="h3" color={colors.primaryInk}>{allAmenities ? t('property.amenities_less') : t('property.amenities_all', { count: prop.amenities.length })}</T>
+              </Pressable>
+            ) : null}
           </View>
 
           <T variant="displaySm" style={{ marginTop: spacing.xl }}>{t('property.nearby')}</T>
@@ -419,29 +475,46 @@ export default function PropertyScreen() {
       </Animated.View>
 
       <StickyFooter>
-        {cheapest !== null && cheapestRoom ? (
+        {cheapestRoom && action.kind !== 'none' ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md }}>
             <View style={{ flexShrink: 1 }}>
-              <T variant="h2">{price(cheapest, cheapestRoom.currency)}</T>
-              <T variant="label" color={colors.muted}>{t('common.per_night')} · {t('common.taxes_extra')}</T>
+              <T variant="h2">{price(cheapestRoom.price_santim, cheapestRoom.currency)}</T>
+              <T variant="label" color={colors.muted}>{t(cheapestRoom.stay_rates_vary ? 'property.rates_vary_avg' : 'common.per_night')} · {t('common.taxes_extra')}</T>
             </View>
             <Button
               title={t('property.choose_room')}
               style={{ minWidth: 160 }}
+              disabled={updating}
               onPress={() => {
-                // One room type: go straight to checkout. Several: show them so the guest chooses.
-                if (room_types.length === 1) {
-                  router.push({ pathname: '/checkout', params: { id: prop.id, room: cheapestRoom.id, in: p.in, out: p.out, guests: p.guests ?? '1', children: p.children ?? '0', rooms: p.rooms ?? '1' } });
+                // Nothing to choose (one room type, one way to book it): straight to checkout. Otherwise scroll to the room's card, or to
+                // the rooms when several fit, so breakfast / non-refundable or the room type is chosen first.
+                if (action.kind === 'checkout') {
+                  router.push({ pathname: '/checkout', params: { id: prop.id, room: action.roomId, in: p.in, out: p.out, guests: p.guests ?? '1', children: p.children ?? '0', rooms: p.rooms ?? '1' } });
                 } else {
-                  scroller.current?.scrollTo({ y: Math.max(sheetTop + ys.rooms - 8, 0), animated: true });
+                  // A card's top goes just below the sticky top bar, which covers the page once the photo has scrolled away.
+                  const target = action.roomId && cardYs[action.roomId] !== undefined ? ys.rooms + cardYs[action.roomId] - (insets.top + 64) : ys.rooms - 8;
+                  scroller.current?.scrollTo({ y: Math.max(sheetTop + target, 0), animated: true });
                 }
               }}
             />
           </View>
         ) : (
-          <Button title={t('results.sold_out')} onPress={() => undefined} disabled />
+          // Rooms are free but none sleeps the party in the rooms asked for: say so (the guests box above changes the party).
+          <Button title={anyFree ? t('property.no_room_fits') : t('results.sold_out')} onPress={() => undefined} disabled />
         )}
       </StickyFooter>
+
+      {/* Change the stay without leaving the hotel. */}
+      <Modal visible={editDates} animationType="slide" onRequestClose={() => setEditDates(false)}>
+        <DatesSheet
+          today={today}
+          start={p.in}
+          end={p.out}
+          onClose={() => setEditDates(false)}
+          onDone={(s, e) => { setEditDates(false); if (s !== p.in || e !== p.out) router.setParams({ in: s, out: e }); }}
+        />
+      </Modal>
+      <GuestsSheet visible={editGuests} value={party} onChange={setParty} onClose={closeGuests} />
     </View>
   );
 }

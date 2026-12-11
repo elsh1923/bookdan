@@ -11,8 +11,9 @@ export const optionKey = (o: Pick<RoomOption, 'meal' | 'refundable'>) => `${o.me
 /**
  * The ways to book one room, as radio rows: "Room only" or "Room with breakfast", each with free cancellation or non-refundable
  * (cheaper). Every row shows its price per night; the chosen one is highlighted.
+ * When the nights of the stay cost different amounts (ratesVary), the price shown is the average night, and says so.
  */
-export function RoomOptionPicker({ options, value, currency, onChange }: { options: RoomOption[]; value: string; currency: Currency; onChange: (o: RoomOption) => void }) {
+export function RoomOptionPicker({ options, value, currency, ratesVary = false, onChange }: { options: RoomOption[]; value: string; currency: Currency; ratesVary?: boolean; onChange: (o: RoomOption) => void }) {
   useDisplay((st) => st.version); // redraw when the display currency changes
   const { t } = useTranslation();
   return (
@@ -39,7 +40,7 @@ export function RoomOptionPicker({ options, value, currency, onChange }: { optio
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <T variant="h3" color={colors.primaryInk}>{price(o.price_santim, currency)}</T>
-              <T variant="label" color={colors.muted}>{t('common.per_night')}</T>
+              <T variant="label" color={colors.muted}>{t(ratesVary ? 'property.rates_vary_avg' : 'common.per_night')}</T>
             </View>
           </Pressable>
         );
