@@ -114,3 +114,27 @@ func TestProductionStartUpFromTheEnvironmentRefusesAMinimumVersionWithoutALink(t
 		})
 	}
 }
+
+func TestGoogleClientIDsAreOptionalButMustBeGoogleOnes(t *testing.T) {
+	ok := safeProduction()
+	ok.GoogleClientIDs = []string{"123-web.apps.googleusercontent.com", "123-android.apps.googleusercontent.com"}
+	bad := safeProduction()
+	bad.GoogleClientIDs = []string{"123-web.apps.googleusercontent.com", "GOCSPX-not-a-client-id"}
+	for name, c := range map[string]struct {
+		cfg     Config
+		wantErr bool
+	}{
+		"production without Google sign-in": {safeProduction(), false},
+		"production with Google client IDs": {ok, false},
+		"production with a secret pasted":   {bad, true},
+		"development with anything":         {Config{Env: "development", GoogleClientIDs: []string{"x"}}, false},
+	} {
+		if err := c.cfg.Validate(); (err != nil) != c.wantErr || (err != nil && !strings.Contains(err.Error(), "GOOGLE_CLIENT_IDS")) {
+			t.Errorf("%s: err=%v, wantErr=%v", name, err, c.wantErr)
+		}
+	}
+	t.Setenv("GOOGLE_CLIENT_IDS", " 1-a.apps.googleusercontent.com, ,2-B.apps.googleusercontent.com ")
+	if got := Load().GoogleClientIDs; len(got) != 2 || got[0] != "1-a.apps.googleusercontent.com" || got[1] != "2-B.apps.googleusercontent.com" {
+		t.Errorf("GOOGLE_CLIENT_IDS is split on commas, trimmed, case kept: %q", got)
+	}
+}

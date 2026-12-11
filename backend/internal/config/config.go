@@ -76,6 +76,9 @@ type Config struct {
 	MinAppVersionGuest   string
 	MinAppVersionPartner string
 	GuestAppURL          string
+	// GoogleClientIDs are the OAuth client IDs (web, Android, iOS) whose Google ID tokens "Continue with Google" accepts: a token's audience must
+	// be one of them. Empty = Google sign-in is off (the endpoint answers that it is not available); never required, also not in production.
+	GoogleClientIDs []string
 	// IDRetentionDays is how many days after check-out a hotel keeps the full ID number of a guest before it is erased (the type and the last
 	// four characters stay). 0 = never erased. How long the law requires is the owner's decision (docs/design.md, DECISION 5).
 	IDRetentionDays int
@@ -140,6 +143,7 @@ func Load() Config {
 		MinAppVersionGuest:   get("MIN_APP_VERSION_GUEST", ""),
 		MinAppVersionPartner: get("MIN_APP_VERSION_PARTNER", ""),
 		GuestAppURL:          get("GUEST_APP_URL", ""),
+		GoogleClientIDs:      splitKeepCase(get("GOOGLE_CLIENT_IDS", "")),
 		IDRetentionDays:      atoi(get("ID_RETENTION_DAYS", "0")),
 		RateReadPerMin:       atoi(get("RATE_LIMIT_READ_PER_MIN", "0")),
 		OTPMaxPerIP:          atoi(get("OTP_MAX_PER_IP", "30")),
@@ -250,6 +254,13 @@ func (c Config) Validate() error {
 	if c.MinAppVersionPartner != "" && !isHTTPSURL(c.PartnerAppURL) {
 		problems = append(problems, "PARTNER_APP_URL must be an https download link (the Play Store page) when MIN_APP_VERSION_PARTNER is set")
 	}
+	// A client ID that is not a Google one is a pasting mistake (a secret, a project number): Google sign-in would silently never work.
+	for _, id := range c.GoogleClientIDs {
+		if !strings.HasSuffix(id, ".apps.googleusercontent.com") {
+			problems = append(problems, "GOOGLE_CLIENT_IDS must be OAuth client IDs ending in .apps.googleusercontent.com")
+			break
+		}
+	}
 	if len(problems) == 0 {
 		return nil
 	}
@@ -284,6 +295,17 @@ func splitList(v string) []string {
 	var out []string
 	for _, p := range strings.Split(v, ",") {
 		if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// splitKeepCase is splitList without lower-casing (for IDs that are matched exactly).
+func splitKeepCase(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
 			out = append(out, p)
 		}
 	}
