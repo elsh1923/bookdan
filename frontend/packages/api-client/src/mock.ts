@@ -34,6 +34,10 @@ import { createMockAuth, MOCK_OTP } from './mockAuth';
 import { SEED } from './seed';
 import { ApiError, type Api, type CreateQuoteParams, type GetPropertyParams, type SearchParams } from './types';
 
+// The demo hotels' check-in and check-out times (Addis Ababa time): the hotel page, quotes, bookings and the refund deadline all use them.
+const MOCK_CHECK_IN = '12:00';
+const MOCK_CHECK_OUT = '11:00';
+
 const PAGE_SIZE = 5;
 const HOLD_MS = 15 * 60_000;
 const QUOTE_MS = 10 * 60_000;
@@ -211,9 +215,11 @@ export function createMockApi(opts: MockOptions = {}): Api {
     if (status === 'HELD' && now - r.created >= r.holdMs) status = 'EXPIRED';
     if (status === 'PAID_AWAITING_HOTEL' && r.paid_at && now - r.paid_at >= CONFIRM_AFTER_MS) status = 'CONFIRMED';
     r.b = { ...r.b, status };
-    // The cancellation rules, as the server applies them: free until 48 hours before check-in (12:00 Addis time), nothing after.
+    // The cancellation rules, as the server applies them: free until 48 hours before the hotel's check-in time (Addis time; 12:00 when
+    // unknown), nothing after.
     const paid = r.b.payment_method && r.b.payment_method !== 'pay_at_hotel' && (status === 'PAID_AWAITING_HOTEL' || status === 'CONFIRMED') ? r.b.total_santim : 0;
-    const checkInAt = Date.parse(`${r.b.check_in}T12:00:00+03:00`);
+    const hotelTime = /^\d{2}:\d{2}$/.test(r.b.check_in_time ?? '') ? r.b.check_in_time : '12:00';
+    const checkInAt = Date.parse(`${r.b.check_in}T${hotelTime}:00+03:00`);
     const until = checkInAt - 48 * 3_600_000;
     const cancellable = (status === 'PAID_AWAITING_HOTEL' || status === 'CONFIRMED') && now < checkInAt;
     // A non-refundable booking gets nothing back once the hotel has confirmed it.
@@ -294,7 +300,7 @@ export function createMockApi(opts: MockOptions = {}): Api {
       const q = QuoteSchema.parse({
         id: `q_${++seq}_${Date.now().toString(36)}`,
         property_id: s.id, property_name: s.name,
-        room_type_id: room.id, room_name: room.name,
+        room_type_id: room.id, room_name: room.name, check_in_time: MOCK_CHECK_IN, check_out_time: MOCK_CHECK_OUT,
         check_in: p.check_in, check_out: p.check_out, nights, guests: p.guests, rooms, rooms_available: available,
         nightly_santim: option.price_santim, ...priced, currency: room.currency,
         // The demo rooms cost the same every night; the real server prices each night on its own (weekend, season, special dates).
@@ -531,6 +537,7 @@ export function createMockApi(opts: MockOptions = {}): Api {
         status: 'HELD',
         property_id: s.id, property_name: s.name, property_phone: s.phone, address: s.address,
         room_name: q.room_name, check_in: q.check_in, check_out: q.check_out, nights: q.nights, guests: q.guests, rooms: q.rooms,
+        check_in_time: MOCK_CHECK_IN, check_out_time: MOCK_CHECK_OUT,
         guest_name, total_santim: q.total_santim, currency: q.currency,
         meal: q.meal, refundable: q.refundable, coupon_code: q.coupon_code, discount_santim: q.discount_santim,
         children: q.children, special_requests: special_requests?.trim() || null, booked_for_other: !!booked_for_other, guest_phone: guest_phone?.trim() || null,
@@ -696,7 +703,7 @@ export function createMockApi(opts: MockOptions = {}): Api {
       const s = SEED.find((x) => x.id === id);
       if (!s) throw new ApiError('NOT_FOUND', 'Property not found');
       return PropertyDetailSchema.parse({
-        property: { ...toItem(s), description: s.description, phone: s.phone, address: s.address, house_rules: s.house_rules, photos: s.photos, check_in_time: '12:00', check_out_time: '11:00' },
+        property: { ...toItem(s), description: s.description, phone: s.phone, address: s.address, house_rules: s.house_rules, photos: s.photos, check_in_time: MOCK_CHECK_IN, check_out_time: MOCK_CHECK_OUT },
         room_types: s.rooms.map((r) => ({ ...r, options: roomOptions(r), stay_rates_vary: false })), // demo rooms cost the same every night
         reviews: s.reviews,
         rating_summary: summarize(s.reviews),

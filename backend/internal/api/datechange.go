@@ -126,11 +126,11 @@ func repriceBooking(ctx context.Context, tx pgx.Tx, bookingID, oldIn, oldOut, ne
 }
 
 // canChangeDates says whether a booking can be moved now (the price check happens when the guest picks dates).
-func (s *Server) canChangeDates(status string, checkIn time.Time, refundable bool, coupon *string, changes int) bool {
+func (s *Server) canChangeDates(status string, checkIn time.Time, hotelCheckIn string, refundable bool, coupon *string, changes int) bool {
 	if status != "CONFIRMED" || !refundable || coupon != nil || changes >= 1 {
 		return false
 	}
-	_, until := cancelWindow(checkIn)
+	_, until := cancelWindow(checkIn, hotelCheckIn)
 	return !s.now().After(until)
 }
 
@@ -139,6 +139,7 @@ func (s *Server) canChangeDates(status string, checkIn time.Time, refundable boo
 // movingBooking is a booking that a guest wants to move, read under a lock.
 type movingBooking struct {
 	ID, Code, Status, RoomType, Meal, Currency     string
+	CheckInTime                                    string // the hotel's check-in time, HH:MM
 	OldIn, OldOut                                  time.Time
 	Rooms, Changes                                 int
 	Refundable                                     bool
@@ -175,10 +176,11 @@ func (s *Server) loadMoving(ctx context.Context, tx pgx.Tx, id, uid string) (mov
 	var m movingBooking
 	err := tx.QueryRow(ctx, `SELECT b.id, b.code, b.status, b.room_type_id, b.check_in, b.check_out, b.rooms, b.refundable, b.meal, b.currency, cp.code, b.date_changes,
 			b.base_santim, b.service_santim, b.vat_santim, b.total_santim, b.deposit_santim, b.balance_due_santim,
-			coalesce((SELECT sum(p.amount_santim) FROM payments p WHERE p.booking_id = b.id AND p.status = 'succeeded'), 0)::bigint
+			coalesce((SELECT sum(p.amount_santim) FROM payments p WHERE p.booking_id = b.id AND p.status = 'succeeded'), 0)::bigint,
+			coalesce((SELECT to_char(pr.check_in_time, 'HH24:MI') FROM properties pr WHERE pr.id = b.property_id), '')
 		FROM bookings b LEFT JOIN coupons cp ON cp.id = b.coupon_id WHERE b.id = $1 AND b.user_id = $2 FOR UPDATE OF b`, id, uid).
 		Scan(&m.ID, &m.Code, &m.Status, &m.RoomType, &m.OldIn, &m.OldOut, &m.Rooms, &m.Refundable, &m.Meal, &m.Currency, &m.Coupon, &m.Changes,
-			&m.Base, &m.Service, &m.VAT, &m.Total, &m.Deposit, &m.BalanceDue, &m.Paid)
+			&m.Base, &m.Service, &m.VAT, &m.Total, &m.Deposit, &m.BalanceDue, &m.Paid, &m.CheckInTime)
 	if err == pgx.ErrNoRows || isBadUUID(err) {
 		return m, errNotFound
 	}
@@ -202,7 +204,7 @@ func (s *Server) loadMoving(ctx context.Context, tx pgx.Tx, id, uid string) (mov
 	if pending {
 		return m, fail(http.StatusConflict, "CHANGE_PENDING", "A change of dates is already waiting for its payment. Pay it, or cancel it first.")
 	}
-	if _, until := cancelWindow(m.OldIn); s.now().After(until) {
+	if _, until := cancelWindow(m.OldIn, m.CheckInTime); s.now().After(until) {
 		return m, fail(http.StatusConflict, "CHANGE_TOO_LATE", "Dates can be changed until 48 hours before check-in. After that, contact the hotel.")
 	}
 	return m, nil
@@ -225,7 +227,7 @@ func (s *Server) planDateChange(ctx context.Context, tx pgx.Tx, m movingBooking,
 		return plan, fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "These are the dates you already have")
 	}
 	newIn, _ := time.Parse("2006-01-02", in)
-	if _, until := cancelWindow(newIn); s.now().After(until) {
+	if _, until := cancelWindow(newIn, m.CheckInTime); s.now().After(until) {
 		return plan, fail(http.StatusConflict, "NEW_DATES_TOO_SOON", "The new check-in must be more than 48 hours away.")
 	}
 	p, err := s.priceStay(ctx, tx, m.RoomType, in, out, m.Rooms, rateOption{Meal: m.Meal, Refundable: m.Refundable}, nil)

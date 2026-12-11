@@ -448,7 +448,7 @@ func (s *Server) scanBooking(row pgx.Row) (bookingOut, error) {
 		b.PropertyPhone = "" // shown once the hotel has confirmed the booking
 	}
 	b.CheckIn, b.CheckOut = pgDate(in), pgDate(out)
-	b.CanChangeDates = s.canChangeDates(b.Status, in, b.Refundable, b.CouponCode, changes)
+	b.CanChangeDates = s.canChangeDates(b.Status, in, b.CheckInTime, b.Refundable, b.CouponCode, changes)
 	if origIn != nil && origOut != nil {
 		oi, oo := pgDate(*origIn), pgDate(*origOut)
 		b.OriginalCheckIn, b.OriginalCheckOut = &oi, &oo
@@ -479,7 +479,7 @@ func (s *Server) scanBooking(row pgx.Row) (bookingOut, error) {
 		b.CanCancel, b.RefundIfCancelled = true, paid
 	}
 	// What cancelling would do right now (the server decides; the app only shows it).
-	_, until := cancelWindow(in)
+	_, until := cancelWindow(in, b.CheckInTime)
 	if open := s.now().Before(cancelDeadline(out)); open && (b.Status == "PAID_AWAITING_HOTEL" || b.Status == "CONFIRMED") {
 		b.CanCancel = true
 		// A non-refundable booking gets nothing back once the hotel has confirmed it (before that, everything).

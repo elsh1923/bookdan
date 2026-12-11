@@ -15,18 +15,23 @@ import (
 
 // Cancellation rules (decided by the owner):
 //   - before the hotel has answered, the guest can cancel and gets everything back;
-//   - once the hotel has confirmed, a full refund until 48 hours before check-in, nothing after that;
+//   - once the hotel has confirmed, a full refund until 48 hours before check-in (the hotel's own check-in time), nothing after that;
 //   - a guest the hotel has not checked in yet can still cancel after check-in time, until the check-in window closes (06:00 on the check-out day);
 //     with no refund, because the refund stops 48 hours before check-in. Once the hotel has checked the guest in, or the stay is over, there is no cancel;
 //   - a booking paid at the hotel has no deposit, so there is nothing to refund.
 const (
 	freeCancelBeforeCheckIn = 48 * time.Hour
-	checkInHour             = 12 // Addis Ababa time
+	defaultCheckInTime      = "12:00" // Addis Ababa time, when a hotel's own check-in time is unknown
 )
 
-// cancelWindow returns the moment check-in starts (UTC) and the last moment a cancellation is still refunded.
-func cancelWindow(checkIn time.Time) (checkInAt, fullRefundUntil time.Time) {
-	checkInAt = time.Date(checkIn.Year(), checkIn.Month(), checkIn.Day(), checkInHour, 0, 0, 0, time.UTC).Add(-3 * time.Hour)
+// cancelWindow returns the moment check-in starts (UTC) at the hotel's check-in time ("HH:MM" Addis Ababa time, properties.check_in_time) and
+// the last moment a cancellation is still refunded. The checkout, the booking screen and the refund itself all use this one moment.
+func cancelWindow(checkIn time.Time, hotelCheckIn string) (checkInAt, fullRefundUntil time.Time) {
+	at, err := time.Parse("15:04", hotelCheckIn)
+	if err != nil {
+		at, _ = time.Parse("15:04", defaultCheckInTime)
+	}
+	checkInAt = time.Date(checkIn.Year(), checkIn.Month(), checkIn.Day(), at.Hour(), at.Minute(), 0, 0, time.UTC).Add(-3 * time.Hour)
 	return checkInAt, checkInAt.Add(-freeCancelBeforeCheckIn)
 }
 
@@ -46,12 +51,13 @@ func unbookRooms(ctx context.Context, tx pgx.Tx, roomTypeID, in, out string, roo
 func (s *Server) cancelBooking(w http.ResponseWriter, r *http.Request) error {
 	id, uid, ctx := chi.URLParam(r, "id"), claimsFrom(r).Sub, r.Context()
 	err := s.tx(ctx, func(tx pgx.Tx) error {
-		var status, roomType, cur string
+		var status, roomType, cur, hotelCheckIn string
 		var in, out time.Time
 		var rooms int
 		var refundable bool
-		err := tx.QueryRow(ctx, `SELECT status, room_type_id, check_in, check_out, rooms, currency, refundable FROM bookings WHERE id = $1 AND user_id = $2 FOR UPDATE`, id, uid).
-			Scan(&status, &roomType, &in, &out, &rooms, &cur, &refundable)
+		err := tx.QueryRow(ctx, `SELECT b.status, b.room_type_id, b.check_in, b.check_out, b.rooms, b.currency, b.refundable, coalesce(to_char(p.check_in_time, 'HH24:MI'), '')
+			FROM bookings b JOIN properties p ON p.id = b.property_id WHERE b.id = $1 AND b.user_id = $2 FOR UPDATE OF b`, id, uid).
+			Scan(&status, &roomType, &in, &out, &rooms, &cur, &refundable, &hotelCheckIn)
 		if err == pgx.ErrNoRows || isBadUUID(err) {
 			return errNotFound
 		}
@@ -62,7 +68,7 @@ func (s *Server) cancelBooking(w http.ResponseWriter, r *http.Request) error {
 			return fail(http.StatusConflict, codeInvalidState, "This booking cannot be cancelled")
 		}
 		now := s.now()
-		_, until := cancelWindow(in)
+		_, until := cancelWindow(in, hotelCheckIn)
 		// A guest whose hotel cannot host them may always cancel, and is refunded in full. Otherwise cancelling stays possible until the guest is
 		// checked in (a CHECKED_IN booking is not in the list above) or the check-in window has closed.
 		if status != "NEEDS_RELOCATION" && !now.Before(cancelDeadline(out)) {

@@ -9,7 +9,9 @@ import (
 func TestTheQuoteShowsTheServiceCharge(t *testing.T) {
 	ctx := context.Background()
 	before := loadPricing(t)
-	t.Cleanup(func() { _, _ = pool.Exec(ctx, `UPDATE pricing_config SET service_bps = $1 WHERE id = 1`, before.service) })
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `UPDATE pricing_config SET service_bps = $1 WHERE id = 1`, before.service)
+	})
 
 	guest := newClient(t, "guest")
 	guest.signIn("email", uniqueEmail("service"))
