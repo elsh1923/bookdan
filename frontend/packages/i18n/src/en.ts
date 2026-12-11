@@ -1115,6 +1115,7 @@ const en = {
     delete_title: 'Delete your account?',
     delete_body: 'This closes your account and removes your saved details, ID number, phone numbers on bookings and review texts. It cannot be undone. Records of your past bookings and payments are kept, as the law and the hotels require.',
     delete_confirm: 'Delete',
+    delete_failed: 'We could not delete your account. Please try again.',
     delete_active: 'You have a booking that is not finished. Cancel it, or wait until the stay is over, then delete your account.',
     sign_out_others: 'Sign out of all other devices',
     sign_out_others_sub: 'Ends your sessions on other phones and browsers',

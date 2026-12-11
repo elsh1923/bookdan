@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { Redirect, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
 import { useTranslation } from '@bookdan/i18n';
 import { maskId } from '@bookdan/domain';
@@ -54,6 +54,7 @@ export default function Account() {
   // Set while signing out, so the screen does not send the guest to sign-in on its way out.
   const [leaving, setLeaving] = useState(false);
   // The answer to "Sign out of all other devices": how many were signed out, or what went wrong.
+  const [deleteError, setDeleteError] = useState<string | null>(null); // why closing the account did not work, under its row
   const [others, setOthers] = useState<{ busy: boolean; done: string | null; error: string | null }>({ busy: false, done: null, error: null });
 
   if (leaving) return null;
@@ -96,25 +97,32 @@ export default function Account() {
       },
     });
 
-  // Closing the account is permanent, so it asks twice: a plain question, then the explanation of what goes and what stays.
-  const askDelete = () =>
-    Alert.alert(t('account.delete_title'), t('account.delete_body'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('account.delete_confirm'),
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.deleteAccount();
-            setLeaving(true);
-            await signOutAndWipe();
-            close(); // back to the Profile tab underneath, which now offers to sign in
-          } catch (e) {
-            Alert.alert(t('account.delete_title'), e instanceof ApiError && e.code === 'ACTIVE_BOOKINGS' ? t('account.delete_active') : t('results.error_body'));
-          }
-        },
+  // Closing the account is permanent, so it asks first and says what goes and what stays. confirmAction, not Alert.alert: on the web
+  // Alert shows nothing, so the tap did nothing there. For the same reason a failure is shown on the screen, under the row.
+  const askDelete = () => {
+    setDeleteError(null);
+    confirmAction({
+      title: t('account.delete_title'),
+      body: t('account.delete_body'),
+      confirm: t('account.delete_confirm'),
+      cancel: t('common.cancel'),
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await api.deleteAccount();
+          setLeaving(true);
+          await signOutAndWipe();
+          close(); // back to the Profile tab underneath, which now offers to sign in
+        } catch (e) {
+          setDeleteError(
+            e instanceof ApiError && e.code === 'ACTIVE_BOOKINGS' ? t('account.delete_active')
+              : e instanceof ApiError && e.code === 'NETWORK' ? t('results.offline_body')
+              : t('account.delete_failed'),
+          );
+        }
       },
-    ]);
+    });
+  };
 
   const details = profile.data ? `${t(`idType.${profile.data.id_type}`)} ${maskId(profile.data.id_last4)}` : t('profile.add_id');
   const version = Constants.expoConfig?.version;
@@ -143,6 +151,7 @@ export default function Account() {
         <View style={[{ marginTop: spacing.xl, borderRadius: radius.lg, backgroundColor: colors.surface, overflow: 'hidden' }, shadow.card]}>
           <Row icon="trash-outline" title={t('account.delete')} onPress={askDelete} danger last />
         </View>
+        {deleteError ? <T accessibilityLiveRegion="polite" color={colors.danger} style={{ marginTop: spacing.sm }}>✕ {deleteError}</T> : null}
 
         <View style={{ marginTop: spacing.xl, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg, alignItems: 'center' }}>
           <Pressable accessibilityRole="link" onPress={() => Linking.openURL(publicSiteUrl + '/privacy')}><T variant="small" color={colors.muted} style={{ textDecorationLine: 'underline' }}>{t('account.privacy_link')}</T></Pressable>
