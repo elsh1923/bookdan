@@ -120,7 +120,7 @@
 "4","Guest app","Currency","Profile, Currency","Y10","Read the note about exchange rates.","The rate source is named; if rates are missing the app says so.","",""
 "4","Guest app","Currency","Profile, Currency","Z17","General checks for this page.","Phone Back button works. Amharic text complete. Largest text size: nothing cut off. Airplane mode: clear message. Loading shows, no endless spinner.","",""
 "5","Guest app","Search","Home, search card","D1","Tap the place box and type part of a hotel name, an area or a city.","Suggestions appear as you type: landmarks, areas, cities and hotels. Tapping a hotel opens it directly.","",""
-"5","Guest app","Search","Home, search card","D2","Type a landmark (for example a well-known square) and search.","Hotels within about 3 km of the landmark are listed, with the distance (""0.4 km to ..."").","",""
+"5","Guest app","Search","Home, search card","D2","Type a landmark (for example a well-known square) and search.","Hotels within about 5 km of the landmark are listed, closest first, with the distance (""0.4 km to ..."").","",""
 "5","Guest app","Search","Home, search card","D3","Tap ""Use my location"" and allow location.","Results are sorted nearest first with ""x km from you"". If you refuse: ""Allow location to find hotels near you, or type a place instead.""","",""
 "5","Guest app","Search","Home, search card","D4","Open the date picker. Try picking a past day, then a stay longer than 30 nights.","Past days cannot be picked. A stay over 30 nights shows ""A stay can be up to 30 nights."" In Amharic each day also shows its Ethiopian date.","",""
 "5","Guest app","Search","Home, search card","D5","Pick check-in then check-out, tap Done.","The search card shows both dates and the number of nights.","",""

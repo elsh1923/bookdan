@@ -74,6 +74,9 @@ type searchItem struct {
 	description, phone, address string
 	houseRules                  []byte
 	matched                     bool
+	// nearMatchM is the distance to the closest landmark the guest's words name (nil when the words name none): with the
+	// recommended sort, hotels found through a landmark are listed closest first.
+	nearMatchM *int
 }
 
 // placeRef is a landmark and how far it is.
@@ -119,6 +122,37 @@ func nearLandmarks(ls []landmark, lat, lng float64, maxM, limit int) []placeRef 
 		out = out[:limit]
 	}
 	return out
+}
+
+// landmarkSearchRadiusM is how far from a landmark the guest names a hotel may be and still be found. 5 km rather than 3: in
+// Hawassa and Bahir Dar the landmarks are lakes and parks with the hotels spread along the shore, often 3 to 5 km from the
+// landmark's point; in Addis Ababa the closest hotels are still listed first, so the wider circle only adds to the end of the list.
+const landmarkSearchRadiusM = 5000
+
+// matchingLandmarks returns the landmarks whose English or Amharic name contains the guest's words (already lower case), as the
+// search query matches them.
+func matchingLandmarks(ls []landmark, needle string) []landmark {
+	if needle == "" {
+		return nil
+	}
+	var out []landmark
+	for _, l := range ls {
+		if strings.Contains(strings.ToLower(l.name), needle) || strings.Contains(strings.ToLower(l.nameAm), needle) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// nearestM is the distance from a point to the closest of the landmarks (nil when there are none).
+func nearestM(ls []landmark, lat, lng float64) *int {
+	var best *int
+	for _, l := range ls {
+		if d := distanceM(lat, lng, l.lat, l.lng); best == nil || d < *best {
+			best = &d
+		}
+	}
+	return best
 }
 
 type roomType struct {
@@ -299,11 +333,11 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 		offset = 0
 	}
 
-	// Every hotel that matches the words (name, area, city, and with PostGIS a landmark within 3 km). Type, amenities, price and
+	// Every hotel that matches the words (name, area, city, and with PostGIS a landmark within landmarkSearchRadiusM). Type, amenities, price and
 	// rating are applied below, after prices are known, so sorting and paging by price are exact and the filter counts can be shown.
 	near := ""
 	if s.postgis {
-		near = ` OR EXISTS (SELECT 1 FROM landmarks l WHERE (lower(l.name) LIKE '%' || $1 || '%' OR lower(coalesce(l.name_am, '')) LIKE '%' || $1 || '%') AND ST_DWithin(l.location, p.location, 3000))`
+		near = ` OR EXISTS (SELECT 1 FROM landmarks l WHERE (lower(l.name) LIKE '%' || $1 || '%' OR lower(coalesce(l.name_am, '')) LIKE '%' || $1 || '%') AND ST_DWithin(l.location, p.location, ` + strconv.Itoa(landmarkSearchRadiusM) + `))`
 	}
 	lat, lng := s.latLng("p.location")
 	rows, err := s.pool.Query(r.Context(), `
@@ -366,6 +400,10 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	var named []landmark // the landmarks the words name: only the recommended sort ranks by them
+	if plan.sort == "recommended" {
+		named = matchingLandmarks(marks, plan.needle)
+	}
 	for i := range all {
 		it := &all[i]
 		fillAvailability(it, rts[it.ID], guests, rooms)
@@ -381,6 +419,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 		if near := nearLandmarks(marks, it.Lat, it.Lng, 15000, 1); len(near) > 0 {
 			it.Landmark = &near[0]
 		}
+		it.nearMatchM = nearestM(named, it.Lat, it.Lng)
 		// The counts next to each filter describe what the words found, so they stay put while the guest ticks boxes.
 		facets.Types[it.Type]++
 		for _, a := range it.Amenities {
@@ -507,9 +546,12 @@ func (p searchPlan) order(items []searchItem) {
 			if a.DistanceM != nil && b.DistanceM != nil && *a.DistanceM != *b.DistanceM {
 				return *a.DistanceM < *b.DistanceM
 			}
-		default: // recommended: the ones the words name first, then the best rated
+		default: // recommended: the ones the words name first; then those found near a landmark the words name, closest first; then the best rated
 			if a.matched != b.matched {
 				return a.matched
+			}
+			if !a.matched && a.nearMatchM != nil && b.nearMatchM != nil && *a.nearMatchM != *b.nearMatchM {
+				return *a.nearMatchM < *b.nearMatchM
 			}
 			if ra, rb := ratingOr0(a), ratingOr0(b); ra != rb {
 				return ra > rb

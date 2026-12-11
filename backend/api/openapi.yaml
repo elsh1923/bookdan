@@ -63,6 +63,8 @@ paths:
         whole stay has available=false ("sold out for these dates"). On the first page, other_dates lists up to 10 such hotels with up to
         3 stays each (windows: nearby dates or part of the stay) that the hotel can sell; nothing is held by a suggestion.
         Without dates, hotels come back with a "from" price for tonight and dates_known=false: no claim is made about rooms.
+        q matches a hotel's name, area or city, and (with PostGIS) hotels within 5 km of a landmark whose English or Amharic name it matches.
+        With sort=recommended (the default), hotels the words name come first, then those found through a landmark, closest first.
         Reads and bookings are rate-limited per address (429 TOO_MANY_REQUESTS with Retry-After): 600 and 60 a minute by default in production.
       responses: { "200": { description: OK }, "400": { description: Bad dates or party size }, "429": { description: Too many requests } }
   /properties/{id}:

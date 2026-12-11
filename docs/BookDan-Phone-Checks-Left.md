@@ -38,7 +38,7 @@
 
 | ID | What to do on the phone |
 |---|---|
-| D2 | **Most important.** Search "Meskel Square", then "Bole Airport", on the live server. Hotels within about 3 km are listed with the distance ("0.4 km to ..."). These are popular places, so they must not say "No stays found". |
+| D2 | **Most important.** Search "Meskel Square", then "Bole Airport", on the live server. Hotels within about 5 km are listed, closest first with the distance ("0.4 km to ..."). These are popular places, so they must not say "No stays found". |
 | F3, Y16 | On a hotel page tap Share and send it to yourself: the message has the hotel name, area and rating. |
 | F6, Y20 | Tap "Open in Maps": the maps app opens at the hotel. |
 | HX2 | Open the full-screen photos and swipe through every one. All load, and closing returns to the page. |

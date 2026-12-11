@@ -180,7 +180,7 @@ Rows marked **[Wait]** need time to pass (15 minutes for most). Start them, then
 | ID | What to do | What you should see | P/F/S |
 |---|---|---|---|
 | D1 | Tap the place box and type part of a hotel name, an area or a city. | Suggestions appear as you type: landmarks, areas, cities and hotels. Tapping a hotel opens it directly. | ☐ |
-| D2 | Type a landmark (for example a well-known square) and search. | Hotels within about 3 km of the landmark are listed, with the distance ("0.4 km to ..."). | ☐ |
+| D2 | Type a landmark (for example a well-known square) and search. | Hotels within about 5 km of the landmark are listed, closest first, with the distance ("0.4 km to ..."). | ☐ |
 | D3 | Tap "Use my location" and allow location. | Results are sorted nearest first with "x km from you". If you refuse: "Allow location to find hotels near you, or type a place instead." | ☐ |
 | D4 | Open the date picker. Try picking a past day, then a stay longer than 30 nights. | Past days cannot be picked. A stay over 30 nights shows "A stay can be up to 30 nights." In Amharic each day also shows its Ethiopian date. | ☐ |
 | D5 | Pick check-in then check-out, tap Done. | The search card shows both dates and the number of nights. | ☐ |

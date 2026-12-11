@@ -61,7 +61,7 @@ Home / Search ──> Hotel page ──> Checkout (3 steps) ──> Booking scre
 
 | Step | What happens | Status |
 |---|---|---|
-| **Search** | By name, area, city, or *near a landmark* (PostGIS, 3 km); filters by type and amenities; party size and number of rooms; shows price and "available". 12 per page. | Done |
+| **Search** | By name, area, city, or *near a landmark* (PostGIS, 5 km, closest first); filters by type and amenities; party size and number of rooms; shows price and "available". 12 per page. | Done |
 | **Map view** | Placeholder screen | Not built |
 | **Hotel page** | Details, rooms with live "rooms left", house rules, reviews list, call button | Done |
 | **Photos** | Uploaded in the admin page, resized, shown in search and on the hotel page; a hotel without photos still shows a coloured placeholder | **Done** |
