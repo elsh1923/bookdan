@@ -155,6 +155,7 @@ func (s *Server) Routes(root chi.Router) {
 			r.Post("/me/identities/confirm", s.h(s.linkConfirm))
 			r.Post("/me/identities/google", s.h(s.linkGoogle))
 			r.Put("/me/password", s.h(s.setPassword))
+			r.Post("/me/sessions/revoke-others", s.h(s.revokeOtherSessions))
 			r.Get("/me/saved", s.h(s.listSaved))
 			r.Post("/me/saved/sync", s.h(s.syncSaved))
 			r.Put("/me/saved/{propertyId}", s.h(s.saveProperty))
@@ -169,6 +170,7 @@ func (s *Server) Routes(root chi.Router) {
 		r.Route("/partner", func(r chi.Router) {
 			r.Use(s.authenticate("partner"))
 			r.Put("/devices/push-token", s.h(s.registerPushToken("partner")))
+			r.Post("/sessions/revoke-others", s.h(s.revokeOtherSessions))
 			r.Get("/alert-preferences", s.h(s.partnerAlertPrefs))
 			r.Put("/alert-preferences/{id}", s.h(s.partnerSetAlertPrefs))
 

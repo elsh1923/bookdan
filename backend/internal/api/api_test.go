@@ -17,6 +17,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,8 +101,11 @@ type client struct {
 	cooldown bool
 }
 
+// clients numbers each test client: clients made in the same instant (the Windows clock is coarse) still get their own device.
+var clients atomic.Int64
+
 func newClient(t *testing.T, appName string) *client {
-	return &client{t: t, appName: appName, deviceID: fmt.Sprintf("device-%s-%d", appName, time.Now().UnixNano())}
+	return &client{t: t, appName: appName, deviceID: fmt.Sprintf("device-%s-%d-%d", appName, time.Now().UnixNano(), clients.Add(1))}
 }
 
 type resp struct {

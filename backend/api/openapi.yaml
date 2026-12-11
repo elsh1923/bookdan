@@ -223,6 +223,14 @@ paths:
         Body: { "new_password", "current_password"? }. A first password needs no current one (being signed in proves the account); changing
         one does (403 WRONG_PASSWORD; five wrong ones lock it for 15 minutes, 429). Rules as /auth/password/register. Answer as GET /me/identities.
       responses: { "200": { description: Saved }, "403": { description: WRONG_PASSWORD } }
+  /me/sessions/revoke-others:
+    post:
+      summary: Sign out of all other devices
+      description: |
+        Ends every session of the account except the one making the request: refresh tokens of the other devices are revoked, the devices
+        themselves too (their access tokens stop working at once) and their push tokens are removed. This covers the account's devices in both
+        apps. Response { revoked } (how many devices were signed out). The hotel app has the same at /partner/sessions/revoke-others.
+      responses: { "200": { description: Signed out elsewhere } }
   /me/identities/google:
     post:
       summary: Link a Google account to the signed-in guest account
