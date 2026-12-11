@@ -10,6 +10,6 @@
     "guest": "npm run start -w guest",
     "partner": "npm run start -w partner",
     "typecheck": "npm run typecheck -w guest && npm run typecheck -w partner",
-    "test": "node --test packages/domain/src/domain.test.ts"
+    "test": "node --import ./scripts/ts-register.mjs --test packages/domain/src/domain.test.ts packages/api-client/src/mock.test.ts"
   }
 }

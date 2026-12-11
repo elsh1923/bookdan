@@ -28,7 +28,7 @@ import {
   type Identity,
 } from '@bookdan/domain';
 import { z } from 'zod';
-import { ApiError, type Api, type AuthApi, type PartnerApi, type SearchParams, type Tokens } from './types';
+import { ApiError, type Api, type AuthApi, type PartnerApi, type SearchParams, type SignIn, type Tokens } from './types';
 
 /**
  * The real client: the same Api and PartnerApi contracts as the mocks, over HTTP to the Go backend (backend/api/openapi.yaml).
@@ -46,6 +46,21 @@ export interface HttpOptions {
   appVersion?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+}
+
+/** A sign-in answer: tokens, who signed in (the Google email for Google), and the account's other sign-in methods. */
+const SignInBody = z.object({
+  token: z.string(),
+  refresh_token: z.string(),
+  identity: z.object({ type: z.enum(['phone', 'email']), value: z.string() }).optional(),
+  has_password: z.boolean().default(false),
+  google_linked: z.boolean().default(false),
+});
+
+function signIn(r: z.infer<typeof SignInBody>, fallback?: Identity): SignIn {
+  const identity = r.identity ?? fallback;
+  if (!identity) throw new ApiError('SERVER', 'The server did not say who signed in');
+  return { token: r.token, refresh_token: r.refresh_token, identity, has_password: r.has_password, google_linked: r.google_linked };
 }
 
 const ErrorBody = z.object({ error: z.object({ code: z.string(), message: z.string(), request_id: z.string().optional(), details: z.unknown().optional() }) });
@@ -117,10 +132,26 @@ function createCore(o: HttpOptions) {
       await request('POST', '/auth/otp/request', null, { type: identity.type, value: identity.value }, {}, 30_000);
     },
     async verifyOtp(identity, code) {
-      const r = await request('POST', '/auth/otp/verify', z.object({ token: z.string(), refresh_token: z.string() }), {
-        type: identity.type, value: identity.value, code,
-      });
-      return { token: r.token, refresh_token: r.refresh_token, identity };
+      const r = await request('POST', '/auth/otp/verify', SignInBody, { type: identity.type, value: identity.value, code });
+      return signIn(r, identity);
+    },
+    async signInWithGoogle(idToken) {
+      return signIn(await request('POST', '/auth/google', SignInBody, { id_token: idToken }));
+    },
+    async loginWithPassword(identity, password) {
+      const r = await request('POST', '/auth/password/login', SignInBody, { type: identity.type, value: identity.value, password });
+      return signIn(r, identity);
+    },
+    async registerWithPassword(identity, code, password) {
+      const r = await request('POST', '/auth/password/register', SignInBody, { type: identity.type, value: identity.value, code, password });
+      return signIn(r, identity);
+    },
+    async resetPassword(identity, code, newPassword) {
+      await request('POST', '/auth/password/reset', null, { type: identity.type, value: identity.value, code, new_password: newPassword });
+    },
+    async logoutOtherDevices() {
+      const path = o.app === 'partner' ? '/partner/sessions/revoke-others' : '/me/sessions/revoke-others';
+      return request('POST', path, z.object({ revoked: z.number().int() }));
     },
     async refresh(refreshToken): Promise<Tokens> {
       const r = await request('POST', '/auth/refresh', z.object({ token: z.string(), refresh_token: z.string() }), { refresh_token: refreshToken });
@@ -195,6 +226,8 @@ export function createHttpApi(options: HttpOptions): Api {
     getProfile: async () => (await request('GET', '/me/profile', ProfileEnvelope)).profile,
     getLoyalty: () => request('GET', '/me/loyalty', LoyaltySchema),
     getIdentities: () => request('GET', '/me/identities', MyIdentitiesSchema),
+    setPassword: (change) => request('PUT', '/me/password', MyIdentitiesSchema, change),
+    linkGoogle: (idToken) => request('POST', '/me/identities/google', MyIdentitiesSchema, { id_token: idToken }),
     sendLinkCode: async (identity) => {
       await request('POST', '/me/identities/code', null, { type: identity.type, value: identity.value }, {}, 30_000);
     },

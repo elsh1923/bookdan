@@ -196,7 +196,10 @@ export const QuoteSchema = z.object({
   rooms_available: z.number().int().default(1),
   /** The price of one room for the first night (see night_prices when nights cost different amounts). */
   nightly_santim: z.number().int(),
+  /** Rooms plus the service charge, before VAT. */
   subtotal_santim: z.number().int(),
+  /** The service charge on its own (already inside subtotal_santim). Older servers do not send it: 0. */
+  service_santim: z.number().int().default(0),
   vat_santim: z.number().int(),
   total_santim: z.number().int(),
   currency: CurrencySchema,
@@ -433,6 +436,10 @@ export const MyIdentitiesSchema = z.object({
   phone_available: z.boolean(),
   /** Set on the answer to confirming a code: true when another account of the same person was merged into this one. */
   merged: z.boolean().optional(),
+  /** The account can also sign in with a password / with Google. google_available is false when the server has Google sign-in off. */
+  has_password: z.boolean().default(false),
+  google_linked: z.boolean().default(false),
+  google_available: z.boolean().default(false),
 });
 export type MyIdentities = z.infer<typeof MyIdentitiesSchema>;
 

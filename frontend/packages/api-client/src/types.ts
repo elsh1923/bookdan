@@ -91,13 +91,40 @@ export interface Tokens {
   refresh_token: string;
 }
 
+/** A finished sign-in: the tokens, who signed in, and which other ways the account has to sign in (so the app can offer to add them). */
+export interface SignIn extends Tokens {
+  identity: Identity;
+  has_password: boolean;
+  google_linked: boolean;
+}
+
 /** Sign-in and session calls, the same for guests and hotel staff. */
 export interface AuthApi {
   /** Sets the bearer token used by the calls below (null on sign-out). */
   setToken(token: string | null): void;
   /** Sends a one-time code by SMS (phone) or email. */
   requestOtp(identity: Identity): Promise<void>;
-  verifyOtp(identity: Identity, code: string): Promise<Tokens & { identity: Identity }>;
+  verifyOtp(identity: Identity, code: string): Promise<SignIn>;
+  /**
+   * Continue with Google: idToken is the ID token Google gave the app; the server checks it with Google. The guest app creates an account
+   * when there is none; the hotel app admits only hotel staff (NOT_STAFF). Fails with GOOGLE_SIGNIN_OFF when the server has no Google
+   * client ids, INVALID_GOOGLE_TOKEN, GOOGLE_EMAIL_UNVERIFIED and IDENTITY_IN_USE (the email belongs to an account tied to another Google account).
+   */
+  signInWithGoogle(idToken: string): Promise<SignIn>;
+  /**
+   * Signs in with a password. A wrong password, an unknown address and an account without a password all fail with INVALID_CREDENTIALS;
+   * five wrong passwords lock the address for 15 minutes (TOO_MANY_REQUESTS).
+   */
+  loginWithPassword(identity: Identity, password: string): Promise<SignIn>;
+  /**
+   * Signs up (or adds a first password) with a code from requestOtp, which proves the address is the person's. Fails with INVALID_OTP,
+   * WEAK_PASSWORD (see passwordProblem) and PASSWORD_EXISTS (sign in, or reset it).
+   */
+  registerWithPassword(identity: Identity, code: string, password: string): Promise<SignIn>;
+  /** Forgot password: a code from requestOtp sets a new one and signs the account out everywhere. Fails with INVALID_OTP, WEAK_PASSWORD, NO_ACCOUNT. */
+  resetPassword(identity: Identity, code: string, newPassword: string): Promise<void>;
+  /** Signs the account out on every other phone and browser (this one stays signed in). Returns how many were signed out. */
+  logoutOtherDevices(): Promise<{ revoked: number }>;
   /** Trades a refresh token for a new access token. Fails with UNAUTHENTICATED when it is no longer valid. */
   refresh(refreshToken: string): Promise<Tokens>;
   /** Ends the session on the server (all its refresh tokens, and alerts to this phone). Best effort: the app signs out locally anyway. */
@@ -159,6 +186,10 @@ export interface Api extends AuthApi {
    * would be merged) until the guest agrees: call again with merge true and the same code.
    */
   confirmLink(identity: Identity, code: string, merge: boolean): Promise<MyIdentities>;
+  /** Sets a first password (no current one needed) or changes it (current_password required, else WRONG_PASSWORD). Returns the sign-in methods. */
+  setPassword(change: { new_password: string; current_password?: string }): Promise<MyIdentities>;
+  /** Links the guest's Google account, so Continue with Google opens this account. Fails with IDENTITY_IN_USE and ALREADY_HAS_IDENTITY. */
+  linkGoogle(idToken: string): Promise<MyIdentities>;
   /** Saves the guest's name, ID and nationality. Fails with INVALID_ID for a number that cannot be an ID. */
   saveProfile(input: GuestProfileInput): Promise<GuestProfile>;
   /** Removes the guest's saved ID details. */
@@ -328,17 +359,24 @@ export interface PartnerApi extends AuthApi {
 }
 
 /** Stable error shape from the backend: code, message, request_id, details. */
+export type ApiErrorCode =
+  | 'NETWORK' | 'NOT_FOUND' | 'SERVER' | 'UNAUTHENTICATED' | 'INVALID_PHONE' | 'INVALID_EMAIL' | 'INVALID_OTP'
+  | 'SOLD_OUT' | 'QUOTE_EXPIRED' | 'HOLD_EXPIRED' | 'IDEMPOTENCY_MISMATCH' | 'VOUCHER_NOT_READY' | 'PAYMENT_FAILED' | 'DEADLINE_PASSED' | 'INVALID_STATE' | 'INVALID_ID' | 'GONE' | 'PROFILE_INCOMPLETE'
+  | 'TOO_MANY_REQUESTS' | 'INVALID_CREDENTIALS' | 'WEAK_PASSWORD' | 'WRONG_PASSWORD' | 'PASSWORD_EXISTS' | 'NO_ACCOUNT'
+  | 'GOOGLE_SIGNIN_OFF' | 'INVALID_GOOGLE_TOKEN' | 'GOOGLE_EMAIL_UNVERIFIED' | 'GOOGLE_UNAVAILABLE' | 'IDENTITY_IN_USE' | 'ALREADY_HAS_IDENTITY'
+  | (string & {});
+
+// Written without constructor parameter properties, so Node's type stripping can load it in the unit tests.
 export class ApiError extends Error {
-  constructor(
-    public code:
-      | 'NETWORK' | 'NOT_FOUND' | 'SERVER' | 'UNAUTHENTICATED' | 'INVALID_PHONE' | 'INVALID_EMAIL' | 'INVALID_OTP'
-      | 'SOLD_OUT' | 'QUOTE_EXPIRED' | 'HOLD_EXPIRED' | 'IDEMPOTENCY_MISMATCH' | 'VOUCHER_NOT_READY' | 'PAYMENT_FAILED' | 'DEADLINE_PASSED' | 'INVALID_STATE' | 'INVALID_ID' | 'GONE' | 'PROFILE_INCOMPLETE'
-      | (string & {}),
-    message: string,
-    public request_id?: string,
-    /** Facts the server sends beside some errors, for the app to word in the person's language. */
-    public details?: unknown,
-  ) {
+  code: ApiErrorCode;
+  request_id?: string;
+  /** Facts the server sends beside some errors, for the app to word in the person's language. */
+  details?: unknown;
+
+  constructor(code: ApiErrorCode, message: string, request_id?: string, details?: unknown) {
     super(message);
+    this.code = code;
+    this.request_id = request_id;
+    this.details = details;
   }
 }

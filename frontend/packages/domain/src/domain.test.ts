@@ -5,7 +5,8 @@ import { addDays, nightsBetween, holdRemainingMs } from './dates.ts';
 import { isoToEthiopian } from './ethiopianCalendar.ts';
 import { convertEtb, etb, formatMoney } from './money.ts';
 import { b64urlDecode, b64urlEncode, decodeVoucherPayload, encodeVoucherToken, newIdempotencyKey } from './voucher.ts';
-import { DateChangeQuoteSchema, QuoteSchema, VoucherSchema } from './schemas.ts';
+import { DateChangeQuoteSchema, MyIdentitiesSchema, QuoteSchema, VoucherSchema } from './schemas.ts';
+import { OTP_COOLDOWN_MS, passwordProblem, resendWaitSeconds, retryAfterSeconds, safeNext } from './auth.ts';
 import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisplayCurrency } from './currencies.ts';
 import { normalizeEmail } from './identity.ts';
 import { isOlderVersion, parseVersion } from './version.ts';
@@ -734,4 +735,57 @@ test('the alias table: every place has an Amharic spelling and no spelling belon
       seen.set(k, group[0]);
     }
   }
+});
+
+test('passwords: 8 to 72 characters in UTF-8 (Amharic letters count three), not only spaces — as the server checks', () => {
+  assert.equal(passwordProblem('a good one'), null);
+  assert.equal(passwordProblem('short12'), 'too_short');
+  assert.equal(passwordProblem('        '), 'blank');
+  assert.equal(passwordProblem(''), 'blank');
+  assert.equal(passwordProblem('a'.repeat(72)), null);
+  assert.equal(passwordProblem('a'.repeat(73)), 'too_long');
+  assert.equal(passwordProblem('ሀ'.repeat(24)), null); // 72 bytes
+  assert.equal(passwordProblem('ሀ'.repeat(25)), 'too_long'); // 75 bytes
+  assert.equal(passwordProblem('ሰላም'.repeat(3)), null); // 9 letters, 27 bytes
+  assert.equal(passwordProblem('ሰላምሰላም'), 'too_short'); // 6 letters, though 18 bytes
+});
+
+test('the resend countdown: 30 seconds after a code, whole seconds, never negative', () => {
+  assert.equal(OTP_COOLDOWN_MS, 30_000);
+  assert.equal(resendWaitSeconds(null, 1_000), 0);
+  assert.equal(resendWaitSeconds(0, 0), 30);
+  assert.equal(resendWaitSeconds(0, 1), 30); // 29.999 s shows as 30
+  assert.equal(resendWaitSeconds(0, 2_500), 28);
+  assert.equal(resendWaitSeconds(0, 30_000), 0);
+  assert.equal(resendWaitSeconds(0, 90_000), 0);
+  assert.equal(resendWaitSeconds(0, 10_000, 45_000), 35);
+  // The server's own figure, when it sends one.
+  assert.equal(retryAfterSeconds({ retry_after_seconds: 28 }), 28);
+  assert.equal(retryAfterSeconds({ retry_after_seconds: 2.2 }), 3);
+  for (const bad of [undefined, null, 'x', {}, { retry_after_seconds: 0 }, { retry_after_seconds: '5' }, { retry_after_seconds: Infinity }]) {
+    assert.equal(retryAfterSeconds(bad), null);
+  }
+});
+
+test('after sign-in only a path inside the app is followed', () => {
+  assert.equal(safeNext('/booking/123'), '/booking/123');
+  assert.equal(safeNext('/checkout?room=1&guests=2'), '/checkout?room=1&guests=2');
+  for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', 'booking/1', '', ' /booking/1', '/a b', undefined, null, 42, ['/x']]) {
+    assert.equal(safeNext(bad), null, String(bad));
+  }
+});
+
+test('a quote carries the service charge; identities carry the other sign-in methods (older servers: defaults)', () => {
+  const base = {
+    id: 'q1', property_id: 'p', property_name: 'P', room_type_id: 'r', room_name: 'R', check_in: '2027-02-03', check_out: '2027-02-05', nights: 2, guests: 2,
+    nightly_santim: 200_000, subtotal_santim: 460_000, vat_santim: 69_000, total_santim: 529_000, currency: 'ETB', pay_at_hotel: false, server_time: '2027-01-01T00:00:00Z',
+  };
+  assert.equal(QuoteSchema.parse(base).service_santim, 0);
+  const q = QuoteSchema.parse({ ...base, service_santim: 60_000 });
+  assert.equal(q.service_santim, 60_000);
+  assert.equal(q.subtotal_santim - q.service_santim, 400_000); // the rooms
+  const old = MyIdentitiesSchema.parse({ email: 'a@b.co', phone: null, phone_available: true });
+  assert.deepEqual([old.has_password, old.google_linked, old.google_available], [false, false, false]);
+  const now = MyIdentitiesSchema.parse({ email: 'a@b.co', phone: null, phone_available: true, has_password: true, google_linked: true, google_available: true });
+  assert.deepEqual([now.has_password, now.google_linked, now.google_available], [true, true, true]);
 });

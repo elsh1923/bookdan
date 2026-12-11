@@ -141,6 +141,8 @@ export interface MockOptions {
   failWith?: 'network' | 'server' | null;
   /** Keeps the mock's bookings across app restarts, so a demo can survive the app being killed. */
   store?: MockStore;
+  /** The wait between two codes for one address (default 30 seconds, as on the server). */
+  otpCooldownMs?: number;
 }
 
 interface Row {
@@ -204,9 +206,15 @@ export function createMockApi(opts: MockOptions = {}): Api {
   }
 
   // ---- sign-in, expiring tokens and refresh are shared with the partner mock
-  const auth = createMockAuth({ accessTtlMs: opts.accessTtlMs, gate });
+  const auth = createMockAuth({ accessTtlMs: opts.accessTtlMs, gate, otpCooldownMs: opts.otpCooldownMs });
   const identityOf = auth.identityOf;
   const linkedExtra: { email: string | null; phone: string | null } = { email: null, phone: null }; // sign-in methods added in the demo
+  const identitiesOf = (me: string) => ({
+    email: me.includes('@') ? me : linkedExtra.email,
+    phone: me.includes('@') ? linkedExtra.phone : me,
+    phone_available: true,
+    ...auth.methodsOf(me),
+  });
 
   // Status is derived from time on every read, the way the server would report it.
   function view(r: Row): Booking {
@@ -318,8 +326,19 @@ export function createMockApi(opts: MockOptions = {}): Api {
     // Sign-in methods (simulated): only the one the person signed in with, plus whatever they add. A mock account is never merged.
     async getIdentities() {
       await gate();
+      return identitiesOf(identityOf());
+    },
+    async setPassword(change) {
+      await gate();
       const me = identityOf();
-      return { email: me.includes('@') ? me : linkedExtra.email, phone: me.includes('@') ? linkedExtra.phone : me, phone_available: true };
+      auth.setPassword(me, change);
+      return identitiesOf(me);
+    },
+    async linkGoogle(idToken) {
+      await gate();
+      const me = identityOf();
+      auth.linkGoogle(me, idToken);
+      return identitiesOf(me);
     },
     async sendLinkCode(identity) {
       await gate();
@@ -330,8 +349,7 @@ export function createMockApi(opts: MockOptions = {}): Api {
       if (code !== MOCK_OTP) throw new ApiError('INVALID_OTP', 'Wrong code');
       if (identity.type === 'email') linkedExtra.email = identity.value;
       else linkedExtra.phone = identity.value;
-      const me = identityOf();
-      return { email: me.includes('@') ? me : linkedExtra.email, phone: me.includes('@') ? linkedExtra.phone : me, phone_available: true, merged: false };
+      return { ...identitiesOf(identityOf()), merged: false };
     },
 
     async getLoyalty() {
