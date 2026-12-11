@@ -4,7 +4,7 @@ import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { addDays, nightsBetween, todayAddis, type Suggestion } from '@bookdan/domain';
+import { nightsBetween, searchInitial, todayAddis, type Suggestion } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Button, Chip, ScreenHeader, T, colors, fonts, radius, shadow, spacing } from '@bookdan/ui';
 import { api } from '../src/api';
@@ -106,14 +106,17 @@ export default function SearchSheet() {
   const weekdays = t('weekdays.short', { returnObjects: true }) as unknown as string[];
   const lang = i18n.language === 'am' ? 'am' : 'en';
 
-  // Defaults: tonight plus one, two adults, one room.
+  // Opened from Results or a hotel page, the screen starts with that search (checked: no past or impossible dates or counts).
+  // Opened fresh: tonight plus one, two adults, one room.
+  const params = useLocalSearchParams<{ gps?: string; q?: string; in?: string; out?: string; guests?: string; adults?: string; children?: string; rooms?: string }>();
   const today = useMemo(() => todayAddis(), []);
-  const [q, setQ] = useState('');
-  const [checkIn, setCheckIn] = useState(today);
-  const [checkOut, setCheckOut] = useState(addDays(today, 1));
-  const [adults, setAdults] = useState(2);
-  const [children, setChildren] = useState(0);
-  const [rooms, setRooms] = useState(1);
+  const [initial] = useState(() => searchInitial(params, today));
+  const [q, setQ] = useState(initial.q);
+  const [checkIn, setCheckIn] = useState(initial.checkIn);
+  const [checkOut, setCheckOut] = useState(initial.checkOut);
+  const [adults, setAdults] = useState(initial.adults);
+  const [children, setChildren] = useState(initial.children);
+  const [rooms, setRooms] = useState(initial.rooms);
   const [pickDates, setPickDates] = useState(false);
   const [pickGuests, setPickGuests] = useState(false);
   const [pickPlace, setPickPlace] = useState(false);
@@ -125,7 +128,7 @@ export default function SearchSheet() {
   const suggest = useQuery({ queryKey: ['suggest', debouncedQ], queryFn: () => api.suggest(debouncedQ), staleTime: 5 * 60_000, retry: false });
   const name = (s: Suggestion) => (lang === 'am' && s.text_am ? s.text_am : s.text);
 
-  const stay = { in: checkIn, out: checkOut, guests: String(guests), children: String(children), rooms: String(rooms) };
+  const stay = { in: checkIn, out: checkOut, guests: String(guests), adults: String(adults), children: String(children), rooms: String(rooms) };
   const go = (query: string) => {
     addRecent(query);
     setPickPlace(false);
@@ -161,7 +164,7 @@ export default function SearchSheet() {
   };
 
   // Home's "Use my location" button opens this screen and asks straight away, once.
-  const { gps } = useLocalSearchParams<{ gps?: string }>();
+  const { gps } = params;
   const asked = useRef(false);
   useEffect(() => {
     if (gps !== '1' || asked.current) return;
@@ -172,7 +175,10 @@ export default function SearchSheet() {
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const typed = debouncedQ.length > 0;
   const popular = !typed ? (suggest.data ?? []).map(name) : [];
-  const roomsLine = `${t('common.room', { count: rooms })}, ${t('search.adults', { count: adults })} & ${t('search.children', { count: children })}`;
+  // "1 room · 2 adults", with the children only when there are some.
+  const roomsLine = [t('common.room', { count: rooms }), t('search.adults', { count: adults }), children > 0 ? t('search.children', { count: children }) : null]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>

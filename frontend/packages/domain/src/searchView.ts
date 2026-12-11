@@ -1,4 +1,5 @@
 // Small pure rules behind the guest search screens (results list, map), kept here so they can be tested without React Native.
+import { addDays, nightsBetween } from './dates.ts';
 import type { SearchItem } from './schemas';
 
 /** The hotels that get a price pin on the map: a known position, a room free for the stay, and a real price.
@@ -39,6 +40,29 @@ export function searchEditParams(p: SearchRouteParams): Required<SearchRoutePara
     children: String(children),
     rooms: String(rooms),
   };
+}
+
+/** The Search screen's limits, the same as its date picker and counters. */
+export const SEARCH_LIMITS = { maxNights: 30, maxRooms: 9, maxAdults: 20, maxChildren: 10 } as const;
+
+const isIsoDate = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && addDays(v, 0) === v;
+
+export interface SearchInitial { q: string; checkIn: string; checkOut: string; adults: number; children: number; rooms: number }
+
+/** What the Search screen starts with when it is opened with route params (from Results or a hotel page), checked so a bad or old link
+ *  cannot set a past check-in, a check-out before it, a stay over the limit, or counts the counters could never reach.
+ *  Without params it is tonight for one night, two adults, one room. */
+export function searchInitial(p: SearchRouteParams, today: string): SearchInitial {
+  // Rooms are capped first, so "at least one adult per room" works from the capped number.
+  const e = searchEditParams({ ...p, rooms: String(Math.min(count(p.rooms, 1) ?? 1, SEARCH_LIMITS.maxRooms)) });
+  const checkIn = isIsoDate(p.in) && p.in >= today ? p.in : today;
+  const out = isIsoDate(p.out) ? p.out : '';
+  const nights = out ? nightsBetween(checkIn, out) : 0;
+  const checkOut = nights >= 1 && nights <= SEARCH_LIMITS.maxNights ? out : addDays(checkIn, 1);
+  const rooms = Math.min(Number(e.rooms), SEARCH_LIMITS.maxRooms);
+  const adults = Math.min(Math.max(Number(e.adults), rooms), SEARCH_LIMITS.maxAdults);
+  const children = Math.min(Number(e.children), SEARCH_LIMITS.maxChildren);
+  return { q: e.q, checkIn, checkOut, adults, children, rooms };
 }
 
 /** What the map page told the app: a hotel was tapped, the map is showing, or it could not load (offline when the phone says so). */
