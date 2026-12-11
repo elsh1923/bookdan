@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Booking } from '@bookdan/domain';
-import { todayAddis } from '@bookdan/domain';
+import { formatCountdown, heldTimeLeftMs, todayAddis } from '@bookdan/domain';
 import { splitBookings } from '../../src/bookingHistory';
 import { useTranslation } from '@bookdan/i18n';
 import { Chip, EmptyState, PressableScale, Reveal, Skeleton, T, colors, radius, shadow, spacing } from '@bookdan/ui';
@@ -32,6 +32,15 @@ export default function Bookings() {
   const token = useAuth((s) => s.token);
   const query = useBookings(!!token);
   const months = i18n.t('months.short', { returnObjects: true }) as unknown as string[];
+  // A booking waiting for payment shows its time left, counted from the server's clock; tick only while there is one.
+  const anyHeld = (query.data ?? []).some((b) => b.status === 'HELD' && b.hold_expires_at);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!anyHeld) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [anyHeld]);
+  const heldLeft = (b: Booking) => heldTimeLeftMs(b, now - query.dataUpdatedAt);
   // Vouchers are kept until the stay ends, then removed.
   useEffect(() => {
     if (query.data) pruneVouchers(query.data).catch(() => undefined);
@@ -96,14 +105,26 @@ export default function Bookings() {
           ListEmptyComponent={
             <EmptyState icon="🎫" title={emptyText[tab].title} body={emptyText[tab].body} actionLabel={tab === 'upcoming' ? t('bookings.find') : undefined} onAction={tab === 'upcoming' ? () => router.navigate('/') : undefined} />
           }
-          renderItem={({ item: b, index }) => (
+          extraData={now}
+          renderItem={({ item: b, index }) => {
+            const left = heldLeft(b);
+            const needsPayment = left !== null && left > 0; // still on hold: the guest has to finish paying
+            return (
             <Reveal index={index}>
             <PressableScale
               accessibilityRole="button"
+              accessibilityHint={needsPayment ? t('bookings.action_needed') : undefined}
               onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } })}
               scaleTo={0.98}
-              style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.md, borderWidth: 1, borderColor: colors.line }, shadow.card]}
+              style={[{ backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.md, borderWidth: needsPayment ? 1.5 : 1, borderColor: needsPayment ? colors.primary : colors.line }, shadow.card]}
             >
+              {needsPayment ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md, paddingHorizontal: spacing.sm, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: left < 120_000 ? colors.warningSoft : colors.primarySoft }}>
+                  <Ionicons name="timer-outline" size={16} color={left < 120_000 ? colors.warning : colors.primaryInk} />
+                  <T variant="small" color={left < 120_000 ? colors.warning : colors.primaryInk} style={{ flex: 1 }}>{t('bookings.action_needed')}</T>
+                  <T variant="small" color={left < 120_000 ? colors.warning : colors.primaryInk} style={{ fontVariant: ['tabular-nums'] }}>{t('bookings.expires_in', { time: formatCountdown(left) })}</T>
+                </View>
+              ) : null}
               <View style={{ flexDirection: 'row', gap: spacing.md }}>
                 {/* The check-in date as a small tile: day on top, month under it. */}
                 <View style={{ width: 62, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.sm }}>
@@ -128,7 +149,8 @@ export default function Bookings() {
               </View>
             </PressableScale>
             </Reveal>
-          )}
+            );
+          }}
         />
       )}
     </SafeAreaView>

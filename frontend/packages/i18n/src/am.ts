@@ -3,6 +3,9 @@ import type { Resources } from './en';
 // First draft. A native speaker must review before launch (spec section 11).
 const am: Resources = {
   common: {
+    copy: 'ቅዳ',
+    copied: 'ተቀድቷል',
+    copy_hold: 'ለመቅዳት ጽሑፉን ተጭነው ይያዙ።',
     from_time: 'ከ {{time}}',
     until_time: 'እስከ {{time}}',
     taxes_extra: '+ ግብር በክፍያ ጊዜ',
@@ -347,6 +350,8 @@ const am: Resources = {
   },
   bookings: {
     title: 'ቦታ ማስያዣዎቼ',
+    action_needed: 'እርምጃ ያስፈልጋል፦ ክፍያውን ያጠናቅቁ',
+    expires_in: 'በ{{time}} ውስጥ ያበቃል',
     upcoming: 'የሚመጡ',
     past: 'ያለፉ ቆይታዎች',
     completed: 'የተጠናቀቁ',
@@ -516,6 +521,7 @@ const am: Resources = {
   },
   booking: {
     meal_line: 'ምግብ',
+    hotel_phone: 'የሆቴል ስልክ',
     policy_line: 'መሰረዝ',
     coupon_row: 'ኩፖን {{code}}',
     part_refunded: 'አስቀድሞ የተመለሰልዎት',
@@ -1004,6 +1010,7 @@ const am: Resources = {
   },
   change: {
     button: 'ቀናትን ቀይር',
+    rules: 'ቀኖቹን አንድ ጊዜ፣ ከመግቢያ 48 ሰዓት በፊት እስከሆነ ድረስ መቀየር ይችላሉ።',
     title: 'ቀናትዎን ይቀይሩ',
     hint: 'አዲሱን የመግቢያ እና የመውጫ ቀን ይምረጡ። አዲሶቹ ቀናት የተለየ ዋጋ ካላቸው፣ ከማረጋገጥዎ በፊት ያዩታል።',
     see_price: 'ዋጋውን እይ',

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
 import { useTranslation } from '@bookdan/i18n';
-import { Badge, Button, ScreenHeader, T, colors, radius, spacing } from '@bookdan/ui';
+import { Badge, Button, EmptyState, ScreenHeader, T, colors, radius, spacing } from '@bookdan/ui';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { Field } from '../../src/Field';
@@ -48,7 +48,9 @@ export default function SupportThread() {
           backLabel={t('common.back')}
           right={ticket ? <Badge tone={statusTone(ticket.status)} label={t(`support.status_${ticket.status}`)} /> : null}
         />
-        {!ticket ? (
+        {!ticket && q.isError ? (
+          <EmptyState icon="⚠️" title={t('support.title')} body={t('support.load_failed')} actionLabel={t('common.retry')} onAction={() => q.refetch()} />
+        ) : !ticket ? (
           <ActivityIndicator style={{ marginTop: spacing.xxl }} color={colors.primary} />
         ) : (
           <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">

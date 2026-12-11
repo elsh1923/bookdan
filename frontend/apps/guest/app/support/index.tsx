@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Redirect, useRouter } from 'expo-router';
-import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useTranslation } from '@bookdan/i18n';
 import { Badge, Button, EmptyState, ScreenHeader, T, colors, radius, spacing } from '@bookdan/ui';
 import { api } from '../../src/api';
@@ -25,6 +25,7 @@ export default function SupportList() {
           data={list.data ?? []}
           keyExtractor={(x) => x.id}
           contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}
+          refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => list.refetch()} tintColor={colors.primary} colors={[colors.primary]} />}
           ListHeaderComponent={<Button icon="add" title={t('support.new_request')} onPress={() => router.push('/support/new')} />}
           ListEmptyComponent={list.isError
             ? <EmptyState icon="⚠️" title={t('support.title')} body={t('support.load_failed')} actionLabel={t('common.retry')} onAction={() => list.refetch()} />

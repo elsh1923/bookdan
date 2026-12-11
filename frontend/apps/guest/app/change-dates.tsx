@@ -6,7 +6,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
 import { nightsBetween, todayAddis, type DateChangeQuote } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
-import { Button, ScreenHeader, T, colors, radius, spacing } from '@bookdan/ui';
+import { Button, EmptyState, ScreenHeader, T, colors, radius, spacing } from '@bookdan/ui';
 import { api } from '../src/api';
 import { useAuth } from '../src/auth';
 import { DateRangePicker } from '../src/DateRangePicker';
@@ -102,7 +102,9 @@ export default function ChangeDates() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScreenHeader compact title={t('change.title')} onBack={close} backLabel={t('common.cancel')} backIcon="close" />
-      {!b ? (
+      {!b && booking.isError ? (
+        <EmptyState icon="⚠️" title={t('results.error_title')} body={t('results.error_body')} actionLabel={t('common.retry')} onAction={() => booking.refetch()} />
+      ) : !b ? (
         <ActivityIndicator style={{ marginTop: spacing.xxl }} color={colors.primary} />
       ) : quote ? (
         <View style={{ flex: 1, padding: spacing.lg }}>
@@ -139,6 +141,10 @@ export default function ChangeDates() {
           <T variant="small" color={colors.muted} style={{ paddingHorizontal: spacing.lg, marginTop: spacing.xs }}>
             {b.property_name} · {shortDate(b.check_in, months)} – {shortDate(b.check_out, months)}
           </T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.lg, marginTop: spacing.xs }}>
+            <Ionicons name="information-circle-outline" size={16} color={colors.inkSoft} />
+            <T variant="small" color={colors.inkSoft} style={{ flex: 1 }}>{t('change.rules')}</T>
+          </View>
           <View style={{ flex: 1, marginTop: spacing.sm }}>
             <DateRangePicker start={s} end={e} today={todayAddis()} onChange={(a, z) => { setS(a); setE(z); setLong(false); setError(null); }} onTooLong={() => setLong(true)} />
           </View>

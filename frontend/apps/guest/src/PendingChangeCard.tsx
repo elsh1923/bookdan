@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
-import { formatCountdown, type Booking } from '@bookdan/domain';
+import { formatCountdown, pendingChangeLeftMs, type Booking } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { useRouter } from 'expo-router';
 import { Button, T, colors, radius, spacing } from '@bookdan/ui';
@@ -13,9 +13,10 @@ import { openGateway, savePendingPayment } from './payment';
 /**
  * Shown while a change of dates waits for the payment of the difference. The booking is still on its old dates; the new nights are held for a few minutes.
  * The guest can pay (the same page if it is still open, a new one after a failure) or keep the old dates. The booking screen polls, so it moves by itself
- * as soon as the payment arrives.
+ * as soon as the payment arrives. The time left counts from the server's clock (receivedAt: when this answer arrived), so a phone whose clock
+ * is wrong still shows the right time.
  */
-export function PendingChangeCard({ booking, months, onChanged }: { booking: Booking; months: string[]; onChanged: (b: Booking) => void }) {
+export function PendingChangeCard({ booking, receivedAt, months, onChanged }: { booking: Booking; receivedAt: number; months: string[]; onChanged: (b: Booking) => void }) {
   useDisplay((st) => st.version); // redraw when the display currency changes
   const { t } = useTranslation();
   const router = useRouter();
@@ -28,7 +29,7 @@ export function PendingChangeCard({ booking, months, onChanged }: { booking: Boo
     return () => clearInterval(timer);
   }, []);
   if (!pc) return null;
-  const left = Math.max(0, Date.parse(pc.expires_at) - now);
+  const left = pendingChangeLeftMs(booking, now - receivedAt) ?? 0;
 
   async function pay() {
     if (!pc) return;

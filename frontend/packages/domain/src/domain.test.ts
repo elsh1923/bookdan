@@ -15,7 +15,7 @@ import { mergeSaved } from './saved.ts';
 import { PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, isAwaitingAnswer, sortInbox } from './partner.ts';
 import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
 import { BookingGuestSchema, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
-import { bookingTabIndicator, isPaymentInFlight, isStillChanging, shouldResumeOnLaunch } from './booking.ts';
+import { bookingTabIndicator, heldTimeLeftMs, isPaymentInFlight, isStillChanging, pendingChangeLeftMs, shouldResumeOnLaunch } from './booking.ts';
 import { formatCountdown, nightRuns, normalizeEthiopianPhone, priceStay, quoteNightPrices, roomCharge } from './pricing.ts';
 import { enqueueCheckin, judgeVoucher, settleQueue, verifyVoucherToken } from './offlineCheckin.ts';
 import { amenitiesFromParam, rankForHome } from './homeRank.ts';
@@ -831,4 +831,23 @@ test('quoteLines: never invents a discount the server did not give', () => {
   const l = quoteLines({ nightly_santim: 100_000, nights: 2, rooms: 1, subtotal_santim: 180_000, vat_santim: 27_000, total_santim: 207_000, discount_santim: 0 });
   assert.equal(l.discount_santim, 0);
   assert.equal(l.rooms_santim, 180_000);
+});
+
+// Countdowns use the server's clock, so a phone whose clock is wrong still shows the right time left.
+test('heldTimeLeftMs: counts from server_time, not the phone clock', () => {
+  const b = { status: 'HELD' as const, hold_expires_at: '2027-01-01T10:15:00Z', server_time: '2027-01-01T10:00:00Z' };
+  assert.equal(heldTimeLeftMs(b, 0), 15 * 60_000);
+  assert.equal(heldTimeLeftMs(b, 60_000), 14 * 60_000);
+  assert.equal(heldTimeLeftMs(b, 20 * 60_000), 0); // never negative
+});
+
+test('heldTimeLeftMs: null when the booking is not waiting for payment', () => {
+  assert.equal(heldTimeLeftMs({ status: 'CONFIRMED', hold_expires_at: '2027-01-01T10:15:00Z', server_time: '2027-01-01T10:00:00Z' }, 0), null);
+  assert.equal(heldTimeLeftMs({ status: 'HELD', hold_expires_at: null, server_time: '2027-01-01T10:00:00Z' }, 0), null);
+});
+
+test('pendingChangeLeftMs: the date-change hold counts from the server clock too', () => {
+  const server_time = '2027-01-01T10:00:00Z';
+  assert.equal(pendingChangeLeftMs({ server_time, pending_date_change: { expires_at: '2027-01-01T10:10:00Z' } }, 30_000), 9.5 * 60_000);
+  assert.equal(pendingChangeLeftMs({ server_time, pending_date_change: null }, 0), null);
 });

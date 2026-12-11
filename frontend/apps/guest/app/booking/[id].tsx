@@ -1,15 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
-import { formatCountdown, holdRemainingMs, shouldResumeOnLaunch, type Booking, type PaymentMethod } from '@bookdan/domain';
+import { formatCountdown, heldTimeLeftMs, shouldResumeOnLaunch, type Booking, type PaymentMethod } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Badge, Button, EmptyState, Pop, Reveal, ScreenHeader, T, colors, fonts, radius, shadow, spacing } from '@bookdan/ui';
 import { api, isMockApi } from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { CancelCard } from '../../src/CancelCard';
+import { CopyLine } from '../../src/CopyLine';
 import { PendingChangeCard } from '../../src/PendingChangeCard';
 import { NotifyMeCard } from '../../src/NotifyMeCard';
 import { ReviewCard } from '../../src/ReviewCard';
@@ -29,8 +30,8 @@ function useHoldRemaining(b: Booking | undefined, receivedAt: number) {
     const id = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(id);
   }, []);
-  if (!b?.hold_expires_at) return null;
-  return holdRemainingMs(b.hold_expires_at, b.server_time, Date.now() - receivedAt);
+  if (!b) return null;
+  return heldTimeLeftMs(b, Date.now() - receivedAt);
 }
 
 function Line({ label, value }: { label: string; value: string }) {
@@ -77,6 +78,15 @@ export default function BookingScreen() {
   // Coming back from the payment page: ask the server right away instead of waiting for the next poll.
   const { refetch } = query;
   useFocusEffect(useCallback(() => { refetch(); }, [refetch]));
+  // When the 15 minutes run out, ask the server once (it expires the hold) instead of waiting for the next poll. Once per hold.
+  const askedAtExpiry = useRef<string | null>(null);
+  const holdKey = query.data?.hold_expires_at ?? null;
+  const timeUp = remaining === 0;
+  useEffect(() => {
+    if (!timeUp || !holdKey || askedAtExpiry.current === holdKey) return;
+    askedAtExpiry.current = holdKey;
+    refetch();
+  }, [timeUp, holdKey, refetch]);
   const confirmed = query.data?.status === 'CONFIRMED' || query.data?.status === 'CHECKED_IN';
   const [method, setMethod] = useState<PaymentMethod>('chapa');
   const [paying, setPaying] = useState(false);
@@ -249,7 +259,7 @@ export default function BookingScreen() {
         <Reveal index={1} style={[{ backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: spacing.lg, marginTop: spacing.xl }, shadow.card]}>
           <T variant="displaySm">{b.property_name}</T>
           <T color={colors.inkSoft} style={{ marginBottom: spacing.sm }}>{b.address}</T>
-          <Line label={t('booking.reference')} value={b.reference} />
+          <CopyLine label={t('booking.reference')} value={b.reference} />
           <Line label={t('booking.room')} value={b.rooms > 1 ? `${b.rooms} × ${b.room_name}` : b.room_name} />
           {b.meal === 'breakfast' ? <Line label={t('booking.meal_line')} value={t('checkout.meal_breakfast')} /> : null}
           {!b.refundable ? <Line label={t('booking.policy_line')} value={t('property.option_nonrefundable')} /> : null}
@@ -260,6 +270,7 @@ export default function BookingScreen() {
           <Line label={t('booking.guests')} value={b.children > 0 ? `${t('search.adults', { count: b.guests - b.children })}, ${t('search.children', { count: b.children })}` : String(b.guests)} />
           {b.booked_for_other ? <Line label={t('checkout.staying')} value={`${b.guest_name}${b.guest_phone ? ` · ${b.guest_phone}` : ''}`} /> : null}
           {b.special_requests ? <Line label={t('checkout.your_requests')} value={b.special_requests} /> : null}
+          {b.property_phone ? <CopyLine label={t('booking.hotel_phone')} value={b.property_phone} /> : null}
           {b.payment_method ? <Line label={t('booking.paid_with')} value={t(`booking.${b.payment_method}`)} /> : null}
           <View style={{ height: 1, backgroundColor: colors.line, marginVertical: spacing.sm }} />
           <Line label={t('booking.total')} value={total} />
@@ -270,7 +281,7 @@ export default function BookingScreen() {
         {b.original_check_in && b.original_check_out ? (
           <T variant="small" color={colors.muted} style={{ marginTop: spacing.md }}>{t('change.original', { from: shortDate(b.original_check_in, months), to: shortDate(b.original_check_out, months) })}</T>
         ) : null}
-        {b.pending_date_change ? <PendingChangeCard booking={b} months={months} onChanged={onBookingChanged} /> : null}
+        {b.pending_date_change ? <PendingChangeCard booking={b} receivedAt={query.dataUpdatedAt} months={months} onChanged={onBookingChanged} /> : null}
         {!b.pending_date_change && b.date_change_expired ? (
           <View style={{ marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.warningSoft }}>
             <T variant="small">{t('change.pending_over')}</T>

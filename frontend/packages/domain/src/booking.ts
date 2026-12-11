@@ -49,3 +49,18 @@ export function shouldResumeOnLaunch(b: StateOf): boolean {
 export function isStillChanging(b: StateOf & { pending_date_change?: unknown }): boolean {
   return b.status === 'HELD' || b.status === 'PAID_AWAITING_HOTEL' || !!b.pending_date_change; // a change of dates waits for its payment
 }
+
+/**
+ * How long a HELD booking has left to be paid, from the server's clock (expiry - server_time - time since that answer), or null when it is
+ * not waiting for payment (another status, or no expiry). 0 means the time is up and the server is about to expire it.
+ */
+export function heldTimeLeftMs(b: Pick<Booking, 'status' | 'hold_expires_at' | 'server_time'>, elapsedSinceResponseMs: number): number | null {
+  if (b.status !== 'HELD' || !b.hold_expires_at) return null;
+  return holdRemainingMs(b.hold_expires_at, b.server_time, elapsedSinceResponseMs);
+}
+
+/** How long the new nights of a pending date change stay held, from the server's clock like the hold itself; null with no pending change. */
+export function pendingChangeLeftMs(b: Pick<Booking, 'server_time'> & { pending_date_change: { expires_at: string } | null }, elapsedSinceResponseMs: number): number | null {
+  if (!b.pending_date_change) return null;
+  return holdRemainingMs(b.pending_date_change.expires_at, b.server_time, elapsedSinceResponseMs);
+}

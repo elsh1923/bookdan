@@ -132,7 +132,9 @@ export default function VoucherScreen() {
         </Reveal>
 
         <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg }}>
-          <ActionTile icon="call-outline" label={t('booking.call_hotel')} onPress={() => { api.logHotelCall(id).catch(() => undefined); attempt(callPhone(v.property_phone), v.property_phone); }} />
+          {v.property_phone ? (
+            <ActionTile icon="call-outline" label={t('booking.call_hotel')} onPress={() => { api.logHotelCall(id).catch(() => undefined); attempt(callPhone(v.property_phone), v.property_phone); }} />
+          ) : null}
           <ActionTile
             icon="navigate-outline"
             label={t('voucher.directions')}

@@ -1,5 +1,8 @@
 const en = {
   common: {
+    copy: 'Copy',
+    copied: 'Copied',
+    copy_hold: 'Press and hold the text to copy it.',
     from_time: 'from {{time}}',
     until_time: 'until {{time}}',
     taxes_extra: '+ taxes at checkout',
@@ -344,6 +347,8 @@ const en = {
   },
   bookings: {
     title: 'My bookings',
+    action_needed: 'Action needed: complete payment',
+    expires_in: 'Expires in {{time}}',
     upcoming: 'Upcoming',
     past: 'Past stays',
     completed: 'Completed',
@@ -513,6 +518,7 @@ const en = {
   },
   booking: {
     meal_line: 'Meal',
+    hotel_phone: 'Hotel phone',
     policy_line: 'Cancellation',
     coupon_row: 'Coupon {{code}}',
     part_refunded: 'Already refunded to you',
@@ -1001,6 +1007,7 @@ const en = {
   },
   change: {
     button: 'Change dates',
+    rules: 'You can change the dates once, up to 48 hours before check-in.',
     title: 'Change your dates',
     hint: 'Pick the new check-in and check-out. If the new dates cost a different amount, you see it before you confirm.',
     see_price: 'See the price',
