@@ -13,6 +13,7 @@ import {
   normalizeIdNumber,
   addDays,
   nightsBetween,
+  SEARCH_LIMITS,
   priceStay,
   searchTerms,
   matchesTerms,
@@ -97,7 +98,6 @@ function roomOptions(room: { name: string; price_santim: number }) {
 // Demo coupons: WELCOME10 is 10% off, SAVE200 takes 200 birr off.
 const COUPONS: Record<string, { percentBp?: number; fixed?: number }> = { WELCOME10: { percentBp: 1000 }, SAVE200: { fixed: 20_000 } };
 
-const MAX_ROOMS = 9;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function toItem(s: (typeof SEED)[number]): SearchItem {
@@ -263,6 +263,12 @@ export function createMockApi(opts: MockOptions = {}): Api {
     return room.rooms_left - live;
   };
 
+  // The same limit on the length of a stay as the server.
+  const checkNights = (checkIn: string, checkOut: string) => {
+    const nights = nightsBetween(checkIn, checkOut);
+    if (!(nights >= 1 && nights <= SEARCH_LIMITS.maxNights)) throw new ApiError('INVALID_STATE', `A stay is between 1 and ${SEARCH_LIMITS.maxNights} nights`);
+  };
+
   const sessionFor = (r: Row, method: PaymentMethod): PaymentSession =>
     PaymentSessionSchema.parse({ id: r.session_id, booking_id: r.b.id, method, payment_url: `mock://gateway/${r.session_id}` });
 
@@ -283,7 +289,10 @@ export function createMockApi(opts: MockOptions = {}): Api {
       const room = s?.rooms.find((x) => x.id === p.room_type_id);
       if (!s || !room) throw new ApiError('NOT_FOUND', 'Room not found');
       const rooms = p.rooms ?? 1;
-      if (!Number.isInteger(rooms) || rooms < 1 || rooms > MAX_ROOMS) throw new ApiError('INVALID_STATE', 'Choose between 1 and 9 rooms');
+      if (!Number.isInteger(rooms) || rooms < 1 || rooms > SEARCH_LIMITS.maxRooms || p.guests > SEARCH_LIMITS.maxGuests) {
+        throw new ApiError('INVALID_STATE', `Choose 1 to ${SEARCH_LIMITS.maxRooms} rooms and up to ${SEARCH_LIMITS.maxGuests} guests`);
+      }
+      checkNights(p.check_in, p.check_out);
       if (p.guests < rooms) throw new ApiError('INVALID_STATE', 'Each room needs at least one guest');
       const children = p.children ?? 0;
       if (children < 0 || children > p.guests - rooms) throw new ApiError('INVALID_STATE', 'Each room needs at least one adult');
@@ -395,6 +404,7 @@ export function createMockApi(opts: MockOptions = {}): Api {
       await gate();
       const r = owned(id);
       if (r.b.status !== 'CONFIRMED') throw new ApiError('INVALID_STATE', 'Only a confirmed booking can be moved');
+      checkNights(dates.check_in, dates.check_out);
       const oldNights = nightsBetween(r.b.check_in, r.b.check_out);
       const nights = nightsBetween(dates.check_in, dates.check_out);
       const newTotal = Math.round((r.b.total_santim / oldNights) * nights);

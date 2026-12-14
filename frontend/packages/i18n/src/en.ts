@@ -95,7 +95,7 @@ const en = {
     date_pick_start: 'Tap your check-in day',
     date_pick_end: 'Now tap your check-out day',
     date_done: 'Done',
-    date_max: 'A stay can be up to 30 nights.',
+    date_max: 'A stay can be up to 365 nights.',
     travellers: 'Guests and rooms',
     adults_one: '{{count}} adult',
     adults_other: '{{count}} adults',

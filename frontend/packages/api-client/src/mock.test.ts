@@ -103,3 +103,39 @@ test('mock: signing out of other devices counts them and keeps this one', async 
   api.setToken(null);
   await fails(api.logoutOtherDevices(), 'UNAUTHENTICATED');
 });
+
+// ---- group bookings and long stays
+
+async function signedInGuest(name: string) {
+  const api = fresh();
+  const s = await api.verifyOtp(email(name), MOCK_OTP);
+  api.setToken(s.token);
+  await api.saveProfile({ full_name: 'Hanna Tesfaye', id_type: 'national_id', id_number: '4829 1730 5561', nationality: 'Ethiopian' });
+  return api;
+}
+
+const adama = { property_id: 'p-adama-1', room_type_id: 'p-adama-1-r1' };
+
+test('mock: a group books twelve rooms; more rooms than the hotel has, or than the limit, are refused', async () => {
+  const api = await signedInGuest('group');
+  const q = await api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-03', guests: 24, rooms: 12 });
+  assert.equal(q.rooms, 12);
+  assert.equal(q.rooms_available, 24);
+  assert.ok(q.total_santim >= 12 * 2 * 160000);
+  const b = await api.createHold({ quote_id: q.id, guest_name: 'Hanna Tesfaye', idempotency_key: 'group-12-rooms' });
+  assert.equal(b.rooms, 12);
+  // Twelve are left now.
+  await fails(api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-03', guests: 26, rooms: 13 }), 'SOLD_OUT');
+  await fails(api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-03', guests: 101, rooms: 101 }), 'INVALID_STATE');
+  await fails(api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-03', guests: 11, rooms: 12 }), 'INVALID_STATE');
+  await fails(api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-03', guests: 501, rooms: 100 }), 'INVALID_STATE');
+});
+
+test('mock: a stay of months is priced; more than 365 nights is refused', async () => {
+  const api = await signedInGuest('longstay');
+  const sixty = await api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-04-30', guests: 1, rooms: 1 });
+  assert.equal(sixty.nights, 60);
+  assert.equal(sixty.night_prices.length, 60);
+  assert.equal((await api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2028-02-29', guests: 1, rooms: 1 })).nights, 365);
+  await fails(api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2028-03-01', guests: 1, rooms: 1 }), 'INVALID_STATE');
+});

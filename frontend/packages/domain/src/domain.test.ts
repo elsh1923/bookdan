@@ -616,21 +616,25 @@ test('the Search screen starts from route params, but a bad or old link cannot s
     { q: 'Bole', checkIn: '2026-12-21', checkOut: '2026-12-23', adults: 3, children: 1, rooms: 2 });
   // A past check-in becomes today; its check-out, now before or at the check-in, becomes one night later.
   assert.deepEqual(searchInitial({ in: '2026-12-01', out: '2026-12-03' }, today), { q: '', checkIn: today, checkOut: '2026-12-12', adults: 2, children: 0, rooms: 1 });
-  // A check-out before the check-in, a stay over 30 nights, or a date that does not exist: one night.
+  // A check-out before the check-in, a stay over 365 nights, or a date that does not exist: one night.
   assert.equal(searchInitial({ in: '2026-12-21', out: '2026-12-20' }, today).checkOut, '2026-12-22');
-  assert.equal(searchInitial({ in: '2026-12-21', out: '2027-02-01' }, today).checkOut, '2026-12-22');
+  assert.equal(searchInitial({ in: '2026-12-21', out: '2027-12-22' }, today).checkOut, '2026-12-22'); // 366 nights
   assert.equal(searchInitial({ in: '2026-12-21', out: '2026-12-21' }, today).checkOut, '2026-12-22');
   assert.equal(searchInitial({ in: '2026-02-30', out: '2026-03-02' }, today).checkIn, today);
-  // Exactly 30 nights is allowed.
-  assert.equal(searchInitial({ in: '2026-12-21', out: '2027-01-20' }, today).checkOut, '2027-01-20');
-  // Counts the counters could never reach are capped, rooms first (then at least one adult per room): 50 guests with 40 children
-  // is 10 adults; the children are capped at 10.
-  assert.deepEqual(searchInitial({ rooms: '50', guests: '50', children: '40' }, today),
-    { q: '', checkIn: today, checkOut: '2026-12-12', adults: 10, children: SEARCH_LIMITS.maxChildren, rooms: SEARCH_LIMITS.maxRooms });
-  // A link with 50 rooms and 2 guests: 9 rooms, so 9 adults (one per room).
-  assert.deepEqual(searchInitial({ rooms: '50', guests: '2' }, today),
+  // Several months are fine, up to exactly 365 nights.
+  assert.equal(searchInitial({ in: '2026-12-21', out: '2027-03-21' }, today).checkOut, '2027-03-21'); // 90 nights
+  assert.equal(searchInitial({ in: '2026-12-21', out: '2027-12-21' }, today).checkOut, '2027-12-21'); // 365 nights
+  // A group: 25 rooms and 50 guests are kept as they are.
+  assert.deepEqual(searchInitial({ rooms: '25', guests: '50' }, today), { q: '', checkIn: today, checkOut: '2026-12-12', adults: 50, children: 0, rooms: 25 });
+  assert.deepEqual(SEARCH_LIMITS, { maxNights: 365, maxRooms: 100, maxAdults: 200, maxChildren: 100, maxGuests: 500 });
+  // Counts the counters could never reach are capped, rooms first (then at least one adult per room): 600 guests with 450 children
+  // is 150 adults; the children are capped at 100.
+  assert.deepEqual(searchInitial({ rooms: '150', guests: '600', children: '450' }, today),
+    { q: '', checkIn: today, checkOut: '2026-12-12', adults: 150, children: SEARCH_LIMITS.maxChildren, rooms: SEARCH_LIMITS.maxRooms });
+  // A link with 150 rooms and 2 guests: 100 rooms, so 100 adults (one per room).
+  assert.deepEqual(searchInitial({ rooms: '150', guests: '2' }, today),
     { q: '', checkIn: today, checkOut: '2026-12-12', adults: SEARCH_LIMITS.maxRooms, children: 0, rooms: SEARCH_LIMITS.maxRooms });
-  assert.equal(searchInitial({ adults: '99' }, today).adults, SEARCH_LIMITS.maxAdults);
+  assert.equal(searchInitial({ adults: '999' }, today).adults, SEARCH_LIMITS.maxAdults);
 });
 
 // ---- Property page: which rooms fit, the sticky footer, room features

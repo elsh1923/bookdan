@@ -42,8 +42,11 @@ export function searchEditParams(p: SearchRouteParams): Required<SearchRoutePara
   };
 }
 
-/** The Search screen's limits, the same as its date picker and counters. */
-export const SEARCH_LIMITS = { maxNights: 30, maxRooms: 9, maxAdults: 20, maxChildren: 10 } as const;
+/**
+ * The limits of one search and booking, the same as the date picker and counters. maxNights, maxRooms and maxGuests are the server's own;
+ * the adult and child counters stop well inside maxGuests. What a guest can really get is still the rooms a hotel has free.
+ */
+export const SEARCH_LIMITS = { maxNights: 365, maxRooms: 100, maxAdults: 200, maxChildren: 100, maxGuests: 500 } as const;
 
 const isIsoDate = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && addDays(v, 0) === v;
 

@@ -89,6 +89,6 @@ export const SEED: Seed[] = [
     id: 'p-adama-1', name: 'Adama Crossroads Hotel', area: 'Adama centre', city: 'Adama', type: 'hotel',
     lat: 8.5414, lng: 39.2689, accent: '#1D4E89', amenities: ['hot_water', 'wifi', 'parking'],
     rating: 4.0, review_count: 29,
-    rooms: rooms('p-adama-1', [['Standard Room', 1600, 2, 6]]),
+    rooms: rooms('p-adama-1', [['Standard Room', 1600, 2, 24]]), // many rooms, so the demo can show a group booking
   }),
 ];

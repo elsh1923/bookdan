@@ -98,7 +98,7 @@ const am: Resources = {
     date_pick_start: 'የመግቢያ ቀንዎን ይንኩ',
     date_pick_end: 'አሁን የመውጫ ቀንዎን ይንኩ',
     date_done: 'ተጠናቋል',
-    date_max: 'ቆይታ እስከ 30 ሌሊት ሊሆን ይችላል።',
+    date_max: 'ቆይታ እስከ 365 ሌሊት ሊሆን ይችላል።',
     travellers: 'እንግዶች እና ክፍሎች',
     adults_one: '{{count}} አዋቂ',
     adults_other: '{{count}} አዋቂዎች',
