@@ -484,6 +484,7 @@ const am: Resources = {
     meal_room_only: 'ክፍል ብቻ',
     option_unavailable: 'ይህ አማራጭ አሁን የለም። እባክዎ እንደገና ይምረጡ።',
     option_unavailable_body: 'የመረጡት የምግብ ወይም የስረዛ አማራጭ ለዚህ ክፍል አሁን አይቀርብም። ወደ ክፍሎቹ ተመልሰው እንደገና ይምረጡ።',
+    rooms_too_few: 'እንግዶችዎ ከዚህ የበለጡ ክፍሎች ያስፈልጋቸዋል። የቀድሞ ምርጫዎ ተጠብቋል።',
     rooms_not_free: 'ያን ያህል ክፍሎች በእነዚህ ቀናት ነጻ አይደሉም። የቀደመ ምርጫዎን አስቀምጠናል።',
     rooms_label: 'ክፍሎች',
     nightly_rooms: '{{price}} × {{rooms}} × {{nights}}',

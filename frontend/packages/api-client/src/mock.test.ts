@@ -128,6 +128,7 @@ test('mock: a group books twelve rooms; more rooms than the hotel has, or than t
   await fails(api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-03', guests: 26, rooms: 13 }), 'SOLD_OUT');
   await fails(api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-03', guests: 101, rooms: 101 }), 'INVALID_STATE');
   await fails(api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-03', guests: 11, rooms: 12 }), 'INVALID_STATE');
+  await fails(api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-03', guests: 25, rooms: 12 }), 'INVALID_STATE'); // two per room
   await fails(api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-03', guests: 501, rooms: 100 }), 'INVALID_STATE');
 });
 

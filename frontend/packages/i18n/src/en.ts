@@ -482,6 +482,7 @@ const en = {
     option_unavailable: 'That option is not available any more. Please choose again.',
     option_unavailable_body: 'The meal or cancellation choice you picked is no longer offered for this room. Go back to the rooms and choose again.',
     rooms_not_free: 'That many rooms are not free on these dates. We kept your previous choice.',
+    rooms_too_few: 'Your guests need more rooms than that. We kept your previous choice.',
     rooms_label: 'Rooms',
     nightly_rooms: '{{price}} × {{rooms}} × {{nights}}',
     rates_vary: '{{nights}} · rates vary by night',

@@ -5,6 +5,7 @@ import { useTranslation } from '@bookdan/i18n';
 import { Button, ScreenHeader, T, colors, radius, spacing } from '@bookdan/ui';
 import { DateRangePicker } from './DateRangePicker';
 import { shortDate } from './format';
+import { RepeatButton } from './RepeatButton';
 
 // The pickers of a stay (dates; rooms, adults and children), shared by the Search screen and the hotel page.
 
@@ -13,13 +14,13 @@ export function Counter({ label, value, onChange, min, max }: { label: string; v
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.line }}>
       <T variant="h3">{label}</T>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Pressable accessibilityLabel={`${label} -`} disabled={min} onPress={() => onChange(-1)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: min ? 0.3 : 1 }}>
+        <RepeatButton label={`${label} -`} disabled={min} onStep={() => onChange(-1)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: min ? 0.3 : 1 }}>
           <T variant="h2" color={colors.primaryInk}>−</T>
-        </Pressable>
+        </RepeatButton>
         <T variant="h3" style={{ minWidth: 36, textAlign: 'center' }}>{value}</T>
-        <Pressable accessibilityLabel={`${label} +`} disabled={max} onPress={() => onChange(1)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: max ? 0.3 : 1 }}>
+        <RepeatButton label={`${label} +`} disabled={max} onStep={() => onChange(1)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: max ? 0.3 : 1 }}>
           <T variant="h2" color={colors.primaryInk}>+</T>
-        </Pressable>
+        </RepeatButton>
       </View>
     </View>
   );

@@ -292,6 +292,7 @@ export function createMockApi(opts: MockOptions = {}): Api {
       if (!Number.isInteger(rooms) || rooms < 1 || rooms > SEARCH_LIMITS.maxRooms || p.guests > SEARCH_LIMITS.maxGuests) {
         throw new ApiError('INVALID_STATE', `Choose 1 to ${SEARCH_LIMITS.maxRooms} rooms and up to ${SEARCH_LIMITS.maxGuests} guests`);
       }
+      if (p.guests > room.capacity * rooms) throw new ApiError('INVALID_STATE', 'Too many guests for these rooms');
       checkNights(p.check_in, p.check_out);
       if (p.guests < rooms) throw new ApiError('INVALID_STATE', 'Each room needs at least one guest');
       const children = p.children ?? 0;

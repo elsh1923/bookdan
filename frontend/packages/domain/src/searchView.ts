@@ -46,7 +46,51 @@ export function searchEditParams(p: SearchRouteParams): Required<SearchRoutePara
  * The limits of one search and booking, the same as the date picker and counters. maxNights, maxRooms and maxGuests are the server's own;
  * the adult and child counters stop well inside maxGuests. What a guest can really get is still the rooms a hotel has free.
  */
-export const SEARCH_LIMITS = { maxNights: 365, maxRooms: 100, maxAdults: 200, maxChildren: 100, maxGuests: 500 } as const;
+export const SEARCH_LIMITS = { maxNights: 365, maxAdvanceDays: 365, maxRooms: 100, maxAdults: 200, maxChildren: 100, maxGuests: 500 } as const;
+
+/** A room count from a link or a route param: a whole number from 1 to the limit. */
+export function clampRooms(v: string | number | undefined): number {
+  return Math.min(SEARCH_LIMITS.maxRooms, Math.max(1, Math.floor(Number(v)) || 1));
+}
+
+/** The most rooms one booking can ask for when this many are free. */
+export function maxBookableRooms(roomsAvailable: number): number {
+  return Math.min(SEARCH_LIMITS.maxRooms, roomsAvailable);
+}
+
+/**
+ * Whether a day of the calendar can be tapped, given what is chosen so far. A stay starts today or later and at most maxAdvanceDays
+ * ahead; while the check-out is being picked, later days are open too (a tap too far out is shortened to maxNights).
+ */
+export function canPickDay(day: string, start: string | null, end: string | null, today: string): boolean {
+  if (day < today) return false;
+  return day <= addDays(today, SEARCH_LIMITS.maxAdvanceDays) || (!!start && !end && day > start);
+}
+
+/**
+ * The stay after a tap on a day: tap the check-in day, then the check-out day. A tap on a day before (or on) the check-in, or after both
+ * are chosen, starts again. A stay longer than maxNights is cut to it (tooLong). Null when the day cannot be tapped.
+ */
+export function pickStay(start: string | null, end: string | null, tapped: string, today: string, maxNights: number = SEARCH_LIMITS.maxNights):
+  { start: string; end: string | null; tooLong: boolean } | null {
+  if (!canPickDay(tapped, start, end, today)) return null;
+  if (!start || end || tapped <= start) {
+    return tapped <= addDays(today, SEARCH_LIMITS.maxAdvanceDays) ? { start: tapped, end: null, tooLong: false } : null;
+  }
+  if (nightsBetween(start, tapped) > maxNights) return { start, end: addDays(start, maxNights), tooLong: true };
+  return { start, end: tapped, tooLong: false };
+}
+
+/** The months the calendar shows: from this month to the last day a stay can start, further while a long check-out is being picked. */
+export function calendarMonths(start: string | null, end: string | null, today: string, maxNights: number = SEARCH_LIMITS.maxNights):
+  { year: number; month: number }[] {
+  let last = addDays(today, SEARCH_LIMITS.maxAdvanceDays);
+  const reach = end ?? (start ? addDays(start, maxNights) : null);
+  if (reach && reach > last) last = reach;
+  const [ty, tm] = today.split('-').map(Number);
+  const [ly, lm] = last.split('-').map(Number);
+  return Array.from({ length: (ly - ty) * 12 + lm - tm + 1 }, (_, i) => ({ year: ty + Math.floor((tm - 1 + i) / 12), month: ((tm - 1 + i) % 12) + 1 }));
+}
 
 const isIsoDate = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && addDays(v, 0) === v;
 

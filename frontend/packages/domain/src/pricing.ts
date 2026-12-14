@@ -63,6 +63,13 @@ export function nightRuns(nights: PricedNight[]): NightRun[] {
   return out;
 }
 
+/** How many nights cost each price, cheapest first: the short breakdown of a long stay, where listing every run would be pages long. */
+export function nightPriceTotals(nights: PricedNight[]): { price_santim: number; nights: number }[] {
+  const count = new Map<number, number>();
+  for (const n of nights) count.set(n.price_santim, (count.get(n.price_santim) ?? 0) + 1);
+  return [...count].sort((a, b) => a[0] - b[0]).map(([price_santim, nights]) => ({ price_santim, nights }));
+}
+
 /** mm:ss for the hold countdown. */
 export function formatCountdown(ms: number): string {
   const s = Math.ceil(Math.max(0, ms) / 1000);

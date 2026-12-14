@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@bookdan/api-client';
-import { maskId, newIdempotencyKey, nightRuns, quoteLines, type Quote } from '@bookdan/domain';
+import { clampRooms, maskId, maxBookableRooms, newIdempotencyKey, nightPriceTotals, nightRuns, quoteLines, type Quote } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Animated, Button, Chip, EmptyState, FadeIn, Pop, ProgressFill, ScreenHeader, StepTransition, T, colors, radius, shadow, spacing } from '@bookdan/ui';
 import { api } from '../src/api';
@@ -15,6 +15,7 @@ import { CouponBox } from '../src/CouponBox';
 import { couponMessage } from '../src/couponMessage';
 import { Field } from '../src/Field';
 import { PolicyCard } from '../src/RoomOptions';
+import { RepeatButton } from '../src/RepeatButton';
 import { Photo } from '../src/Photo';
 import { FOOTER_CLEARANCE, StickyFooter } from '../src/StickyFooter';
 import { priceExact as price, shortDate } from '../src/format';
@@ -115,7 +116,15 @@ export default function Checkout() {
   const setName = usePrefs((s) => s.setDraftGuestName);
   const [nameError, setNameError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [rooms, setRooms] = useState(Math.min(9, Math.max(1, Number(p.rooms) || 1)));
+  const [rooms, setRooms] = useState(() => clampRooms(p.rooms));
+  // The count a price is asked for: it follows `rooms` once the tapping stops, so stepping up to a group of 25 asks once, not 24 times
+  // (the server limits how many prices a minute one connection may ask for).
+  const [quotedRooms, setQuotedRooms] = useState(rooms);
+  useEffect(() => {
+    if (rooms === quotedRooms) return;
+    const wait = setTimeout(() => setQuotedRooms(rooms), 450);
+    return () => clearTimeout(wait);
+  }, [rooms, quotedRooms]);
   const [step, setStep] = useState(0); // 0 review, 1 guest details, 2 pay
   const [busy, setBusy] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);
@@ -131,10 +140,10 @@ export default function Checkout() {
   const attemptKey = useRef<string | null>(null);
 
   // Each room needs an adult, so children can never be more than the guests beyond one per room.
-  const guestCount = Math.max(Number(p.guests) || 1, rooms);
-  const kids = Math.min(childrenParam, Math.max(0, guestCount - rooms));
+  const guestCount = Math.max(Number(p.guests) || 1, quotedRooms);
+  const kids = Math.min(childrenParam, Math.max(0, guestCount - quotedRooms));
   const quote = useQuote(
-    { property_id: p.id, room_type_id: p.room, check_in: p.in, check_out: p.out, guests: guestCount, rooms, meal, refundable, coupon_code: coupon ?? undefined, children: kids },
+    { property_id: p.id, room_type_id: p.room, check_in: p.in, check_out: p.out, guests: guestCount, rooms: quotedRooms, meal, refundable, coupon_code: coupon ?? undefined, children: kids },
     !!token,
   );
   // A coupon that stops working while the guest is on this screen (it ran out, or expired) is dropped and the guest is told.
@@ -145,16 +154,19 @@ export default function Checkout() {
     }
   }, [coupon, quote.error]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // More rooms than are free (someone took one, or the count was raised past what is left): go back to the last count that had a price
-  // and say why, instead of leaving the guest on a dead end. Only in the review step, where the count is chosen.
+  // More rooms than are free (someone took one, or the count was raised past what is left), or too few rooms for the guests: go back to
+  // the last count that had a price and say why, instead of leaving the guest on a dead end. Only in the review step, where the count is
+  // chosen.
   const lastGood = useRef<Quote | null>(null);
   if (quote.data && !quote.isPlaceholderData) lastGood.current = quote.data;
-  const roomsGone = step === 0 && quote.error instanceof ApiError && quote.error.code === 'SOLD_OUT' && !!lastGood.current && lastGood.current.rooms !== rooms;
+  const refused = quote.error instanceof ApiError && (quote.error.code === 'SOLD_OUT' || quote.error.code === 'INVALID_STATE') ? quote.error.code : null;
+  const roomsGone = step === 0 && !!refused && !!lastGood.current && lastGood.current.rooms !== quotedRooms;
   useEffect(() => {
     if (!roomsGone || !lastGood.current) return;
     attemptKey.current = null;
     setRooms(lastGood.current.rooms);
-    setRoomsNote(t('checkout.rooms_not_free'));
+    setQuotedRooms(lastGood.current.rooms);
+    setRoomsNote(t(refused === 'SOLD_OUT' ? 'checkout.rooms_not_free' : 'checkout.rooms_too_few'));
   }, [roomsGone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The hotel receives the guest's name and ID with the request, so the guest must have saved them.
@@ -196,7 +208,7 @@ export default function Checkout() {
   }
 
   const q = quote.data;
-  const switching = quote.isPlaceholderData; // a new price for a different number of rooms is on its way
+  const switching = quote.isPlaceholderData || rooms !== quotedRooms; // a new price for a different number of rooms is on its way
   const changeRooms = (n: number) => {
     attemptKey.current = null; // a different request must never reuse the old retry key
     setRoomsNote(null);
@@ -207,7 +219,7 @@ export default function Checkout() {
   // The server decides whether a code works (dates, uses, hotel, minimum): ask it for a price with the code and keep the code if it answers.
   async function applyCoupon(code: string): Promise<string | null> {
     try {
-      await api.createQuote({ property_id: p.id, room_type_id: p.room, check_in: p.in, check_out: p.out, guests: guestCount, rooms, meal, refundable, coupon_code: code, children: kids });
+      await api.createQuote({ property_id: p.id, room_type_id: p.room, check_in: p.in, check_out: p.out, guests: guestCount, rooms: quotedRooms, meal, refundable, coupon_code: code, children: kids });
       attemptKey.current = null; // a different price must never reuse the old retry key
       setCouponNote(null);
       setCoupon(code);
@@ -257,6 +269,10 @@ export default function Checkout() {
       : t('checkout.discount_line');
   // When the nights do not all cost the same, the price lines show each run of nights at one price.
   const runs = q.rates_vary && q.night_prices.length === q.nights ? nightRuns(q.night_prices) : [];
+  // Over months there are dozens of runs (every weekend is one): then each price is listed once, with how many nights cost it.
+  const priceLines = runs.length <= 8
+    ? runs.map((r) => ({ key: r.from, price_santim: r.price_santim, nights: r.nights, dates: r.nights > 1 ? t('checkout.night_range', { from: shortDate(r.from, months), to: shortDate(r.to, months) }) : shortDate(r.from, months) }))
+    : nightPriceTotals(q.night_prices).map((n) => ({ key: String(n.price_santim), price_santim: n.price_santim, nights: n.nights, dates: null }));
 
   function next() {
     if (step === 1) {
@@ -312,13 +328,13 @@ export default function Checkout() {
                 {q.rooms_available <= 3 ? <T variant="small" color={colors.warning}>{t('property.rooms_left', { count: q.rooms_available })}</T> : null}
                 {roomsNote ? <T variant="small" color={colors.danger} accessibilityLiveRegion="polite">✕ {roomsNote}</T> : null}
               </View>
-              <Pressable accessibilityLabel={`${t('checkout.rooms_label')} -`} disabled={rooms <= 1} onPress={() => changeRooms(rooms - 1)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: rooms <= 1 ? 0.3 : 1 }}>
+              <RepeatButton label={`${t('checkout.rooms_label')} -`} disabled={rooms <= 1} onStep={() => changeRooms(rooms - 1)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: rooms <= 1 ? 0.3 : 1 }}>
                 <T variant="h2" color={colors.primaryInk}>−</T>
-              </Pressable>
+              </RepeatButton>
               <T variant="h3" style={{ minWidth: 28, textAlign: 'center' }}>{rooms}</T>
-              <Pressable accessibilityLabel={`${t('checkout.rooms_label')} +`} disabled={rooms >= Math.min(9, q.rooms_available)} onPress={() => changeRooms(rooms + 1)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: rooms >= Math.min(9, q.rooms_available) ? 0.3 : 1 }}>
+              <RepeatButton label={`${t('checkout.rooms_label')} +`} disabled={rooms >= maxBookableRooms(q.rooms_available)} onStep={() => changeRooms(rooms + 1)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: rooms >= maxBookableRooms(q.rooms_available) ? 0.3 : 1 }}>
                 <T variant="h2" color={colors.primaryInk}>+</T>
-              </Pressable>
+              </RepeatButton>
             </View>
           ) : null}
 
@@ -403,10 +419,10 @@ export default function Checkout() {
                 {runs.length ? (
                   <>
                     <Row label={q.rooms > 1 ? t('checkout.rates_vary_rooms', { rooms: t('common.room', { count: q.rooms }), nights: t('common.night', { count: q.nights }) }) : t('checkout.rates_vary', { nights: t('common.night', { count: q.nights }) })} value={price(lines.rooms_santim, q.currency)} />
-                    {runs.map((r) => (
-                      <View key={r.from} style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xs, paddingLeft: spacing.md }}>
+                    {priceLines.map((r) => (
+                      <View key={r.key} style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xs, paddingLeft: spacing.md }}>
                         <T variant="small" color={colors.muted} style={{ flex: 1, marginRight: spacing.md }}>
-                          {(r.nights > 1 ? t('checkout.night_range', { from: shortDate(r.from, months), to: shortDate(r.to, months) }) : shortDate(r.from, months)) + ' · ' + (q.rooms > 1 ? t('checkout.nightly_rooms', { price: price(r.price_santim, q.currency), rooms: t('common.room', { count: q.rooms }), nights: t('common.night', { count: r.nights }) }) : t('checkout.nightly', { price: price(r.price_santim, q.currency), nights: r.nights }))}
+                          {(r.dates ? r.dates + ' · ' : '') + (q.rooms > 1 ? t('checkout.nightly_rooms', { price: price(r.price_santim, q.currency), rooms: t('common.room', { count: q.rooms }), nights: t('common.night', { count: r.nights }) }) : t('checkout.nightly', { price: price(r.price_santim, q.currency), nights: r.nights }))}
                         </T>
                         <T variant="small" color={colors.inkSoft}>{price(r.price_santim * r.nights * q.rooms, q.currency)}</T>
                       </View>

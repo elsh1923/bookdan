@@ -20,7 +20,8 @@ import { formatCountdown, nightRuns, normalizeEthiopianPhone, priceStay, quoteNi
 import { enqueueCheckin, judgeVoucher, settleQueue, verifyVoucherToken } from './offlineCheckin.ts';
 import { amenitiesFromParam, rankForHome } from './homeRank.ts';
 import { isSensitiveKey, scrubBreadcrumb, scrubCrashEvent, scrubText } from './crashScrub.ts';
-import { SEARCH_LIMITS, mapPinItems, parseMapMessage, searchEditParams, searchInitial } from './searchView.ts';
+import { SEARCH_LIMITS, calendarMonths, canPickDay, clampRooms, mapPinItems, maxBookableRooms, parseMapMessage, pickStay, searchEditParams, searchInitial } from './searchView.ts';
+import { nightPriceTotals } from './pricing.ts';
 import { ROOM_AMENITY_KEYS, cheapestFitting, roomAmenityKey, roomFits, roomTooSmall, stickyAction } from './propertyView.ts';
 import { PLACE_ALIASES, aliasKey, amharicName, matchesTerms, searchTerms } from './placeAliases.ts';
 import en from '../../i18n/src/en.ts';
@@ -626,7 +627,7 @@ test('the Search screen starts from route params, but a bad or old link cannot s
   assert.equal(searchInitial({ in: '2026-12-21', out: '2027-12-21' }, today).checkOut, '2027-12-21'); // 365 nights
   // A group: 25 rooms and 50 guests are kept as they are.
   assert.deepEqual(searchInitial({ rooms: '25', guests: '50' }, today), { q: '', checkIn: today, checkOut: '2026-12-12', adults: 50, children: 0, rooms: 25 });
-  assert.deepEqual(SEARCH_LIMITS, { maxNights: 365, maxRooms: 100, maxAdults: 200, maxChildren: 100, maxGuests: 500 });
+  assert.deepEqual(SEARCH_LIMITS, { maxNights: 365, maxAdvanceDays: 365, maxRooms: 100, maxAdults: 200, maxChildren: 100, maxGuests: 500 });
   // Counts the counters could never reach are capped, rooms first (then at least one adult per room): 600 guests with 450 children
   // is 150 adults; the children are capped at 100.
   assert.deepEqual(searchInitial({ rooms: '150', guests: '600', children: '450' }, today),
@@ -854,4 +855,50 @@ test('pendingChangeLeftMs: the date-change hold counts from the server clock too
   const server_time = '2027-01-01T10:00:00Z';
   assert.equal(pendingChangeLeftMs({ server_time, pending_date_change: { expires_at: '2027-01-01T10:10:00Z' } }, 30_000), 9.5 * 60_000);
   assert.equal(pendingChangeLeftMs({ server_time, pending_date_change: null }, 0), null);
+});
+
+// ---- group bookings and long stays: the checkout's room count, the calendar, and long price lists
+
+test('checkout takes more than 9 rooms, up to what is free and at most 100', () => {
+  assert.equal(clampRooms('12'), 12);
+  assert.equal(clampRooms('250'), 100);
+  for (const bad of [undefined, '', '0', '-3', 'many']) assert.equal(clampRooms(bad), 1);
+  assert.equal(clampRooms('2.9'), 2);
+  assert.equal(maxBookableRooms(24), 24);
+  assert.equal(maxBookableRooms(3), 3);
+  assert.equal(maxBookableRooms(400), 100);
+});
+
+test('the calendar picks stays of months, up to 365 nights, starting at most 365 days ahead', () => {
+  const today = '2026-12-14';
+  assert.deepEqual(pickStay(null, null, '2027-01-10', today), { start: '2027-01-10', end: null, tooLong: false });
+  assert.deepEqual(pickStay('2027-01-10', null, '2027-04-10', today), { start: '2027-01-10', end: '2027-04-10', tooLong: false }); // 90 nights
+  assert.deepEqual(pickStay('2027-01-10', null, '2028-01-10', today), { start: '2027-01-10', end: '2028-01-10', tooLong: false }); // 365 nights
+  assert.deepEqual(pickStay('2027-01-10', null, '2028-01-11', today), { start: '2027-01-10', end: '2028-01-10', tooLong: true });
+  assert.deepEqual(pickStay('2027-01-10', '2027-01-12', '2027-02-01', today), { start: '2027-02-01', end: null, tooLong: false }); // starts again
+  assert.deepEqual(pickStay('2027-01-10', null, '2027-01-05', today), { start: '2027-01-05', end: null, tooLong: false });
+  assert.equal(pickStay(null, null, '2026-12-13', today), null); // passed
+  // The last day a stay can start is 365 days ahead; a check-out may be later than that.
+  assert.equal(pickStay(null, null, '2027-12-14', today)?.start, '2027-12-14');
+  assert.equal(pickStay(null, null, '2027-12-15', today), null);
+  assert.equal(pickStay('2027-12-14', null, '2028-12-13', today)?.end, '2028-12-13');
+  assert.equal(pickStay('2027-12-10', '2027-12-12', '2027-12-20', today), null); // cannot start there
+  assert.equal(canPickDay('2027-12-20', '2027-12-10', null, today), true);
+  assert.equal(canPickDay('2027-12-20', null, null, today), false);
+});
+
+test('the calendar shows enough months for the choice', () => {
+  const today = '2026-12-14';
+  assert.equal(calendarMonths(null, null, today).length, 13); // December 2026 to December 2027
+  assert.deepEqual(calendarMonths(null, null, today)[1], { year: 2027, month: 1 });
+  assert.deepEqual(calendarMonths('2027-12-14', null, today).at(-1), { year: 2028, month: 12 }); // a year-long stay from the last day
+  assert.equal(calendarMonths('2027-12-14', null, today).length, 25);
+  assert.deepEqual(calendarMonths('2027-12-01', '2028-02-15', today).at(-1), { year: 2028, month: 2 });
+  assert.equal(calendarMonths('2027-01-10', '2027-01-12', today).length, 13);
+});
+
+test('a long stay lists its prices once each, with how many nights', () => {
+  const nights = [100, 100, 150, 100, 150, 90].map((price_santim, i) => ({ night: '2027-01-0' + (i + 1), price_santim, source: 'base' as const }));
+  assert.deepEqual(nightPriceTotals(nights), [{ price_santim: 90, nights: 1 }, { price_santim: 100, nights: 3 }, { price_santim: 150, nights: 2 }]);
+  assert.deepEqual(nightPriceTotals([]), []);
 });
