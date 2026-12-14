@@ -197,7 +197,7 @@ func TestOnlyABookingThatCanStillBeCancelledForFreeCanBeMoved(t *testing.T) {
 		"same dates":      {186, 188, "", 400},
 		"backwards":       {190, 189, "", 400},
 		"in the past":     {-3, -1, "", 400},
-		"too long":        {190, 225, "", 400},
+		"too long":        {190, 190 + 366, "", 400},
 		"too far ahead":   {500, 502, "", 400},
 		"starts tomorrow": {1, 3, "NEW_DATES_TOO_SOON", 409},
 	} {

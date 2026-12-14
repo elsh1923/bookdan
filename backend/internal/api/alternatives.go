@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"sort"
 	"time"
 )
 
@@ -52,32 +51,52 @@ type hotelStock struct {
 	rooms []roomStock
 }
 
-// windowPrice reports the cheapest room that can take the party on every night of days[from:to], and its average nightly price there
-// (nights can cost different amounts: weekend, season and day prices), rounded half up as the search does.
+// roomSums are running totals over one room type's nights for a given number of rooms, so any stay is checked and priced in one step.
+// A long request has tens of thousands of possible shorter stays: adding up each one night by night would take far too long.
+type roomSums struct {
+	days []dayStock
+	sum  []int64 // sum[i] is the price of nights [0, i)
+	bad  []int   // bad[i] is how many of nights [0, i) cannot be sold (no rate, or fewer free rooms than asked for)
+}
+
+// sellable prepares the room types that can take the party in this many rooms.
+func (h hotelStock) sellable(guests, rooms int) []roomSums {
+	var out []roomSums
+	for _, r := range h.rooms {
+		if r.capacity*rooms < guests {
+			continue
+		}
+		s := roomSums{days: r.days, sum: make([]int64, len(r.days)+1), bad: make([]int, len(r.days)+1)}
+		for i, d := range r.days {
+			s.sum[i+1], s.bad[i+1] = s.sum[i]+d.price, s.bad[i]
+			if !d.ok || d.free < rooms {
+				s.bad[i+1]++
+			}
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// windowPrice reports the cheapest room that can take the party on every night [from, to), and its average nightly price there (nights
+// can cost different amounts: weekend, season and day prices), rounded half up as the search does.
 func (h hotelStock) windowPrice(from, to, guests, rooms int) (int64, string, bool) {
+	return cheapest(h.sellable(guests, rooms), from, to)
+}
+
+// cheapest is windowPrice over rooms already prepared, for checking many stays.
+func cheapest(types []roomSums, from, to int) (int64, string, bool) {
 	if from < 0 || from >= to {
 		return 0, "", false
 	}
 	var best int64
 	var cur string
 	found := false
-	for _, r := range h.rooms {
-		if r.capacity*rooms < guests || to > len(r.days) {
+	for _, r := range types {
+		if to > len(r.days) || r.bad[to] != r.bad[from] {
 			continue
 		}
-		fits := true
-		var sum int64
-		for _, d := range r.days[from:to] {
-			if !d.ok || d.free < rooms {
-				fits = false
-				break
-			}
-			sum += d.price
-		}
-		if !fits {
-			continue
-		}
-		if p := averageNight(sum, to-from); !found || p < best {
+		if p := averageNight(r.sum[to]-r.sum[from], to-from); !found || p < best {
 			best, cur, found = p, r.days[from].cur, true
 		}
 	}
@@ -86,58 +105,32 @@ func (h hotelStock) windowPrice(from, to, guests, rooms int) (int64, string, boo
 
 // findWindows returns the stays near the requested one that the hotel can sell. The requested stay is the nights [req, req+length) of
 // the stock; todayIdx is the first night that can still be booked (it may be below zero, meaning every night we look at is open).
+// Stays are tried in the order of preference (longer first, then nearer the requested dates, then earlier), so it stops at altPerHotel.
 func findWindows(h hotelStock, req, length, todayIdx, guests, rooms int) []altWindow {
-	var cands []windowCand
-	// Shorter stays inside the request.
-	for n := length - 1; n >= 1; n-- {
-		for st := req; st+n <= req+length; st++ {
-			cands = append(cands, windowCand{from: st, to: st + n, dist: abs(st - req)})
-		}
-	}
-	// The same number of nights, a day or two before or after.
-	for d := -altShiftDays; d <= altShiftDays; d++ {
-		if d != 0 {
-			cands = append(cands, windowCand{from: req + d, to: req + d + length, dist: abs(d)})
-		}
-	}
-
-	// Keep only what can be sold, and tell the guest the price.
+	types := h.sellable(guests, rooms)
 	lowest := todayIdx
 	if lowest < 0 {
 		lowest = 0
 	}
-	ok := cands[:0]
-	for _, c := range cands {
-		if c.from < lowest {
-			continue
-		}
-		price, cur, sellable := h.windowPrice(c.from, c.to, guests, rooms)
-		if !sellable {
-			continue
-		}
-		c.price, c.cur = price, cur
-		ok = append(ok, c)
-	}
-	sort.SliceStable(ok, func(i, j int) bool {
-		a, b := ok[i], ok[j]
-		if la, lb := a.to-a.from, b.to-b.from; la != lb {
-			return la > lb // longer first
-		}
-		if a.dist != b.dist {
-			return a.dist < b.dist // nearer the requested dates first
-		}
-		return a.from < b.from
-	})
-
 	var kept []windowCand
-	for _, c := range ok {
-		if len(kept) == altPerHotel {
-			break
+	try := func(from, to int) {
+		if len(kept) == altPerHotel || from < lowest || containedInAny(from, to, kept) {
+			return
 		}
-		if containedInAny(c.from, c.to, kept) {
-			continue
+		if price, cur, sellable := cheapest(types, from, to); sellable {
+			kept = append(kept, windowCand{from: from, to: to, price: price, cur: cur})
 		}
-		kept = append(kept, c)
+	}
+	// The same number of nights, a day or two before or after: the longest, so they come first.
+	for d := 1; d <= altShiftDays; d++ {
+		try(req-d, req-d+length)
+		try(req+d, req+d+length)
+	}
+	// Shorter stays inside the request.
+	for n := length - 1; n >= 1 && len(kept) < altPerHotel; n-- {
+		for st := req; st+n <= req+length; st++ {
+			try(st, st+n)
+		}
 	}
 
 	out := make([]altWindow, 0, len(kept))
@@ -155,9 +148,9 @@ func findWindows(h hotelStock, req, length, todayIdx, guests, rooms int) []altWi
 
 // windowCand is a candidate stay, as day indexes [from, to).
 type windowCand struct {
-	from, to, dist int
-	price          int64
-	cur            string
+	from, to int
+	price    int64
+	cur      string
 }
 
 func containedInAny(from, to int, kept []windowCand) bool {

@@ -123,8 +123,8 @@ func TestAudit_S4_05_PastZeroAndTooLongStaysAreRefused(t *testing.T) {
 	if q := quote(c, bole, boleSingle, 120, 120, 1, 1); q.status != 400 {
 		t.Errorf("S4.5: a stay of zero nights must be 400; got %d", q.status)
 	}
-	if q := quote(c, bole, boleSingle, 120, 151, 1, 1); q.status != 400 {
-		t.Errorf("S4.5: a stay of 31 nights must be 400; got %d", q.status)
+	if q := quote(c, bole, boleSingle, 120, 120+366, 1, 1); q.status != 400 {
+		t.Errorf("S4.5: a stay of 366 nights must be 400; got %d", q.status)
 	}
 }
 

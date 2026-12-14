@@ -172,11 +172,11 @@ func TestAudit_S1_08_CheckInInThePastIs400(t *testing.T) {
 
 func TestAudit_S1_09_StayLongerThanTheMaximumIs400(t *testing.T) {
 	c := auditGuest(t)
-	if r := c.do("GET", fmt.Sprintf("/search?q=bole&check_in=%s&check_out=%s&guests=1&rooms=1", day(130), day(161)), nil); r.status != 400 {
-		t.Fatalf("S1.9: 31 nights must be refused (maximum 30): %d", r.status)
+	if r := c.do("GET", fmt.Sprintf("/search?q=bole&check_in=%s&check_out=%s&guests=1&rooms=1", day(130), day(130+366)), nil); r.status != 400 {
+		t.Fatalf("S1.9: 366 nights must be refused (maximum 365): %d", r.status)
 	}
-	if r := c.do("GET", fmt.Sprintf("/search?q=bole&check_in=%s&check_out=%s&guests=1&rooms=1", day(130), day(160)), nil); r.status != 200 {
-		t.Fatalf("S1.9: 30 nights is the largest stay and must work: %d", r.status)
+	if r := c.do("GET", fmt.Sprintf("/search?q=bole&check_in=%s&check_out=%s&guests=1&rooms=1", day(130), day(130+365)), nil); r.status != 200 {
+		t.Fatalf("S1.9: 365 nights is the largest stay and must work: %d", r.status)
 	}
 }
 

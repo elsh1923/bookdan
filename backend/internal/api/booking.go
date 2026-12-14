@@ -213,9 +213,9 @@ func (s *Server) createQuote(w http.ResponseWriter, r *http.Request) error {
 	case in.CheckIn < s.addisToday():
 		return bad("The check-in date has already passed")
 	case nightsBetween(in.CheckIn, in.CheckOut) < 1 || nightsBetween(in.CheckIn, in.CheckOut) > maxNights:
-		return bad("A stay is between 1 and 30 nights")
-	case in.Rooms < 1 || in.Rooms > maxRooms:
-		return bad("Choose between 1 and 9 rooms")
+		return bad(stayLengthMessage)
+	case in.Rooms < 1 || in.Rooms > maxRooms || in.Guests > maxGuests:
+		return bad(partySizeMessage)
 	case in.Guests < in.Rooms:
 		return bad("Each room needs at least one guest")
 	case in.Children < 0 || in.Children > in.Guests-in.Rooms:

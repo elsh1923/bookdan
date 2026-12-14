@@ -26,8 +26,9 @@ const (
 	quoteTTL       = 10 * time.Minute // how long a price can be used to place a hold
 	holdTTL        = 15 * time.Minute // how long a room is held while the guest pays
 	hotelAnswerTTL = 15 * time.Minute // how long the hotel has to answer after the guest has paid
-	maxRooms       = 9
-	maxNights      = 30
+	maxRooms       = 100              // rooms of one type in one booking; what a guest really gets is limited by the rooms free every night
+	maxGuests      = 500
+	maxNights      = 365 // the longest stay, the same as how far ahead BookDan sells (maxAdvanceDays)
 	accessTTL      = 15 * time.Minute
 	refreshTTL     = 30 * 24 * time.Hour
 )

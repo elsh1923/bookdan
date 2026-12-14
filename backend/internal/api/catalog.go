@@ -223,11 +223,11 @@ func (s *Server) stay(r *http.Request) (checkIn, checkOut string, guests, rooms 
 		return "", "", 0, 0, fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "check_in and check_out must be dates (YYYY-MM-DD)")
 	}
 	if n := nightsBetween(checkIn, checkOut); n < 1 || n > maxNights {
-		return "", "", 0, 0, fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "A stay is between 1 and 30 nights")
+		return "", "", 0, 0, fail(http.StatusBadRequest, httpx.CodeInvalidRequest, stayLengthMessage)
 	}
 	guests, rooms = atoiDefault(q.Get("guests"), 1), atoiDefault(q.Get("rooms"), 1)
-	if guests < 1 || guests > 40 || rooms < 1 || rooms > maxRooms {
-		return "", "", 0, 0, fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "Choose 1 to 9 rooms")
+	if guests < 1 || guests > maxGuests || rooms < 1 || rooms > maxRooms {
+		return "", "", 0, 0, fail(http.StatusBadRequest, httpx.CodeInvalidRequest, partySizeMessage)
 	}
 	return checkIn, checkOut, guests, rooms, nil
 }

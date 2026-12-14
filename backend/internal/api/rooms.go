@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -19,7 +20,7 @@ import (
 
 const (
 	maxChartDays   = 31
-	maxBlockNights = 60
+	maxBlockNights = maxNights // a walk-in or a block may be as long as a guest's own stay
 )
 
 type chartNight struct {
@@ -245,7 +246,7 @@ func (s *Server) partnerCreateBlock(w http.ResponseWriter, r *http.Request) erro
 	case in.Kind != "walk_in" && in.Kind != "block":
 		return bad("kind must be walk_in or block")
 	case !isDate(in.CheckIn) || !isDate(in.CheckOut) || nights < 1 || nights > maxBlockNights:
-		return bad("The day the rooms are free again must be after the first night, and a block can last at most 60 nights")
+		return bad(fmt.Sprintf("The day the rooms are free again must be after the first night, and a block can last at most %d nights", maxBlockNights))
 	case in.CheckIn < s.addisToday():
 		return bad("The first night cannot be in the past")
 	case in.Rooms < 1 || in.Rooms > 500:

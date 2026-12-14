@@ -98,7 +98,7 @@ paths:
       summary: Search properties by landmark, city, name or coordinates
       description: |
         Dates are optional. With check_in and check_out, they must be today or later (Addis Ababa time) and at most 365 days ahead
-        (400 otherwise); the stay is 1 to 30 nights. Every hotel that matches the words and filters is listed; a hotel with no room for the
+        (400 otherwise); the stay is 1 to 365 nights, for up to 500 guests in 1 to 100 rooms. Every hotel that matches the words and filters is listed; a hotel with no room for the
         whole stay has available=false ("sold out for these dates"). On the first page, other_dates lists up to 10 such hotels with up to
         3 stays each (windows: nearby dates or part of the stay) that the hotel can sell; nothing is held by a suggestion.
         Without dates, hotels come back with a "from" price for tonight and dates_known=false: no claim is made about rooms.
@@ -120,7 +120,8 @@ paths:
     post:
       summary: Price a stay (valid 10 minutes)
       description: |
-        Body: { property_id, room_type_id, check_in, check_out, guests, rooms? } (1 to 9 rooms of one type; guests >= rooms).
+        Body: { property_id, room_type_id, check_in, check_out, guests, rooms? } (1 to 100 rooms of one type, as many as are free on every night;
+        rooms <= guests <= room capacity x rooms, and at most 500 guests; 1 to 365 nights).
         Amounts cover all rooms: nightly_santim is one room for the first night; subtotal_santim, vat_santim and total_santim are for the stay.
         service_santim is the service charge alone (already inside subtotal_santim: rooms after any discount = subtotal_santim - service_santim).
         night_prices lists every night for one room ({ night, price_santim, source: base | weekend | season | override }) with any holiday
@@ -673,7 +674,7 @@ paths:
       responses: { "200": { description: Blocks } }
     post:
       summary: Record a walk-in guest or block rooms
-      description: Body { property_id?, room_type_id, check_in, check_out, rooms, kind walk_in|block, guest_name (walk-in), guest_phone?, note? }. The rooms are taken for every night or none (SOLD_OUT).
+      description: Body { property_id?, room_type_id, check_in, check_out, rooms, kind walk_in|block, guest_name (walk-in), guest_phone?, note? }. The rooms are taken for every night or none (SOLD_OUT). At most 365 nights.
       responses: { "200": { description: Recorded } }
   /partner/rooms/blocks/{id}:
     delete:
