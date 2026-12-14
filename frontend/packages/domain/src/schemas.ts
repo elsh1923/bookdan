@@ -301,6 +301,8 @@ export const BookingSchema = z.object({
   /** The request was declined because the hotel did not answer in time. */
   hotel_did_not_answer: z.boolean().default(false),
   cancelled_by_hotel: z.boolean().default(false),
+  /** The guest gave up this unpaid hold themselves (status EXPIRED, like one that timed out). */
+  released: z.boolean().default(false),
   /** The last change of dates was not paid in time, so the booking kept its dates. */
   date_change_expired: z.boolean().default(false),
   original_check_in: z.string().nullable().default(null),

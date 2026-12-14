@@ -140,3 +140,25 @@ test('mock: a stay of months is priced; more than 365 nights is refused', async 
   assert.equal((await api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2028-02-29', guests: 1, rooms: 1 })).nights, 365);
   await fails(api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2028-03-01', guests: 1, rooms: 1 }), 'INVALID_STATE');
 });
+
+test('mock: two unpaid holds at most, and releasing one frees its rooms at once', async () => {
+  const api = await signedInGuest('holds');
+  const stay = { ...adama, check_in: '2027-05-01', check_out: '2027-05-02' };
+  const take = async (rooms: number, key: string) => {
+    const q = await api.createQuote({ ...stay, guests: rooms, rooms });
+    return api.createHold({ quote_id: q.id, guest_name: 'Hanna Tesfaye', idempotency_key: key });
+  };
+  const first = await take(20, 'holds-first-0001');
+  const second = await take(1, 'holds-second-0001');
+  await fails(take(1, 'holds-third-0001'), 'HOLD_LIMIT');
+
+  const gone = await api.releaseHold(first.id);
+  assert.equal(gone.status, 'EXPIRED');
+  assert.equal(gone.released, true);
+  assert.equal((await api.releaseHold(first.id)).status, 'EXPIRED'); // asking again is harmless
+  assert.equal((await take(20, 'holds-third-0002')).rooms, 20); // the rooms are back, and so is the guest's room for a hold
+
+  const { session } = await api.startPayment({ booking_id: second.id, method: 'chapa' });
+  await api.demo!.completePayment(session!.id, 'success');
+  await fails(api.releaseHold(second.id), 'INVALID_STATE'); // a paid booking is cancelled, not released
+});

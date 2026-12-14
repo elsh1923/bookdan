@@ -38,10 +38,10 @@ func TestTheAdminDashboardCountsTheFunnelTheMoneyAndHowHotelsAnswer(t *testing.T
 	// Three paid requests: one accepted and stays, one accepted then cancelled by the hotel, one declined.
 	a := hold(g, quote(g, meskel, standard, 118, 120, 1, 1).str("id"), fmt.Sprintf("ana-1-%d", n)).str("id")
 	b := hold(g, quote(g, meskel, standard, 121, 123, 1, 1).str("id"), fmt.Sprintf("ana-2-%d", n)).str("id")
+	payOnline(t, g, a, "succeeded")
+	payOnline(t, g, b, "succeeded") // paid before the third: only two can be held unpaid
 	c := hold(g, quote(g, meskel, standard, 124, 126, 1, 1).str("id"), fmt.Sprintf("ana-3-%d", n)).str("id")
-	for _, id := range []string{a, b, c} {
-		payOnline(t, g, id, "succeeded")
-	}
+	payOnline(t, g, c, "succeeded")
 	hotel.do("POST", "/partner/bookings/"+a+"/accept", nil)
 	hotel.do("POST", "/partner/bookings/"+b+"/accept", nil)
 	hotel.do("POST", "/partner/bookings/"+c+"/decline", map[string]string{"reason": "fully_booked"})

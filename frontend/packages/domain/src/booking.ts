@@ -50,6 +50,9 @@ export function isStillChanging(b: StateOf & { pending_date_change?: unknown }):
   return b.status === 'HELD' || b.status === 'PAID_AWAITING_HOTEL' || !!b.pending_date_change; // a change of dates waits for its payment
 }
 
+/** How many unpaid holds one guest may have at once, as the server enforces it (backend `maxUnpaidHolds`). */
+export const MAX_UNPAID_HOLDS = 2;
+
 /**
  * How long a HELD booking has left to be paid, from the server's clock (expiry - server_time - time since that answer), or null when it is
  * not waiting for payment (another status, or no expiry). 0 means the time is up and the server is about to expire it.

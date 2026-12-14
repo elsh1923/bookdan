@@ -17,8 +17,8 @@ const LOOK: Record<BookingStatus, { tone: 'success' | 'warning' | 'danger' | 'ne
 };
 
 /** Status is always icon + label + colour, never colour alone. */
-export function StatusBadge({ status, nothingPaid }: { status: BookingStatus; /** Pay at hotel: a declined request had nothing to refund. */ nothingPaid?: boolean }) {
+export function StatusBadge({ status, nothingPaid, released }: { status: BookingStatus; /** Pay at hotel: a declined request had nothing to refund. */ nothingPaid?: boolean; /** An expired hold the guest gave up themselves. */ released?: boolean }) {
   const { t } = useTranslation();
   const { tone, icon } = LOOK[status];
-  return <Badge tone={tone} icon={icon} label={t(nothingPaid && status === 'DECLINED_REFUNDED' ? 'status.DECLINED_NOTHING_PAID' : `status.${status}`)} />;
+  return <Badge tone={tone} icon={icon} label={t(nothingPaid && status === 'DECLINED_REFUNDED' ? 'status.DECLINED_NOTHING_PAID' : released && status === 'EXPIRED' ? 'status.RELEASED' : `status.${status}`)} />;
 }

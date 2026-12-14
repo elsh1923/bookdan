@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@bookdan/api-client';
-import { clampRooms, maskId, maxBookableRooms, newIdempotencyKey, nightPriceTotals, nightRuns, quoteLines, type Quote } from '@bookdan/domain';
+import { MAX_UNPAID_HOLDS, clampRooms, maskId, maxBookableRooms, newIdempotencyKey, nightPriceTotals, nightRuns, quoteLines, type Quote } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Animated, Button, Chip, EmptyState, FadeIn, Pop, ProgressFill, ScreenHeader, StepTransition, T, colors, radius, shadow, spacing } from '@bookdan/ui';
 import { api } from '../src/api';
@@ -128,6 +128,7 @@ export default function Checkout() {
   const [step, setStep] = useState(0); // 0 review, 1 guest details, 2 pay
   const [busy, setBusy] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);
+  const [atHoldLimit, setAtHoldLimit] = useState(false); // two unpaid holds already: offer the way to them
   const [coupon, setCoupon] = useState<string | null>(null); // the code the server accepted
   const [couponNote, setCouponNote] = useState<string | null>(null);
   const [roomsNote, setRoomsNote] = useState<string | null>(null); // the extra rooms asked for are not free: said under the rooms
@@ -289,6 +290,7 @@ export default function Checkout() {
     if (!checkDetails()) return;
     setNameError(null);
     setHoldError(null);
+    setAtHoldLimit(false);
     setBusy(true);
     try {
       attemptKey.current ??= newIdempotencyKey();
@@ -302,6 +304,7 @@ export default function Checkout() {
       router.replace({ pathname: '/booking/[id]', params: { id: b.id } });
     } catch (e) {
       if (e instanceof ApiError && e.code === 'SOLD_OUT') setHoldError(t('checkout.sold_out_title'));
+      else if (e instanceof ApiError && e.code === 'HOLD_LIMIT') { setHoldError(t('checkout.hold_limit', { count: MAX_UNPAID_HOLDS })); setAtHoldLimit(true); }
       else if (e instanceof ApiError && e.code === 'PROFILE_INCOMPLETE') router.push('/guest-details');
       else if (e instanceof ApiError && e.code === 'COUPON_INVALID') { attemptKey.current = null; setCoupon(null); setCouponNote(couponMessage(e, t)); }
       else if (e instanceof ApiError && e.code === 'QUOTE_EXPIRED') { attemptKey.current = null; setHoldError(t('checkout.expired')); quote.refetch(); }
@@ -451,6 +454,7 @@ export default function Checkout() {
               </>
             )}
             {holdError ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.sm }}>✕ {holdError}</T> : null}
+            {holdError && atHoldLimit ? <Button variant="secondary" title={t('checkout.see_holds')} onPress={() => router.push('/bookings')} style={{ marginTop: spacing.sm }} /> : null}
           </View>
           </StepTransition>
         </ScrollView>

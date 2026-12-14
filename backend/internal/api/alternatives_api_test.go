@@ -39,7 +39,11 @@ func TestSearchOffersOtherDatesForAHotelThatIsFullOnSomeNights(t *testing.T) {
 		t.Fatalf("hold the family suite: %d %s", b.status, b.raw)
 	}
 
-	if b := hold(guest, quote(guest, meskel, "b0000000-0000-0000-0000-000000000002", night, night+1, 2, 2).str("id"), fmt.Sprintf("alt-dlx-%d", n)); b.status != 200 {
+	// A second guest takes the last rooms: one account can hold only two unpaid at a time.
+	second := newClient(t, "guest")
+	second.signIn("email", uniqueEmail("alt-second"))
+	withProfile(second)
+	if b := hold(second, quote(second, meskel, "b0000000-0000-0000-0000-000000000002", night, night+1, 2, 2).str("id"), fmt.Sprintf("alt-dlx-%d", n)); b.status != 200 {
 		t.Fatalf("hold the deluxe king rooms: %d %s", b.status, b.raw)
 	}
 

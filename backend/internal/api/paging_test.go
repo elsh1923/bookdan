@@ -20,7 +20,9 @@ func TestAGuestsBookingsComeInPagesNewestFirstWithNothingSkippedOrRepeated(t *te
 	g, _ := supportGuest(t, "pg")
 	var made []string
 	for i := 0; i < 5; i++ {
-		made = append([]string{hold(g, quote(g, meskel, standard, 140+i, 141+i, 1, 1).str("id"), fmt.Sprintf("pg-%d-%d", i, n)).str("id")}, made...)
+		id := hold(g, quote(g, meskel, standard, 140+i, 141+i, 1, 1).str("id"), fmt.Sprintf("pg-%d-%d", i, n)).str("id")
+		release(g, id) // it stays in the list; only two can be held at once
+		made = append([]string{id}, made...)
 	}
 
 	all := g.do("GET", "/bookings", nil)
@@ -105,7 +107,7 @@ func TestTheHotelsBookingsCanBePagedToo(t *testing.T) {
 	}
 	var got []string
 	cursor := ""
-	for i := 0; i < 50; i++ {
+	for i := 0; i < 200; i++ { // the shared hotel has more than 100 bookings by now
 		path := "/partner/bookings?limit=2"
 		if cursor != "" {
 			path += "&cursor=" + cursor

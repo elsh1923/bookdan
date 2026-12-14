@@ -102,6 +102,10 @@ func TestChapaPaymentsAreConfirmedWithChapa(t *testing.T) {
 	withProfile(guest)
 
 	book := func(offset int, key string) (id string) {
+		// A new guest for each case: the unpaid holds earlier cases leave behind would use up the two one account may have.
+		guest = newClient(t, "guest")
+		guest.signIn("email", uniqueEmail("chapa"))
+		withProfile(guest)
 		q := quote(guest, meskel, standard, offset, offset+1, 2, 1)
 		b := hold(guest, q.str("id"), key)
 		if b.status != 200 {

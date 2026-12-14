@@ -146,7 +146,8 @@ paths:
       description: |
         Body: { quote_id, guest_name }. Takes every room on every night, or none. Freezes a copy of the guest's profile for the hotel.
         The same key and request returns the same booking; the same key with another request is IDEMPOTENCY_MISMATCH.
-        Errors: QUOTE_EXPIRED, SOLD_OUT, PROFILE_INCOMPLETE.
+        One account may have at most 2 unpaid holds running at once; a third is refused with 409 HOLD_LIMIT (pay for one or release it).
+        Errors: QUOTE_EXPIRED, SOLD_OUT, PROFILE_INCOMPLETE, HOLD_LIMIT.
       responses: { "200": { description: Booking (HELD) } }
   /bookings/{id}:
     get:
@@ -158,6 +159,15 @@ paths:
       summary: Start payment; returns a payment_url (mock gateway in the demo)
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses: { "200": { description: OK } }
+  /bookings/{id}/release:
+    post:
+      summary: Give up an unpaid hold, returning its rooms at once
+      description: |
+        Only for a HELD booking of your own. It ends as EXPIRED with released=true, and a payment that still arrives for it is refunded.
+        Asking again, or asking about a hold that already timed out, answers 200 and changes nothing. INVALID_STATE once the booking has been
+        paid or requested as pay-at-hotel (cancel it instead).
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { description: Booking (EXPIRED) }, "404": { description: Not your booking }, "409": { description: No longer a hold } }
   /bookings/{id}/cancel:
     post:
       summary: Cancel a booking that is waiting for the hotel or confirmed

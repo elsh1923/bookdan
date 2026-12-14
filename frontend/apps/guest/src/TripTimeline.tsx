@@ -65,7 +65,7 @@ export function TripTimeline({ booking }: { booking: Booking }) {
                 {i < steps.length - 1 ? <View style={{ flex: 1, width: 2, backgroundColor: s.done ? colors.success : colors.line, marginVertical: 2 }} /> : null}
               </View>
               <View style={{ flex: 1, paddingLeft: spacing.sm, paddingBottom: spacing.md }}>
-                <T color={s.done ? colors.ink : colors.muted}>{t(`booking.step_${s.step}`)}</T>
+                <T color={s.done ? colors.ink : colors.muted}>{t(s.step === 'expired' && booking.released ? 'booking.step_released' : `booking.step_${s.step}`)}</T>
                 {s.at ? <T variant="label" color={colors.muted}>{when(s.at, months)}</T> : null}
               </View>
             </View>

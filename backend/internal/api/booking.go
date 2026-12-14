@@ -386,6 +386,8 @@ type bookingOut struct {
 	NoAnswer bool `json:"hotel_did_not_answer"`
 	// The booking was cancelled by the hotel, not by the guest.
 	CancelledByHotel bool `json:"cancelled_by_hotel"`
+	// The guest gave up this unpaid hold themselves (its status is EXPIRED, like one that timed out).
+	Released bool `json:"released"`
 	// The last change of dates (in the last 3 days) was not paid in time, so the booking kept its dates. Only on the single-booking view.
 	DateChangeExpired bool `json:"date_change_expired"`
 	CanChangeDates    bool `json:"can_change_dates"`
@@ -423,7 +425,8 @@ const bookingSelect = `
 	       b.date_changes, b.original_check_in, b.original_check_out,
 	       COALESCE((SELECT sum(r.amount_santim) FROM partial_refunds r WHERE r.booking_id = b.id), 0)::bigint,
 	       COALESCE((SELECT sum(lp.amount_santim) FROM payments lp WHERE lp.booking_id = b.id AND lp.kind <> 'date_change' AND lp.status IN ('succeeded', 'refunded')), 0)::bigint,
-	       coalesce(b.decline_reason, '') = 'no_response', b.status = 'CANCELLED_REFUNDED' AND b.cancelled_by IS NOT DISTINCT FROM 'hotel'
+	       coalesce(b.decline_reason, '') = 'no_response', b.status = 'CANCELLED_REFUNDED' AND b.cancelled_by IS NOT DISTINCT FROM 'hotel',
+	       b.status = 'EXPIRED' AND b.cancelled_at IS NOT NULL
 	FROM bookings b JOIN properties p ON p.id = b.property_id JOIN room_types rt ON rt.id = b.room_type_id
 	LEFT JOIN reviews rv ON rv.booking_id = b.id LEFT JOIN coupons cp ON cp.id = b.coupon_id`
 
@@ -441,7 +444,7 @@ func (s *Server) scanBooking(row pgx.Row) (bookingOut, error) {
 	if err := row.Scan(&b.ID, &b.Reference, &b.Status, &b.PropertyID, &b.PropertyName, &b.PropertyPhone, &b.Address, &b.RoomName,
 		&in, &out, &b.Guests, &b.Rooms, &b.GuestName, &b.Total, &b.Currency, &b.PaymentMethod, &b.PayAtHotel, &hold, &b.Payment,
 		&paid, &b.RefundSantim, &reviewRating, &reviewText, &replyText, &replyAt, &b.CheckInTime, &b.CheckOutTime,
-		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded, &onlinePaid, &b.NoAnswer, &b.CancelledByHotel); err != nil {
+		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded, &onlinePaid, &b.NoAnswer, &b.CancelledByHotel, &b.Released); err != nil {
 		return b, err
 	}
 	if !phoneVisible(b.Status) {
@@ -757,7 +760,10 @@ func (s *Server) createBooking(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 
-		// 4. Take the rooms, all nights or none.
+		// 4. Take the rooms, all nights or none. One guest can hold only a few rooms unpaid at a time.
+		if err := checkHoldLimit(ctx, tx, uid); err != nil {
+			return err
+		}
 		ci, co := pgDate(q.checkIn), pgDate(q.checkOut)
 		if err := holdRooms(ctx, tx, q.roomTypeID, ci, co, q.rooms); err != nil {
 			return err

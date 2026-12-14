@@ -29,6 +29,7 @@ const (
 	maxRooms       = 100              // rooms of one type in one booking; what a guest really gets is limited by the rooms free every night
 	maxGuests      = 500
 	maxNights      = 365 // the longest stay, the same as how far ahead BookDan sells (maxAdvanceDays)
+	maxUnpaidHolds = 2   // unpaid holds one guest may have at once (see holds.go)
 	accessTTL      = 15 * time.Minute
 	refreshTTL     = 30 * 24 * time.Hour
 )
@@ -46,6 +47,7 @@ const (
 	codeSoldOut         = "SOLD_OUT"
 	codeQuoteExpired    = "QUOTE_EXPIRED"
 	codeHoldExpired     = "HOLD_EXPIRED"
+	codeHoldLimit       = "HOLD_LIMIT"
 	codeIdemMismatch    = "IDEMPOTENCY_MISMATCH"
 	codeVoucherNotYet   = "VOUCHER_NOT_READY"
 	codePaymentFailed   = "PAYMENT_FAILED"
@@ -136,6 +138,7 @@ func (s *Server) Routes(root chi.Router) {
 			r.Get("/bookings/{id}", s.h(s.getBooking))
 			r.Post("/bookings/{id}/pay", s.h(s.payBooking))
 			r.Post("/bookings/{id}/cancel", s.h(s.cancelBooking))
+			r.Post("/bookings/{id}/release", s.h(s.releaseHold))
 			r.Post("/bookings/{id}/review", s.h(s.submitReview))
 			r.Post("/bookings/{id}/dispute", s.h(s.raiseDispute))
 			r.Post("/bookings/{id}/change-dates", s.h(s.changeDates))

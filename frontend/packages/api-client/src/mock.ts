@@ -13,7 +13,7 @@ import {
   normalizeIdNumber,
   addDays,
   nightsBetween,
-  SEARCH_LIMITS,
+  MAX_UNPAID_HOLDS, SEARCH_LIMITS,
   priceStay,
   searchTerms,
   matchesTerms,
@@ -399,6 +399,18 @@ export function createMockApi(opts: MockOptions = {}): Api {
       return view(r);
     },
 
+    async releaseHold(id) {
+      await gate();
+      const r = owned(id);
+      const status = view(r).status;
+      if (status !== 'EXPIRED') {
+        if (status !== 'HELD') throw new ApiError('INVALID_STATE', 'This booking is no longer an unpaid hold');
+        r.b = { ...r.b, status: 'EXPIRED', released: true, payment: 'none' };
+        await persist();
+      }
+      return view(r);
+    },
+
     // Moving a booking, as the server does it: the new price is the nightly price times the new number of nights. The demo has no payment page, so a
     // dearer stay is settled at once (the real server holds the new nights until the difference is paid).
     async quoteDateChange(id, dates) {
@@ -557,6 +569,9 @@ export function createMockApi(opts: MockOptions = {}): Api {
       }
       const q = quotes.get(quote_id);
       if (!q || q.expires < Date.now()) throw new ApiError('QUOTE_EXPIRED', 'Price expired');
+      if ([...rows.values()].filter((r) => r.owner === owner && view(r).status === 'HELD').length >= MAX_UNPAID_HOLDS) {
+        throw new ApiError('HOLD_LIMIT', 'You already have 2 unpaid bookings on hold');
+      }
       if (roomsLeft(q.property_id, q.room_type_id) < q.rooms) throw new ApiError('SOLD_OUT', 'Sold out');
       const s = SEED.find((x) => x.id === q.property_id)!;
       const now = Date.now();

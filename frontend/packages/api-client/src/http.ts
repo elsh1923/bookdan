@@ -266,6 +266,7 @@ export function createHttpApi(options: HttpOptions): Api {
     },
     raiseDispute: (id, d) => request('POST', `/bookings/${encodeURIComponent(id)}/dispute`, BookingSchema, d),
     cancelBooking: (id) => request('POST', `/bookings/${encodeURIComponent(id)}/cancel`, BookingSchema),
+    releaseHold: (id) => request('POST', `/bookings/${encodeURIComponent(id)}/release`, BookingSchema),
     submitReview: (id, review) => request('POST', `/bookings/${encodeURIComponent(id)}/review`, BookingSchema, review),
     getVoucher: (id) => request('GET', `/bookings/${encodeURIComponent(id)}/voucher`, VoucherSchema),
     // No demo controls: those exist only on the mock.

@@ -249,6 +249,11 @@ export interface Api extends AuthApi {
    * once the stay has started and INVALID_STATE for a booking that cannot be cancelled. Returns the updated booking.
    */
   cancelBooking(id: string): Promise<Booking>;
+  /**
+   * Gives up the guest's own unpaid hold, so its rooms are free at once. Harmless to repeat. Fails with INVALID_STATE once the
+   * booking is paid or requested as pay-at-hotel (cancel it instead). createHold fails with HOLD_LIMIT beyond MAX_UNPAID_HOLDS.
+   */
+  releaseHold(id: string): Promise<Booking>;
   /** Reviews a finished stay (1 to 5 stars, optional text). Fails with REVIEW_NOT_READY before check-out and ALREADY_REVIEWED. */
   submitReview(id: string, review: ReviewInput): Promise<Booking>;
   /** Signed voucher for a confirmed booking. Fails with VOUCHER_NOT_READY before confirmation. */
@@ -361,7 +366,7 @@ export interface PartnerApi extends AuthApi {
 /** Stable error shape from the backend: code, message, request_id, details. */
 export type ApiErrorCode =
   | 'NETWORK' | 'NOT_FOUND' | 'SERVER' | 'UNAUTHENTICATED' | 'INVALID_PHONE' | 'INVALID_EMAIL' | 'INVALID_OTP'
-  | 'SOLD_OUT' | 'QUOTE_EXPIRED' | 'HOLD_EXPIRED' | 'IDEMPOTENCY_MISMATCH' | 'VOUCHER_NOT_READY' | 'PAYMENT_FAILED' | 'DEADLINE_PASSED' | 'INVALID_STATE' | 'INVALID_ID' | 'GONE' | 'PROFILE_INCOMPLETE'
+  | 'SOLD_OUT' | 'QUOTE_EXPIRED' | 'HOLD_EXPIRED' | 'HOLD_LIMIT' | 'IDEMPOTENCY_MISMATCH' | 'VOUCHER_NOT_READY' | 'PAYMENT_FAILED' | 'DEADLINE_PASSED' | 'INVALID_STATE' | 'INVALID_ID' | 'GONE' | 'PROFILE_INCOMPLETE'
   | 'TOO_MANY_REQUESTS' | 'INVALID_CREDENTIALS' | 'WEAK_PASSWORD' | 'WRONG_PASSWORD' | 'PASSWORD_EXISTS' | 'NO_ACCOUNT'
   | 'GOOGLE_SIGNIN_OFF' | 'INVALID_GOOGLE_TOKEN' | 'GOOGLE_EMAIL_UNVERIFIED' | 'GOOGLE_UNAVAILABLE' | 'IDENTITY_IN_USE' | 'ALREADY_HAS_IDENTITY'
   | (string & {});

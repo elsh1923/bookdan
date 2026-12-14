@@ -47,6 +47,7 @@ export const api: Api = {
   deleteAccount: withRefresh(raw.deleteAccount),
   createQuote: withRefresh(raw.createQuote),
   createHold: withRefresh(raw.createHold),
+  releaseHold: withRefresh(raw.releaseHold),
   startPayment: withRefresh(raw.startPayment),
   getBooking: withRefresh(raw.getBooking),
   listBookings: withRefresh(raw.listBookings),

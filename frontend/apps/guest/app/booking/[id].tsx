@@ -10,6 +10,7 @@ import { Badge, Button, EmptyState, Pop, Reveal, ScreenHeader, T, colors, fonts,
 import { api, isMockApi } from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { CancelCard } from '../../src/CancelCard';
+import { ReleaseHold } from '../../src/ReleaseHold';
 import { CopyLine } from '../../src/CopyLine';
 import { PendingChangeCard } from '../../src/PendingChangeCard';
 import { NotifyMeCard } from '../../src/NotifyMeCard';
@@ -167,7 +168,9 @@ export default function BookingScreen() {
       case 'CHECKED_IN': return { icon: 'bed-outline', color: colors.success, title: t('booking.checked_in_title'), body: t('booking.checked_in_body') };
       case 'COMPLETED': return { icon: 'checkmark-done-circle', color: colors.success, title: t('booking.completed_title'), body: t('booking.completed_body') };
       case 'NEEDS_RELOCATION': return { icon: 'swap-horizontal-outline', color: colors.danger, title: t('status.NEEDS_RELOCATION'), body: t('booking.relocation_body') };
-      case 'EXPIRED': return { icon: 'time-outline', color: colors.muted, title: t('booking.expired_title'), body: expiredBody };
+      case 'EXPIRED': return b.released
+        ? { icon: 'close-circle-outline', color: colors.muted, title: t('booking.released_title'), body: b.late_refund_santim > 0 ? expiredBody : t('booking.released_body') }
+        : { icon: 'time-outline', color: colors.muted, title: t('booking.expired_title'), body: expiredBody };
       case 'DECLINED_REFUNDED': return { icon: 'arrow-undo-outline', color: colors.danger, title: t(b.hotel_did_not_answer ? 'booking.no_answer_title' : 'booking.declined_title'), body: t(nothingPaid ? 'booking.declined_nothing_paid' : 'booking.declined_body') };
       case 'CANCELLED_REFUNDED':
         if (b.cancelled_by_hotel) {
@@ -196,7 +199,7 @@ export default function BookingScreen() {
           </Pop>
           <T variant="displaySm" style={{ textAlign: 'center', marginTop: spacing.md }}>{hero.title}</T>
           {hero.body ? <T color={colors.inkSoft} style={{ textAlign: 'center', marginTop: spacing.xs }}>{hero.body}</T> : null}
-          <View style={{ marginTop: spacing.md }}><StatusBadge status={expired ? 'EXPIRED' : b.status} nothingPaid={nothingPaid} /></View>
+          <View style={{ marginTop: spacing.md }}><StatusBadge status={expired ? 'EXPIRED' : b.status} nothingPaid={nothingPaid} released={b.released} /></View>
         </View>
 
         {held && remaining !== null ? (
@@ -255,6 +258,8 @@ export default function BookingScreen() {
             />
           </View>
         ) : null}
+
+        {held ? <ReleaseHold booking={b} onChanged={onBookingChanged} onRefused={() => query.refetch()} /> : null}
 
         <Reveal index={1} style={[{ backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: spacing.lg, marginTop: spacing.xl }, shadow.card]}>
           <T variant="displaySm">{b.property_name}</T>
