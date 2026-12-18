@@ -859,6 +859,7 @@ const en = {
     no_show_title: 'Mark as a no-show?',
     no_show_body: 'This cannot be undone in the app. The nights still to come go back on sale, and you keep your share of this booking.',
     no_show_done: 'Marked as a no-show',
+    no_show_later: 'The guest may still arrive today. You can mark a no-show from {{time}}.',
     tab_earnings: 'Earnings',
     earnings_title: 'Earnings',
     earnings_to_pay: 'BookDan owes you',

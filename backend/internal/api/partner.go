@@ -79,13 +79,15 @@ type partnerBooking struct {
 	SpecialRequests string `json:"special_requests"`
 	BookedForOther  bool   `json:"booked_for_other"`
 	GuestPhone      string `json:"guest_phone"`
+	// NoShowFrom is when the hotel may mark the guest of a confirmed booking as a no-show (see noShowOpensAt); null for any other status.
+	NoShowFrom *string `json:"no_show_from"`
 }
 
 // A hotel never sees a room that is only held: the guest has not paid or asked yet.
 const partnerSelect = `
 	SELECT b.id, b.code, b.status, b.guest_name, g.full_name, g.contact, g.nationality, g.id_type, g.id_last4, g.purged_at IS NOT NULL,
 	       rt.name, b.check_in, b.check_out, b.guests, b.rooms, b.total_santim, b.currency, b.paid_at, b.hotel_deadline_at, b.decline_reason,
-	       p.name, b.checked_in_at, CASE WHEN b.payment_method = 'pay_at_hotel' THEN b.total_santim ELSE 0 END, b.meal, b.refundable, b.children, coalesce(b.special_requests, ''), b.booked_for_other, coalesce(b.guest_phone, '')
+	       p.name, b.checked_in_at, CASE WHEN b.payment_method = 'pay_at_hotel' THEN b.total_santim ELSE 0 END, b.meal, b.refundable, b.children, coalesce(b.special_requests, ''), b.booked_for_other, coalesce(b.guest_phone, ''), to_char(p.check_in_time, 'HH24:MI')
 	FROM bookings b JOIN booking_guests g ON g.booking_id = b.id JOIN room_types rt ON rt.id = b.room_type_id
 	JOIN properties p ON p.id = b.property_id`
 
@@ -93,9 +95,9 @@ func scanPartner(row pgx.Row, multiHotel bool) (partnerBooking, error) {
 	var b partnerBooking
 	var in, out time.Time
 	var paid, deadline, checkedIn *time.Time
-	var hotel string
+	var hotel, checkInTime string
 	if err := row.Scan(&b.ID, &b.Reference, &b.Status, &b.GuestName, &b.Guest.FullName, &b.Guest.Contact, &b.Guest.Nationality, &b.Guest.IDType,
-		&b.Guest.IDLast4, &b.Guest.IDPurged, &b.RoomName, &in, &out, &b.Guests, &b.Rooms, &b.Total, &b.Currency, &paid, &deadline, &b.DeclineReason, &hotel, &checkedIn, &b.BalanceDue, &b.Meal, &b.Refundable, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone); err != nil {
+		&b.Guest.IDLast4, &b.Guest.IDPurged, &b.RoomName, &in, &out, &b.Guests, &b.Rooms, &b.Total, &b.Currency, &paid, &deadline, &b.DeclineReason, &hotel, &checkedIn, &b.BalanceDue, &b.Meal, &b.Refundable, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &checkInTime); err != nil {
 		return b, err
 	}
 	if multiHotel {
@@ -103,6 +105,10 @@ func scanPartner(row pgx.Row, multiHotel bool) (partnerBooking, error) {
 	}
 	b.CheckIn, b.CheckOut, b.Meta = pgDate(in), pgDate(out), httpx.NowMeta()
 	b.Nights = nightsBetween(b.CheckIn, b.CheckOut)
+	if b.Status == "CONFIRMED" {
+		t := noShowOpensAt(b.CheckIn, checkInTime).UTC().Format(time.RFC3339)
+		b.NoShowFrom = &t
+	}
 	if paid != nil {
 		t := paid.UTC().Format(time.RFC3339)
 		b.PaidAt = &t

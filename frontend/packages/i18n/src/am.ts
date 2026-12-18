@@ -862,6 +862,7 @@ const am: Resources = {
     no_show_title: 'እንዳልመጣ ይመዝገብ?',
     no_show_body: 'ይህ በመተግበሪያው ውስጥ ሊመለስ አይችልም። የሚቀሩት ሌሊቶች እንደገና ለሽያጭ ይቀርባሉ፣ የዚህ ቦታ ማስያዣ ድርሻዎንም ያገኛሉ።',
     no_show_done: 'እንዳልመጣ ተመዝግቧል',
+    no_show_later: 'እንግዳው ዛሬ አሁንም ሊደርስ ይችላል። ከ{{time}} ጀምሮ እንዳልመጣ መመዝገብ ይችላሉ።',
     tab_earnings: 'ገቢ',
     earnings_title: 'ገቢ',
     earnings_to_pay: 'BookDan የሚከፍልዎት',

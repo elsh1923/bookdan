@@ -80,8 +80,26 @@ func (s *Server) eraseOldIDs(ctx context.Context) {
 	}
 }
 
-// partnerNoShow marks a guest who did not arrive. Only a confirmed booking whose check-in day has come. The hotel keeps its share
-// (nothing is refunded: the guest neither came nor cancelled), and the rooms for the nights still to come go back on sale.
+// noShowOpensAt is the earliest moment a guest who has not come may be marked a no-show: on the check-in day, four hours after the hotel's
+// check-in time but never before 18:00 (Addis Ababa time), and at the latest when that day ends. A guest can still arrive in the evening,
+// so a hotel that marks the no-show in the morning would be taking the guest's room and keeping their money on a guess. The app shows
+// the same moment (no_show_from, and noShowOpensAtMs in @bookdan/domain), so keep the three in step.
+func noShowOpensAt(checkIn, checkInTime string) time.Time {
+	day, err := time.Parse("2006-01-02", checkIn)
+	if err != nil {
+		return time.Time{}
+	}
+	minutes := 14*60 + 4*60 // an unreadable check-in time is read as the usual 14:00
+	if t, err := time.Parse("15:04", checkInTime); err == nil {
+		minutes = t.Hour()*60 + t.Minute() + 4*60
+	}
+	minutes = min(max(minutes, 18*60), 24*60)
+	return day.Add(time.Duration(minutes)*time.Minute - 3*time.Hour) // the day's midnight in Addis is 21:00 UTC the evening before
+}
+
+// partnerNoShow marks a guest who did not arrive. Only a confirmed booking, and only once the check-in day is far enough on
+// (noShowOpensAt). The hotel keeps its share (nothing is refunded: the guest neither came nor cancelled), and the rooms for the
+// nights still to come go back on sale.
 func (s *Server) partnerNoShow(w http.ResponseWriter, r *http.Request) error {
 	ctx, id, uid := r.Context(), chi.URLParam(r, "id"), claimsFrom(r).Sub
 	propIDs, _, err := s.staffHotels(ctx, uid)
@@ -89,11 +107,12 @@ func (s *Server) partnerNoShow(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	err = s.tx(ctx, func(tx pgx.Tx) error {
-		var status, roomType string
+		var status, roomType, checkInTime string
 		var in, out time.Time
 		var rooms int
-		err := tx.QueryRow(ctx, `SELECT status, room_type_id, check_in, check_out, rooms FROM bookings WHERE id = $1 AND property_id = ANY($2::uuid[]) FOR UPDATE`, id, propIDs).
-			Scan(&status, &roomType, &in, &out, &rooms)
+		err := tx.QueryRow(ctx, `SELECT b.status, b.room_type_id, b.check_in, b.check_out, b.rooms, to_char(p.check_in_time, 'HH24:MI')
+			FROM bookings b JOIN properties p ON p.id = b.property_id WHERE b.id = $1 AND b.property_id = ANY($2::uuid[]) FOR UPDATE OF b`, id, propIDs).
+			Scan(&status, &roomType, &in, &out, &rooms, &checkInTime)
 		if err == pgx.ErrNoRows || isBadUUID(err) {
 			return errNotFound
 		}
@@ -109,6 +128,9 @@ func (s *Server) partnerNoShow(w http.ResponseWriter, r *http.Request) error {
 		today := s.addisToday()
 		if pgDate(in) > today {
 			return fail(http.StatusConflict, codeInvalidState, "The guest's check-in day has not come yet")
+		}
+		if opens := noShowOpensAt(pgDate(in), checkInTime); s.now().Before(opens) {
+			return fail(http.StatusConflict, codeInvalidState, "Too early: a guest can be marked as a no-show from "+opens.UTC().Add(3*time.Hour).Format("15:04")+" (Addis Ababa time) on the check-in day, because they may still arrive")
 		}
 		if err := actor(ctx, tx, "staff:"+uid, "guest did not arrive"); err != nil {
 			return err

@@ -702,8 +702,11 @@ paths:
       responses: { "200": { description: Released } }
   /partner/bookings/{id}/no-show:
     post:
-      summary: Mark a guest who did not arrive (a confirmed booking, from its check-in day)
-      description: The hotel keeps its share and it becomes payable; the nights still to come are free again. INVALID_STATE otherwise.
+      summary: Mark a guest who did not arrive (a confirmed booking, once its check-in day is far enough on)
+      description: |
+        The hotel keeps its share and it becomes payable; the nights still to come are free again. Allowed from the booking's no_show_from: on the
+        check-in day, four hours after the hotel's check-in time but never before 18:00 Addis Ababa time (and at the latest when that day ends),
+        or on any later day. Before that, and for any status but CONFIRMED, 409 INVALID_STATE. Marking a booking that is already NO_SHOW answers 200 again.
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses: { "200": { description: The booking, now NO_SHOW } }
   /partner/earnings:

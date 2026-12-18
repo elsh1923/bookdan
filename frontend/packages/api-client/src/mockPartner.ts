@@ -10,6 +10,7 @@ import {
   RoomsChartSchema,
   idLast4,
   priceStay,
+  noShowOpensAtMs,
   todayAddis,
   type AlertKind,
   type CheckinState,
@@ -172,6 +173,7 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
       decline_reason: r.decline_reason,
       checked_in_at: r.checked_in_at ? new Date(r.checked_in_at).toISOString() : null,
       balance_due_santim: r.pay_at_hotel ? r.total_santim : 0,
+      no_show_from: r.status === 'CONFIRMED' ? new Date(noShowOpensAtMs(r.check_in)).toISOString() : null,
       server_time: new Date(now).toISOString(),
     });
   }
@@ -468,6 +470,7 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
       if (r.status === 'NO_SHOW') return view(r);
       if (view(r).status !== 'CONFIRMED') throw new ApiError('INVALID_STATE', 'Only a confirmed booking can be marked as a no-show');
       if (r.check_in > todayAddis()) throw new ApiError('INVALID_STATE', "The guest's check-in day has not come yet");
+      if (Date.now() < noShowOpensAtMs(r.check_in)) throw new ApiError('INVALID_STATE', 'Too early: a guest can be marked as a no-show from 18:00 (Addis Ababa time) on the check-in day, because they may still arrive');
       r.status = 'NO_SHOW';
       await persist();
       return view(r);

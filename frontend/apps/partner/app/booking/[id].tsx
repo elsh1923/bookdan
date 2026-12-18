@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
-import { canMarkNoShow, isAwaitingAnswer, todayAddis, type DeclineReason, type HotelProblemReason } from '@bookdan/domain';
+import { canMarkNoShow, isAwaitingAnswer, noShowFromLabel, todayAddis, type DeclineReason, type HotelProblemReason } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Button, EmptyState, Reveal, Skeleton, T, colors, radius, spacing } from '@bookdan/ui';
 import { HeaderBand } from '../../src/HeaderBand';
@@ -144,7 +144,8 @@ export default function BookingScreen() {
       <View>
         <BookingRow b={booking} note={errors[booking.id] || null} />
         {booking.status === 'CONFIRMED' && booking.check_in <= todayAddis() ? <Button title={t('partner.checkin_confirm')} icon="log-in-outline" onPress={() => checkIn(booking.id)} loading={checkingIn} /> : null}
-        {canMarkNoShow(booking, todayAddis()) ? <Button variant="ghost" title={t('partner.no_show_button')} onPress={() => noShow(booking.id)} loading={markingNoShow} style={{ marginTop: spacing.sm }} /> : null}
+        {canMarkNoShow(booking) ? <Button variant="ghost" title={t('partner.no_show_button')} onPress={() => noShow(booking.id)} loading={markingNoShow} style={{ marginTop: spacing.sm }} /> : null}
+        {booking.status === 'CONFIRMED' && booking.check_in === todayAddis() && !canMarkNoShow(booking) ? <T variant="small" color={colors.muted} style={{ marginTop: spacing.sm, textAlign: 'center' }}>{t('partner.no_show_later', { time: noShowFromLabel(booking) })}</T> : null}
         {booking.checked_in_at ? <T variant="small" color={colors.success}>{t('partner.checkin_done')}</T> : null}
         {booking.status === 'CONFIRMED' ? (
           <View style={{ marginTop: spacing.md }}>

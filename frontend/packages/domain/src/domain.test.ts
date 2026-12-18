@@ -12,7 +12,7 @@ import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisp
 import { normalizeEmail } from './identity.ts';
 import { isOlderVersion, parseVersion } from './version.ts';
 import { mergeSaved } from './saved.ts';
-import { PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, INBOX_FILTERS, isAwaitingAnswer, matchesInboxFilter, matchesInboxSearch, needsAttention, sortInbox, statusBadge } from './partner.ts';
+import { PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, INBOX_FILTERS, canMarkNoShow, isAwaitingAnswer, noShowFromLabel, noShowOpensAtMs, matchesInboxFilter, matchesInboxSearch, needsAttention, sortInbox, statusBadge } from './partner.ts';
 import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
 import { BookingGuestSchema, dialLink, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
 import { bookingTabIndicator, heldTimeLeftMs, isPaymentInFlight, isStillChanging, pendingChangeLeftMs, shouldResumeOnLaunch } from './booking.ts';
@@ -961,4 +961,36 @@ test('dialLink makes a tel: link from a phone number and refuses an email or tex
   assert.equal(dialLink('12345'), null);
   assert.equal(dialLink('1234567890123456789'), null);
   assert.equal(dialLink(''), null);
+});
+
+// Addis Ababa is UTC+3 all year, so 18:00 there is 15:00 UTC.
+const addisAt = (date: string, hhmm: string) => Date.parse(`${date}T${hhmm}:00Z`) - 3 * 3_600_000;
+
+test('a no-show opens four hours after check-in time, never before 18:00, and at the latest when the check-in day ends', () => {
+  assert.equal(noShowOpensAtMs('2027-03-10'), addisAt('2027-03-10', '18:00')); // the usual 14:00 check-in
+  assert.equal(noShowOpensAtMs('2027-03-10', '12:00'), addisAt('2027-03-10', '18:00')); // 12:00 + 4 h is 16:00: the 18:00 floor applies
+  assert.equal(noShowOpensAtMs('2027-03-10', '14:00'), addisAt('2027-03-10', '18:00')); // exactly the floor
+  assert.equal(noShowOpensAtMs('2027-03-10', '15:30'), addisAt('2027-03-10', '19:30'));
+  assert.equal(noShowOpensAtMs('2027-03-10', '22:00'), addisAt('2027-03-11', '00:00')); // 02:00 next day is capped to the day's end
+  assert.equal(noShowOpensAtMs('2027-03-10', 'nonsense'), addisAt('2027-03-10', '18:00')); // unreadable: the usual 14:00
+});
+
+test('canMarkNoShow: not on the check-in morning, from the cutoff on the day, and on any later day', () => {
+  const b = { status: 'CONFIRMED' as const, check_in: '2027-03-10', no_show_from: null };
+  assert.equal(canMarkNoShow(b, addisAt('2027-03-09', '23:59')), false); // the day has not come
+  assert.equal(canMarkNoShow(b, addisAt('2027-03-10', '09:00')), false); // the morning: the guest may still arrive
+  assert.equal(canMarkNoShow(b, addisAt('2027-03-10', '17:59')), false);
+  assert.equal(canMarkNoShow(b, addisAt('2027-03-10', '18:00')), true);
+  assert.equal(canMarkNoShow(b, addisAt('2027-03-10', '23:30')), true);
+  assert.equal(canMarkNoShow(b, addisAt('2027-03-11', '07:00')), true); // a later day: always
+  // Only a confirmed booking can be marked.
+  for (const status of ['PAID_AWAITING_HOTEL', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW', 'DISPUTED', 'NEEDS_RELOCATION'] as const) {
+    assert.equal(canMarkNoShow({ ...b, status }, addisAt('2027-03-12', '12:00')), false, status);
+  }
+  // The server's own moment wins: a hotel with a late check-in time opens later.
+  const late = { ...b, no_show_from: new Date(addisAt('2027-03-10', '20:00')).toISOString() };
+  assert.equal(canMarkNoShow(late, addisAt('2027-03-10', '19:59')), false);
+  assert.equal(canMarkNoShow(late, addisAt('2027-03-10', '20:00')), true);
+  assert.equal(noShowFromLabel(late), '20:00');
+  assert.equal(noShowFromLabel(b), '18:00');
 });

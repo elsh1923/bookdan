@@ -168,8 +168,8 @@ func TestAGuestWhoDidNotArriveIsMarkedANoShowAndTheHotelKeepsItsShare(t *testing
 	if r := hotel.do("POST", "/partner/bookings/"+id+"/no-show", nil); r.status != 409 {
 		t.Fatalf("a guest whose day has not come: %d %s", r.status, r.raw)
 	}
-	// The stay starts today. Two Standard Doubles' worth of nights are booked, as the real booking would have.
-	pool.Exec(ctx, `UPDATE bookings SET check_in = `+addisToday+`, check_out = `+addisToday+` + 2 WHERE id = $1`, id)
+	// The stay started yesterday (so the day's cutoff has passed whatever the time of day) and runs to the day after tomorrow. Nights are booked as the real booking would have.
+	pool.Exec(ctx, `UPDATE bookings SET check_in = `+addisToday+` - 1, check_out = `+addisToday+` + 2 WHERE id = $1`, id)
 	pool.Exec(ctx, `INSERT INTO inventory (room_type_id, night, capacity, booked) SELECT $1, d::date, 5, 1 FROM generate_series(`+addisToday+`, `+addisToday+` + 1, '1 day') d
 		ON CONFLICT (room_type_id, night) DO UPDATE SET booked = inventory.booked + 1`, standard)
 	var before, tomorrow int

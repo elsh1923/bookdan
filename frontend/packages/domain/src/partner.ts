@@ -41,6 +41,8 @@ export const PartnerBookingSchema = z.object({
   special_requests: z.string().default(''),
   booked_for_other: z.boolean().default(false),
   guest_phone: z.string().default(''),
+  /** For a confirmed booking: from when the hotel may mark the guest as a no-show (see noShowOpensAtMs). Null for any other status. */
+  no_show_from: z.string().nullable().default(null),
   server_time: z.string(),
 });
 
@@ -162,8 +164,34 @@ export interface NewRoomBlock {
   note?: string;
 }
 
-/** True when a hotel may mark a confirmed booking as a no-show: the guest's check-in day has come. */
-export const canMarkNoShow = (b: Pick<PartnerBooking, 'status' | 'check_in'>, today: string): boolean => b.status === 'CONFIRMED' && b.check_in <= today;
+/**
+ * The earliest moment a guest who has not come may be marked a no-show (Addis Ababa time): on the check-in day, four hours after the hotel's
+ * check-in time but never before 18:00, and at the latest when that day ends. A guest can still arrive in the evening, so an earlier mark
+ * would take their room and keep their money on a guess. The server decides with the same rule (noShowOpensAt in maintenance.go) and sends it
+ * as no_show_from; this is for the demo and for a booking that came without it.
+ */
+export function noShowOpensAtMs(checkIn: string, checkInTime = '14:00'): number {
+  const [h, m] = checkInTime.split(':').map(Number);
+  const after = (Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : 14 * 60) + 4 * 60;
+  const minutes = Math.min(Math.max(after, 18 * 60), 24 * 60);
+  return Date.parse(`${checkIn}T00:00:00Z`) - 3 * 3_600_000 + minutes * 60_000;
+}
+
+/** When the hotel may mark this booking's guest a no-show, in ms: the server's no_show_from, else the rule's own answer for a 14:00 check-in. */
+const noShowFromMs = (b: Pick<PartnerBooking, 'check_in' | 'no_show_from'>): number => {
+  const sent = b.no_show_from ? Date.parse(b.no_show_from) : NaN;
+  return Number.isFinite(sent) ? sent : noShowOpensAtMs(b.check_in);
+};
+
+/** True when a hotel may mark a confirmed booking as a no-show: not on the check-in morning, but from no_show_from, or on any later day. */
+export const canMarkNoShow = (b: Pick<PartnerBooking, 'status' | 'check_in' | 'no_show_from'>, nowMs: number = Date.now()): boolean =>
+  b.status === 'CONFIRMED' && nowMs >= noShowFromMs(b);
+
+/** The hour the hotel may mark a no-show from on the check-in day, as HH:MM in Addis Ababa, for saying so to the hotel. */
+export function noShowFromLabel(b: Pick<PartnerBooking, 'check_in' | 'no_show_from'>): string {
+  const t = new Date(noShowFromMs(b) + 3 * 3_600_000);
+  return `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`;
+}
 
 /** What a check-in lookup found: ready to check in, or why not. */
 export const CHECKIN_STATES = ['ready', 'checked_in', 'too_early', 'ended', 'cancelled', 'waiting', 'disputed', 'not_ready'] as const;
