@@ -122,6 +122,35 @@
       });
     }, function () { throw new Error('No connection to the server'); });
   }
+  // A file (the statement CSV) fetched with the session's token and saved by the browser: a plain link could not carry the token.
+  // Like call(), a 401 trades the refresh token once for a new access token and tries again.
+  function download(path, filename, retried) {
+    var headers = { 'X-App': 'partner', 'X-Device-Id': deviceId() };
+    if (state.token) headers.Authorization = 'Bearer ' + state.token;
+    return fetch(API + path, { headers: headers }).then(function (res) {
+      if (res.ok) {
+        return res.blob().then(function (blob) {
+          var url = URL.createObjectURL(blob), a = h('a', { href: url, download: filename });
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+        });
+      }
+      if (res.status === 401 && state.token && !retried && !reauth) {
+        return refreshTokens().then(function (ok) {
+          if (ok) return download(path, filename, true);
+          sessionEnded('GET');
+          var x = new Error('Your session has ended. Sign in again in the box on top, then try again.');
+          x.status = 401; x.code = 'SESSION_ENDED';
+          throw x;
+        });
+      }
+      return res.json().catch(function () { return {}; }).then(function (json) {
+        var e = new Error((json.error && json.error.message) || 'Could not get the file (' + res.status + ')');
+        e.status = res.status; e.code = json.error && json.error.code;
+        throw e;
+      });
+    }, function () { throw new Error('No connection to the server'); });
+  }
   // The Sign out button asks first: the session now lasts across visits, so signing out is a real step.
   function askSignOut() {
     if (confirm('Sign out of the BookDan Hotel Portal on this device? You will need a code or your password to come back.')) signOut();
@@ -1270,6 +1299,18 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         x.payouts.forEach(function (p) { add(pb, h('tr', {}, h('td', {}, day(p.paid_at)), h('td', {}, etb(p.amount_santim)), h('td', {}, p.method), h('td', {}, p.reference))); });
         add(pay, pb);
         add(holder, h('div', { class: 'card' }, h('h2', {}, 'Payments BookDan made to you'), x.payouts.length ? h('div', { style: 'overflow-x:auto' }, pay) : h('p', { class: 'muted' }, 'No payment yet.')));
+        // What the hotel sent back to BookDan: the fee on stays that guests paid at the hotel. Shown when there is any, or when the hotel owes something.
+        var recs = x.receipts || [];
+        if (recs.length || x.owes_santim) {
+          var rt = h('table', {}, h('thead', {}, h('tr', {}, ['Received on', 'Amount', 'Reference'].map(function (t) { return h('th', {}, t); }))));
+          var rb = h('tbody', {});
+          recs.forEach(function (p) { add(rb, h('tr', {}, h('td', {}, day(p.received_at)), h('td', {}, etb(p.amount_santim)), h('td', {}, p.reference))); });
+          add(rt, rb);
+          add(holder, h('div', { class: 'card' }, h('h2', {}, 'Payments you sent to BookDan'),
+            h('p', { class: 'muted', style: 'font-size:13px' }, 'The fee on stays that guests paid at your hotel. BookDan writes each transfer down when it arrives, and it lowers what you owe.'),
+            recs.length ? h('div', { style: 'overflow-x:auto' }, rt) : h('p', { class: 'muted' }, 'BookDan has not recorded a payment from you yet.'),
+            x.receipts_has_more ? h('p', { class: 'muted', style: 'font-size:13px' }, 'Older payments are in your monthly statements.') : null));
+        }
       });
     }, function (err) { fail(holder, err); });
     return holder;
@@ -1284,7 +1325,14 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         var m = h('input', { type: 'month', value: month || (res.statements[0] && res.statements[0].month) || '' });
         add(holder, h('div', { class: 'row' }, h('label', { style: 'margin:0' }, 'Month'), m, h('button', { class: 'secondary', onclick: function () { month = m.value; load(); } }, 'Show')));
         res.statements.forEach(function (s) {
-          add(holder, h('div', { class: 'card' }, h('h2', {}, s.hotel + ' · ' + s.month),
+          var csvErr = errNote();
+          var csvBtn = h('button', { class: 'secondary', type: 'button' }, 'Download CSV');
+          csvBtn.addEventListener('click', function () {
+            csvBtn.disabled = true; csvErr.show('');
+            download('/partner/statements?format=csv&month=' + encodeURIComponent(s.month) + '&property_id=' + encodeURIComponent(s.property_id), 'bookdan-statement-' + s.month + '.csv')
+              .then(function () { csvBtn.disabled = false; }, function (err) { csvBtn.disabled = false; csvErr.show(err.message); });
+          });
+          add(holder, h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, s.hotel + ' · ' + s.month), h('div', {}, csvBtn, csvErr.el)),
             statementSummary(s),
             s.lines.length ? statementTable(s) : h('p', { class: 'muted' }, 'No stays ended in this month.')));
         });

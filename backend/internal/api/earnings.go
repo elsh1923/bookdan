@@ -166,6 +166,40 @@ func (s *Server) payoutsPage(ctx context.Context, propertyID string, limit, offs
 	return out, more, nil
 }
 
+// receiptLine is money the hotel paid back to BookDan (the fee on its pay-at-hotel stays), as the hotel sees it: no internal note.
+type receiptLine struct {
+	ID         string `json:"id"`
+	Amount     int64  `json:"amount_santim"`
+	Reference  string `json:"reference"`
+	ReceivedAt string `json:"received_at"`
+}
+
+// receiptsRecent is the latest receipts of a hotel, newest first; more says whether older ones exist.
+func (s *Server) receiptsRecent(ctx context.Context, propertyID string, limit int) (out []receiptLine, more bool, err error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, amount_santim, reference, received_at FROM hotel_receipts WHERE property_id = $1 ORDER BY received_at DESC, id LIMIT $2`, propertyID, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	out = []receiptLine{}
+	for rows.Next() {
+		var l receiptLine
+		var at time.Time
+		if err := rows.Scan(&l.ID, &l.Amount, &l.Reference, &at); err != nil {
+			return nil, false, err
+		}
+		l.ReceivedAt = at.UTC().Format(time.RFC3339)
+		out = append(out, l)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	if len(out) > limit {
+		out, more = out[:limit], true
+	}
+	return out, more, nil
+}
+
 // Earnings page sizes. Without parameters a response is what it always was: the latest 60 bookings and 20 payouts of each hotel (now with a flag that says
 // whether older ones exist). ?items_limit= and ?items_offset= page through the bookings, ?payouts_limit= and ?payouts_offset= through the payouts, and
 // ?property_id= (one of the owner's hotels) answers for that hotel only, so an app asking for the next page does not fetch every hotel again. The totals
@@ -173,6 +207,8 @@ func (s *Server) payoutsPage(ctx context.Context, propertyID string, limit, offs
 const (
 	defaultEarningItems, maxEarningItems     = 60, 200
 	defaultEarningPayouts, maxEarningPayouts = 20, 100
+	// defaultEarningReceipts: how many of the hotel's payments back to BookDan the Earnings page lists.
+	defaultEarningReceipts = 20
 )
 
 // partnerEarnings shows owners what their hotels have earned and been paid. Receptionists do not see money.
@@ -221,6 +257,9 @@ func (s *Server) partnerEarnings(w http.ResponseWriter, r *http.Request) error {
 		// ItemsHasMore and PayoutsHasMore: older bookings or payouts exist beyond this page.
 		ItemsHasMore   bool `json:"items_has_more"`
 		PayoutsHasMore bool `json:"payouts_has_more"`
+		// Receipts are the latest payments the hotel sent back to BookDan (the full list is in the monthly statements).
+		Receipts        []receiptLine `json:"receipts"`
+		ReceiptsHasMore bool          `json:"receipts_has_more"`
 	}
 	out := make([]hotelEarnings, 0, len(bals))
 	for _, b := range bals {
@@ -259,7 +298,11 @@ func (s *Server) partnerEarnings(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		out = append(out, hotelEarnings{b, items, pays, itemsMore, paysMore})
+		recs, recsMore, err := s.receiptsRecent(ctx, b.PropertyID, defaultEarningReceipts)
+		if err != nil {
+			return err
+		}
+		out = append(out, hotelEarnings{b, items, pays, itemsMore, paysMore, recs, recsMore})
 	}
 	respond(w, http.StatusOK, struct {
 		httpx.Meta

@@ -215,3 +215,44 @@ func TestLastMonthsStatementIsEmailedToTheOwnersOnce(t *testing.T) {
 		t.Errorf("it is recorded: %d", recorded)
 	}
 }
+
+// The owner's Earnings lists what the hotel paid back to BookDan, newest first, without the admin's internal note, and only for the owner's own hotel.
+func TestEarningsListsWhatTheHotelPaidBackToBookDan(t *testing.T) {
+	ctx := context.Background()
+	n := time.Now().UnixNano()
+	g, _ := supportGuest(t, "earnr")
+	hotel := hotelFor(t)
+	admin := adminClient(t)
+	pool.Exec(ctx, `UPDATE pricing_config SET commission_bps = 1500`)
+	payAtHotelStay(t, g, hotel, 99, 3, fmt.Sprintf("earnr-%d", n))
+	owes, _ := owesOf(t, admin, bole)
+	if owes <= 1 {
+		t.Skip("setup: the hotel owes nothing (its online earnings cover the commission): receipts need a debt")
+	}
+	ref := fmt.Sprintf("ERECV-LIST-%d", n)
+	if r := admin.do("POST", "/admin/hotels/"+bole+"/receipts", map[string]any{"amount_santim": 1, "reference": ref, "note": "internal: chased by phone"}); r.status != 200 {
+		t.Fatalf("receipt: %d %s", r.status, r.raw)
+	}
+	block := earningsOf(t, hotel, bole, "")
+	recs, _ := block["receipts"].([]any)
+	if len(recs) == 0 {
+		t.Fatalf("the earnings list no receipts: %v", block)
+	}
+	first, _ := recs[0].(map[string]any)
+	if first["reference"] != ref || first["amount_santim"] != float64(1) || first["received_at"] == "" || first["id"] == "" {
+		t.Errorf("the newest receipt comes first with its amount, reference and date: %v", first)
+	}
+	if _, leaked := first["note"]; leaked {
+		t.Errorf("the admin's internal note is not shown to the hotel: %v", first)
+	}
+	if _, ok := block["receipts_has_more"].(bool); !ok {
+		t.Errorf("a flag says whether older receipts exist: %v", block)
+	}
+	if other := earningsOf(t, hotel, meskel, ""); other != nil {
+		for _, x := range other["receipts"].([]any) {
+			if x.(map[string]any)["reference"] == ref {
+				t.Errorf("another hotel's earnings show this hotel's receipt")
+			}
+		}
+	}
+}
