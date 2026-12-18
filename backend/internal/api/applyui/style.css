@@ -17,3 +17,8 @@ button { width: 100%; margin-top: 8px; padding: 14px; font: inherit; font-weight
 button:disabled { opacity: .6; cursor: wait; }
 .error { margin: 12px 0; padding: 12px; color: #8a1c1c; background: #fdecec; border-radius: 10px; font-weight: 600; }
 #done { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 20px 20px; margin-top: 24px; }
+label.invalid { color: #8a1c1c; }
+label.invalid input, label.invalid select, label.invalid textarea { border-color: #c0392b; background: #fff7f6; }
+.field-error { display: block; margin-top: 4px; font-size: .9rem; font-weight: 600; color: #8a1c1c; }
+.hint a, footer a { color: var(--accent); }
+footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); text-align: center; color: var(--soft); font-size: .9rem; }

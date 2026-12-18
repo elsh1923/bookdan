@@ -20,7 +20,7 @@ h1{color:#E05A47}h2{margin-top:2em}a{color:#E05A47}.note{color:#555;font-size:14
 func legalPage(title, body string) http.HandlerFunc {
 	page := "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
 		"<title>" + html.EscapeString(title) + " | BookDan</title>" + legalStyle + "</head><body><h1>" + html.EscapeString(title) + "</h1>" +
-		"<p class=\"note\">Last updated: 18 November 2026</p>" + body + "</body></html>"
+		"<p class=\"note\">Last updated: 18 December 2026</p>" + body + "</body></html>"
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=3600")
@@ -37,7 +37,7 @@ func mountLegal(r chi.Router, cfg config.Config) {
 	privacy := `<p>BookDan helps you find and book hotels in Ethiopia. This page explains what we collect, why, and the choices you have.</p>
 <h2>What we collect</h2>
 <ul>
-<li><b>Sign-in details:</b> your phone number or email address, to send you a sign-in code.</li>
+<li><b>Sign-in details:</b> your phone number or email address, to send you a sign-in code. If you choose to continue with Google, we receive the email address of your Google account from Google. If you set a password, we keep only a protected form of it (never the password itself).</li>
 <li><b>Booking details:</b> your name, nationality and ID or passport number. Hotels in Ethiopia must record this for each guest.</li>
 <li><b>Booking and payment records:</b> which hotel, dates, price and payment status. Card and mobile-money details are handled by our payment partner (Chapa); BookDan does not see or store them.</li>
 <li><b>Location (only if you allow it):</b> to show hotels near you. We do not track you in the background.</li>
@@ -78,7 +78,7 @@ func mountLegal(r chi.Router, cfg config.Config) {
 <h2>Cancellation and refunds</h2>
 <ul>
 <li>Cancel before the hotel answers: full refund.</li>
-<li>Refundable rooms: free cancellation until 48 hours before check-in (12:00 Addis Ababa time). After that, no refund.</li>
+<li>Refundable rooms: free cancellation until 48 hours before the hotel's check-in time (Addis Ababa time). After that, no refund.</li>
 <li>Non-refundable rooms: no refund once the hotel confirms. If the hotel cannot accept your booking, you get everything back.</li>
 <li>If a hotel cannot host you after you have confirmed, we will help you find a similar stay or refund you.</li>
 </ul>

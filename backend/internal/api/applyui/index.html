@@ -37,7 +37,7 @@
         <legend>The owner</legend>
         <label>Owner's full name <input name="owner_name" required maxlength="120" autocomplete="name"></label>
         <label>Owner's email address <input name="owner_email" type="email" required maxlength="200" autocomplete="email"></label>
-        <p class="hint">This is how the owner signs in to the BookDan Partner app. We send a code to this address.</p>
+        <p class="hint">This is how the owner signs in to the BookDan Partner app or the <a href="/hotel">BookDan hotel web portal</a>. We send a code to this address.</p>
         <label>Owner's phone number <input name="owner_phone" required maxlength="30" inputmode="tel" autocomplete="tel"></label>
       </fieldset>
 
@@ -58,6 +58,9 @@
       <p>We received your application. Your reference is <strong id="ref"></strong>.</p>
       <p>We sent a confirmation to your email address. We will write to you there with our decision.</p>
     </section>
+    <footer>
+      <a href="/terms">Terms of Use</a> <span aria-hidden="true">·</span> <a href="/privacy">Privacy Policy</a> <span aria-hidden="true">·</span> <a href="/hotel">Hotel sign in</a>
+    </footer>
   </main>
   <script src="/apply/apply.js"></script>
 </body>
