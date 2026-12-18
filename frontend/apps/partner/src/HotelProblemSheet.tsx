@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, TextInput, View } from 'react-native';
 import { HOTEL_PROBLEM_REASONS, type HotelProblemReason } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
@@ -22,6 +22,9 @@ export function HotelProblemSheet({ visible, busy, title, note, confirmLabel, er
   const { t } = useTranslation();
   const [reason, setReason] = useState<HotelProblemReason | null>(null);
   const [explain, setExplain] = useState('');
+  // The sheet starts blank each time it opens or closes, and when it switches between cancelling and "cannot host" (the title changes),
+  // so a reason or note written for one booking or one action never carries over.
+  useEffect(() => { setReason(null); setExplain(''); }, [visible, title]);
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>

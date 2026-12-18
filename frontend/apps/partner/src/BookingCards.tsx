@@ -5,6 +5,7 @@ import { formatCountdown, maskId, needsAttention, statusBadge, type PartnerBooki
 import { useTranslation } from '@bookdan/i18n';
 import { Badge, Button, Pop, PressableScale, Pulse, T, colors, fonts, radius, shadow, spacing } from '@bookdan/ui';
 import { URGENT_MS, useRemaining } from './Countdown';
+import { ContactValue } from './ContactValue';
 import { price, shortDate } from './format';
 
 function useMonths(): string[] {
@@ -40,7 +41,12 @@ export function StayLine({ b }: { b: PartnerBooking }) {
       {b.booked_for_other ? (
         <View style={{ marginTop: spacing.xs }}>
           <Badge tone="warning" icon="👤" label={t('partner.booked_for_other')} />
-          {b.guest_phone ? <T variant="small" color={colors.inkSoft} style={{ marginTop: 2 }}>{t('partner.guest_phone', { phone: b.guest_phone })}</T> : null}
+          {b.guest_phone ? (
+            <View style={{ marginTop: 2 }}>
+              <T variant="label" color={colors.muted}>{t('partner.reach_guest').toUpperCase()}</T>
+              <ContactValue value={b.guest_phone} />
+            </View>
+          ) : null}
         </View>
       ) : null}
       {b.special_requests ? (

@@ -72,3 +72,15 @@ export const BookingGuestSchema = z.object({
   id_purged: z.boolean(),
 });
 export type BookingGuest = z.infer<typeof BookingGuestSchema>;
+
+/**
+ * A `tel:` link for a phone number the guest gave, or null when the text is not a phone number (a guest may sign in with an email, so a
+ * contact can be either). Spaces, dashes and brackets are dropped; a leading + is kept.
+ */
+export function dialLink(value: string): string | null {
+  const v = value.trim();
+  if (!/^\+?[\d\s().-]{7,24}$/.test(v)) return null;
+  const digits = v.replace(/\D/g, '');
+  if (digits.length < 7 || digits.length > 15) return null;
+  return `tel:${v.startsWith('+') ? '+' : ''}${digits}`;
+}

@@ -14,7 +14,7 @@ import { isOlderVersion, parseVersion } from './version.ts';
 import { mergeSaved } from './saved.ts';
 import { PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, INBOX_FILTERS, isAwaitingAnswer, matchesInboxFilter, matchesInboxSearch, needsAttention, sortInbox, statusBadge } from './partner.ts';
 import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
-import { BookingGuestSchema, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
+import { BookingGuestSchema, dialLink, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
 import { bookingTabIndicator, heldTimeLeftMs, isPaymentInFlight, isStillChanging, pendingChangeLeftMs, shouldResumeOnLaunch } from './booking.ts';
 import { formatCountdown, nightRuns, normalizeEthiopianPhone, priceStay, quoteNightPrices, roomCharge } from './pricing.ts';
 import { enqueueCheckin, judgeVoucher, settleQueue, verifyVoucherToken } from './offlineCheckin.ts';
@@ -938,4 +938,15 @@ test('status badges: disputes and relocations stand out, and no-show and refunds
   const icons = new Set(['DISPUTED', 'NEEDS_RELOCATION', 'NO_SHOW', 'DECLINED_REFUNDED'].map((s) => statusBadge(s as never).icon));
   assert.equal(icons.size, 4);
   assert.ok(needsAttention('DISPUTED') && needsAttention('NEEDS_RELOCATION') && !needsAttention('NO_SHOW'));
+});
+
+test('dialLink makes a tel: link from a phone number and refuses an email or text', () => {
+  assert.equal(dialLink('0911 22 33 44'), 'tel:0911223344');
+  assert.equal(dialLink('+251 911-223-344'), 'tel:+251911223344');
+  assert.equal(dialLink(' (011) 123 4567 '), 'tel:0111234567');
+  assert.equal(dialLink('abebe@example.com'), null);
+  assert.equal(dialLink('call me'), null);
+  assert.equal(dialLink('12345'), null);
+  assert.equal(dialLink('1234567890123456789'), null);
+  assert.equal(dialLink(''), null);
 });

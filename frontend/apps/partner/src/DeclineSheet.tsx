@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { DECLINE_REASONS, type DeclineReason } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
@@ -16,6 +16,8 @@ export function DeclineSheet({ visible, busy, unpaid, onClose, onConfirm }: {
 }) {
   const { t } = useTranslation();
   const [reason, setReason] = useState<DeclineReason | null>(null);
+  // Opening or closing the sheet starts it blank, so a reason picked for one booking never carries over to the next.
+  useEffect(() => { setReason(null); }, [visible]);
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>

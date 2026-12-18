@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -6,14 +7,15 @@ import { maskId, type PartnerBooking } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Button, Pop, T, colors, fonts, radius, spacing } from '@bookdan/ui';
 import { api } from './api';
+import { ContactValue } from './ContactValue';
 
-function Line({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }) {
+function Line({ icon, label, value, children }: { icon: keyof typeof Ionicons.glyphMap; label: string; value?: string; children?: ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs }}>
       <Ionicons name={icon} size={20} color={colors.inkSoft} />
       <View style={{ flex: 1 }}>
         <T variant="label" color={colors.muted}>{label.toUpperCase()}</T>
-        <T>{value}</T>
+        {children ?? <T>{value}</T>}
       </View>
     </View>
   );
@@ -52,7 +54,7 @@ export function GuestProfileCard({ booking }: { booking: PartnerBooking }) {
       <T variant="h3" style={{ marginTop: spacing.sm }}>{g.full_name}</T>
 
       <View style={{ marginTop: spacing.sm }}>
-        <Line icon="call-outline" label={t('partner.guest_contact')} value={g.contact} />
+        <Line icon="call-outline" label={t('partner.guest_contact')}><ContactValue value={g.contact} /></Line>
         <Line icon="flag-outline" label={t('partner.guest_nationality')} value={g.nationality} />
         <Line icon="id-card-outline" label={t(`partner.id_type_${g.id_type}`)} value={number ?? maskId(g.id_last4)} />
       </View>
