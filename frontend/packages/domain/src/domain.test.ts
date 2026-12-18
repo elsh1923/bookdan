@@ -12,7 +12,7 @@ import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisp
 import { normalizeEmail } from './identity.ts';
 import { isOlderVersion, parseVersion } from './version.ts';
 import { mergeSaved } from './saved.ts';
-import { PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, INBOX_FILTERS, canMarkNoShow, isAwaitingAnswer, noShowFromLabel, noShowOpensAtMs, matchesInboxFilter, matchesInboxSearch, needsAttention, sortInbox, statusBadge } from './partner.ts';
+import { CHART_PAGE_DAYS, MAX_BLOCK_NIGHTS, MAX_CHART_DAYS, PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, INBOX_FILTERS, canMarkNoShow, canPageChart, chartChunks, chartPageFrom, minFreeRooms, nightsFromText, isAwaitingAnswer, noShowFromLabel, noShowOpensAtMs, matchesInboxFilter, matchesInboxSearch, needsAttention, sortInbox, statusBadge } from './partner.ts';
 import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
 import { BookingGuestSchema, dialLink, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
 import { bookingTabIndicator, heldTimeLeftMs, isPaymentInFlight, isStillChanging, pendingChangeLeftMs, shouldResumeOnLaunch } from './booking.ts';
@@ -993,4 +993,57 @@ test('canMarkNoShow: not on the check-in morning, from the cutoff on the day, an
   assert.equal(canMarkNoShow(late, addisAt('2027-03-10', '20:00')), true);
   assert.equal(noShowFromLabel(late), '20:00');
   assert.equal(noShowFromLabel(b), '18:00');
+});
+
+test('a walk-in or block can last up to 365 nights, like the server, and a typed number is read safely', () => {
+  assert.equal(MAX_BLOCK_NIGHTS, 365);
+  assert.equal(nightsFromText('1'), 1);
+  assert.equal(nightsFromText('30'), 30);
+  assert.equal(nightsFromText('365'), 365);
+  assert.equal(nightsFromText('366'), 365, 'a bigger number is cut to the longest');
+  assert.equal(nightsFromText('99999'), 365);
+  assert.equal(nightsFromText(''), null);
+  assert.equal(nightsFromText('0'), null);
+  assert.equal(nightsFromText('000'), null);
+  assert.equal(nightsFromText('abc'), null);
+  assert.equal(nightsFromText('7 nights'), 7, 'only the digits count');
+  assert.equal(nightsFromText('-5'), 5, 'a minus sign is not a number of nights');
+});
+
+test('the rooms chart pages a fortnight at a time, never before today and never past a year ahead', () => {
+  const today = '2027-03-10';
+  assert.equal(chartPageFrom(today, today, CHART_PAGE_DAYS, 1), '2027-03-24');
+  assert.equal(chartPageFrom(today, '2027-03-24', CHART_PAGE_DAYS, 1), '2027-04-07');
+  assert.equal(chartPageFrom(today, '2027-04-07', CHART_PAGE_DAYS, -1), '2027-03-24');
+  assert.equal(chartPageFrom(today, '2027-03-15', CHART_PAGE_DAYS, -1), today, 'going back stops at today');
+  assert.equal(canPageChart(today, today, CHART_PAGE_DAYS, -1), false);
+  assert.equal(canPageChart(today, '2027-03-24', CHART_PAGE_DAYS, -1), true);
+  assert.equal(canPageChart(today, today, CHART_PAGE_DAYS, 1), true);
+  // The last page whose first night is still inside the year ahead can be reached, and nothing after it.
+  let from = today;
+  let pages = 0;
+  while (canPageChart(today, from, CHART_PAGE_DAYS, 1)) { from = chartPageFrom(today, from, CHART_PAGE_DAYS, 1); pages++; }
+  assert.equal(pages, 26);
+  assert.ok(from < addDays(today, 365) && addDays(from, CHART_PAGE_DAYS) >= addDays(today, 365));
+});
+
+test('a long range of nights is asked for in pieces of at most a month, with no night missing or twice', () => {
+  assert.deepEqual(chartChunks('2027-03-10', 1), [{ from: '2027-03-10', days: 1 }]);
+  assert.deepEqual(chartChunks('2027-03-10', 31), [{ from: '2027-03-10', days: 31 }]);
+  assert.deepEqual(chartChunks('2027-03-10', 32), [{ from: '2027-03-10', days: 31 }, { from: '2027-04-10', days: 1 }]);
+  for (const nights of [1, 30, 31, 32, 62, 100, 364, 365]) {
+    const chunks = chartChunks('2027-03-10', nights);
+    assert.ok(chunks.every((c) => c.days >= 1 && c.days <= MAX_CHART_DAYS), `no piece over ${MAX_CHART_DAYS} days for ${nights} nights`);
+    assert.equal(chunks.reduce((a, c) => a + c.days, 0), nights);
+    let expected = '2027-03-10';
+    for (const c of chunks) { assert.equal(c.from, expected, 'each piece starts where the last ended'); expected = addDays(c.from, c.days); }
+  }
+  assert.deepEqual(chartChunks('2027-03-10', 0), []);
+});
+
+test('the fewest free rooms across a range is what can be taken for every night', () => {
+  assert.equal(minFreeRooms([{ free: 4 }, { free: 2 }, { free: 5 }]), 2);
+  assert.equal(minFreeRooms([{ free: 0 }, { free: 3 }]), 0);
+  assert.equal(minFreeRooms([{ free: 3 }]), 3);
+  assert.equal(minFreeRooms([]), null);
 });

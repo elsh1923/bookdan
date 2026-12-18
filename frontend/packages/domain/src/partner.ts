@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { addDays } from './dates.ts';
 import { BookingGuestSchema } from './guestIdentity.ts';
 import { BookingStatusSchema, CurrencySchema, MealSchema } from './schemas.ts';
 
@@ -370,3 +371,45 @@ export function statusBadge(status: PartnerBooking['status']): { tone: 'success'
 
 /** Whether a status needs the hotel's attention soon, so its row gets a coloured edge in the list. */
 export const needsAttention = (status: PartnerBooking['status']): boolean => ATTENTION_STATUSES.includes(status);
+
+// ---- the rooms chart: paging, and how long a walk-in or block may be
+
+/** The longest a walk-in or block can be: the server's maxBlockNights, the same as the longest guest stay. */
+export const MAX_BLOCK_NIGHTS = 365;
+/** The most days one rooms-chart request returns (the server's maxChartDays). */
+export const MAX_CHART_DAYS = 31;
+/** How many days the chart shows at a time. */
+export const CHART_PAGE_DAYS = 14;
+/** How far ahead the chart can be paged: BookDan sells (and keeps rooms for) one year ahead. */
+const CHART_AHEAD_DAYS = 365;
+
+/** The number of nights typed in a field: digits only, 1 to MAX_BLOCK_NIGHTS (a bigger number is cut to the longest), or null while it is empty or zero. */
+export function nightsFromText(text: string): number | null {
+  const digits = text.replace(/[^0-9]/g, '');
+  if (digits === '') return null;
+  const n = Math.min(MAX_BLOCK_NIGHTS, parseInt(digits, 10));
+  return n >= 1 ? n : null;
+}
+
+/** The first night of the chart page before (dir -1) or after (dir 1) the one starting at `from`. Never earlier than today. */
+export function chartPageFrom(today: string, from: string, days: number, dir: 1 | -1): string {
+  const next = addDays(from, dir * days);
+  return next < today ? today : next;
+}
+
+/** Whether there is a page before (never before today) or after (never beyond a year ahead) the one starting at `from`. */
+export function canPageChart(today: string, from: string, days: number, dir: 1 | -1): boolean {
+  return dir === -1 ? from > today : addDays(from, days) < addDays(today, CHART_AHEAD_DAYS);
+}
+
+/** A range of nights cut into the pieces the server will return: [{from, days}] with no piece longer than maxDays. */
+export function chartChunks(from: string, nights: number, maxDays: number = MAX_CHART_DAYS): { from: string; days: number }[] {
+  const out: { from: string; days: number }[] = [];
+  for (let done = 0; done < nights; done += maxDays) out.push({ from: addDays(from, done), days: Math.min(maxDays, nights - done) });
+  return out;
+}
+
+/** The fewest free rooms on any of these nights (null with no nights): how many rooms can be taken for the whole stay. */
+export function minFreeRooms(nights: Pick<ChartNight, 'free'>[]): number | null {
+  return nights.length === 0 ? null : Math.min(...nights.map((n) => n.free));
+}

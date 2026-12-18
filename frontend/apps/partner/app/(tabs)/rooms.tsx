@@ -1,19 +1,31 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
-import { Alert, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@bookdan/api-client';
-import { addDays, nightsBetween, todayAddis, type ChartNight, type ChartRoom, type NewRoomBlock, type RoomBlock } from '@bookdan/domain';
+import { CHART_PAGE_DAYS, MAX_BLOCK_NIGHTS, addDays, canPageChart, chartChunks, chartPageFrom, minFreeRooms, nightsFromText, todayAddis, type ChartNight, type ChartRoom, type NewRoomBlock, type RoomBlock } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Button, Chip, EmptyState, Skeleton, T, colors, radius, spacing } from '@bookdan/ui';
+import { ContactValue } from '../../src/ContactValue';
 import { HeaderBand } from '../../src/HeaderBand';
 import { StaleNotice } from '../../src/StaleNotice';
 import { api } from '../../src/api';
+import { confirmAction } from '../../src/confirm';
 import { Field } from '../../src/Field';
 import { shortDate } from '../../src/format';
 
 const CELL = 76;
+
+/** A value that follows `value` only after it has stopped changing for `ms`, so typing a number does not ask the server at every key. */
+function useDebounced<V>(value: V, ms: number): V {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return v;
+}
 
 /** The weekday letters and day number of a date, Monday first. */
 function dayLabel(iso: string, weekdays: string[]): { wd: string; d: number } {
@@ -63,7 +75,21 @@ export default function RoomsScreen() {
   const [picked, setPicked] = useState<{ room: ChartRoom; night: ChartNight } | null>(null);
   const [form, setForm] = useState<{ kind: NewRoomBlock['kind']; room: string; date: string } | null>(null);
 
-  const chart = useQuery({ queryKey: ['rooms-chart', property], queryFn: () => api.getRoomsChart({ property_id: property, days: 14 }), refetchInterval: 30_000 });
+  // The first night shown: undefined is today. The chart pages forward and back, a fortnight at a time.
+  const [from, setFrom] = useState<string | undefined>();
+  const today = todayAddis();
+  const chart = useQuery({
+    queryKey: ['rooms-chart', property, from ?? 'today'],
+    queryFn: () => api.getRoomsChart({ property_id: property, from, days: CHART_PAGE_DAYS }),
+    placeholderData: keepPreviousData, // the old fortnight stays on screen while the next one loads
+    refetchInterval: 30_000,
+  });
+  const shownFrom = chart.data?.from ?? from ?? today;
+  const shownDays = chart.data?.days ?? CHART_PAGE_DAYS;
+  const page = (dir: 1 | -1) => {
+    const next = chartPageFrom(today, shownFrom, shownDays, dir);
+    setFrom(next <= today ? undefined : next);
+  };
   const hotelId = property ?? chart.data?.property.id;
   // The hotel buttons stay while another hotel's chart cannot be loaded, so there is always a way back.
   const knownHotels = useRef<{ id: string; name: string }[]>([]);
@@ -71,25 +97,27 @@ export default function RoomsScreen() {
   const hotels = knownHotels.current;
   const [releaseError, setReleaseError] = useState<string | null>(null);
   const blocks = useQuery({ queryKey: ['rooms-blocks', hotelId], queryFn: () => api.listRoomBlocks(hotelId), enabled: !!hotelId });
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['rooms-chart'] }), qc.invalidateQueries({ queryKey: ['rooms-blocks'] })]);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['rooms-chart'] }), qc.invalidateQueries({ queryKey: ['rooms-blocks'] }), qc.invalidateQueries({ queryKey: ['rooms-range'] })]);
 
+  // confirmAction asks with the system alert on a phone and the browser's confirm box on the web, where Alert shows nothing.
   const release = (b: RoomBlock) =>
-    Alert.alert(t('partner.give_back_title'), t('partner.give_back_body'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('partner.give_back'),
-        onPress: async () => {
-          setReleaseError(null);
-          try {
-            await api.releaseRoomBlock(b.id);
-          } catch (e) {
-            setReleaseError(t(e instanceof ApiError && e.code === 'NETWORK' ? 'partner.rooms_offline' : 'partner.err_generic'));
-          } finally {
-            refresh();
-          }
-        },
+    confirmAction({
+      title: t('partner.give_back_title'),
+      body: t('partner.give_back_body'),
+      confirm: t('partner.give_back'),
+      cancel: t('common.cancel'),
+      destructive: true,
+      onConfirm: async () => {
+        setReleaseError(null);
+        try {
+          await api.releaseRoomBlock(b.id);
+        } catch (e) {
+          setReleaseError(t(e instanceof ApiError && e.code === 'NETWORK' ? 'partner.rooms_offline' : 'partner.err_generic'));
+        } finally {
+          refresh();
+        }
       },
-    ]);
+    });
 
   return (
     <View style={{ flex: 1 }}>
@@ -116,8 +144,26 @@ export default function RoomsScreen() {
             {chart.isError ? (
               <View style={{ marginTop: spacing.md }}><StaleNotice error={chart.error} offlineBody={t('partner.rooms_stale')} onRetry={refresh} /></View>
             ) : null}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.lg }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('partner.rooms_prev')} disabled={!canPageChart(today, shownFrom, shownDays, -1)} onPress={() => page(-1)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, opacity: canPageChart(today, shownFrom, shownDays, -1) ? 1 : 0.3 }}>
+                <Ionicons name="chevron-back" size={20} color={colors.primaryInk} />
+                <T variant="small" color={colors.primaryInk}>{t('partner.rooms_prev')}</T>
+              </Pressable>
+              <View style={{ alignItems: 'center' }}>
+                <T variant="h3" style={{ opacity: chart.isPlaceholderData ? 0.5 : 1 }}>{t('partner.nights_range', { from: shortDate(shownFrom, months), to: shortDate(addDays(shownFrom, shownDays - 1), months) })}</T>
+                {shownFrom > today ? (
+                  <Pressable accessibilityRole="button" onPress={() => setFrom(undefined)} hitSlop={8}>
+                    <T variant="small" color={colors.primaryInk}>{t('partner.rooms_back_today')}</T>
+                  </Pressable>
+                ) : null}
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('partner.rooms_next')} disabled={!canPageChart(today, shownFrom, shownDays, 1)} onPress={() => page(1)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, opacity: canPageChart(today, shownFrom, shownDays, 1) ? 1 : 0.3 }}>
+                <T variant="small" color={colors.primaryInk}>{t('partner.rooms_next')}</T>
+                <Ionicons name="chevron-forward" size={20} color={colors.primaryInk} />
+              </Pressable>
+            </View>
             {chart.data.rooms.map((room) => (
-              <View key={room.id} style={{ marginTop: spacing.xl }}>
+              <View key={room.id} style={{ marginTop: spacing.lg }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
                   <T variant="h3">{room.name}</T>
                   <T variant="small" color={colors.muted}>{t('partner.rooms_of', { n: room.total_rooms })}</T>
@@ -130,7 +176,8 @@ export default function RoomsScreen() {
 
             <T variant="h3" style={{ marginTop: spacing.xl }}>{t('partner.blocks_title')}</T>
             {releaseError ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.xs }}>✕ {releaseError}</T> : null}
-            {blocks.isError && !blocks.data ? <T color={colors.danger} style={{ marginTop: spacing.xs }}>{t('results.error_body')}</T> : null}
+            {/* An error card with Try again, also when older blocks are still on screen: they may be out of date. */}
+            {blocks.isError ? <View style={{ marginTop: spacing.sm }}><StaleNotice error={blocks.error} offlineBody={t('partner.rooms_stale')} onRetry={() => blocks.refetch()} /></View> : null}
             {blocks.isError && !blocks.data ? null : (blocks.data ?? []).length === 0 ? (
               <T color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t('partner.blocks_none')}</T>
             ) : (
@@ -141,7 +188,7 @@ export default function RoomsScreen() {
                     <T variant="h3" style={{ flex: 1 }} numberOfLines={1}>{b.kind === 'walk_in' ? b.guest_name : t('partner.block_rooms')}</T>
                   </View>
                   <T variant="small" color={colors.inkSoft}>{b.rooms} × {b.room_name} · {shortDate(b.check_in, months)} – {shortDate(b.check_out, months)}</T>
-                  {b.guest_phone ? <T variant="small" color={colors.inkSoft}>{b.guest_phone}</T> : null}
+                  {b.guest_phone ? <ContactValue value={b.guest_phone} /> : null}
                   {b.note ? <T variant="small" color={colors.muted}>{b.note}</T> : null}
                   <Button variant="ghost" title={t('partner.give_back')} onPress={() => release(b)} style={{ marginTop: spacing.xs }} />
                 </View>
@@ -201,7 +248,7 @@ function BlockForm({ initial, rooms, propertyId, months, onClose, onSaved }: {
   const [kind, setKind] = useState(initial.kind);
   const [room, setRoom] = useState(initial.room);
   const [date, setDate] = useState(initial.date < today ? today : initial.date);
-  const [nights, setNights] = useState(1);
+  const [nightsText, setNightsText] = useState('1');
   const [count, setCount] = useState(1);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -209,9 +256,27 @@ function BlockForm({ initial, rooms, propertyId, months, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const total = rooms.find((r) => r.id === room)?.total_rooms ?? 1;
-  const out = addDays(date, nights);
+  const nights = nightsFromText(nightsText); // null while the box is empty
+  const out = addDays(date, nights ?? 1);
+  // A stay that reaches into next year says so: "Dec 18 – Dec 18" for 365 nights would read as one day.
+  const outLabel = out.slice(0, 4) === date.slice(0, 4) ? shortDate(out, months) : `${shortDate(out, months)} ${out.slice(0, 4)}`;
+
+  // The fewest free rooms on any night of the range, so the person sees what is possible before saving. The server returns at most a month
+  // at a time, so a long range is asked for in pieces; it waits until the number has stopped changing.
+  const settled = useDebounced(nights ?? 0, 400);
+  const free = useQuery({
+    queryKey: ['rooms-range', propertyId, room, date, settled],
+    enabled: settled > 0,
+    staleTime: 15_000,
+    queryFn: async () => {
+      const parts = await Promise.all(chartChunks(date, settled).map((c) => api.getRoomsChart({ property_id: propertyId, from: c.from, days: c.days })));
+      return parts.flatMap((p) => p.rooms.find((r) => r.id === room)?.nights ?? []);
+    },
+  });
+  const minFree = free.data && settled === nights ? minFreeRooms(free.data) : null;
 
   async function save() {
+    if (!nights) return setError(t('partner.err_nights', { max: MAX_BLOCK_NIGHTS }));
     if (kind === 'walk_in' && name.trim().length < 2) return setError(t('partner.err_name'));
     setBusy(true);
     setError(null);
@@ -245,8 +310,24 @@ function BlockForm({ initial, rooms, propertyId, months, onClose, onSaved }: {
             {rooms.map((r) => <Chip key={r.id} label={r.name} selected={r.id === room} onPress={() => { setRoom(r.id); setCount(1); }} />)}
           </View>
           <Counter label={t('partner.form_first_night')} value={shortDate(date, months)} min={date <= today} onChange={(d) => setDate(addDays(date, d))} />
-          <Counter label={t('partner.form_nights')} value={`${nights} (${shortDate(date, months)} – ${shortDate(out, months)})`} min={nights <= 1} max={nights >= 60} onChange={(d) => setNights(nights + d)} />
+          <Field
+            label={t('partner.form_nights')}
+            value={nightsText}
+            onChangeText={(v) => { const n = nightsFromText(v); setNightsText(n === null ? v.replace(/[^0-9]/g, '').replace(/^0+/, '') : String(n)); }}
+            keyboardType="number-pad"
+            maxLength={3}
+            hint={nights ? `${shortDate(date, months)} – ${outLabel} · ${t('partner.form_nights_hint', { max: MAX_BLOCK_NIGHTS })}` : t('partner.form_nights_hint', { max: MAX_BLOCK_NIGHTS })}
+            error={nightsText === '' ? t('partner.err_nights', { max: MAX_BLOCK_NIGHTS }) : null}
+          />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm }}>
+            {[1, 7, 30].map((n) => <Chip key={n} label={t('partner.form_preset', { count: n })} selected={nights === n} onPress={() => setNightsText(String(n))} />)}
+          </View>
           <Counter label={t('partner.form_rooms')} value={String(count)} min={count <= 1} max={count >= total} onChange={(d) => setCount(count + d)} />
+          {nights ? (
+            free.isError ? <T variant="small" color={colors.muted} style={{ marginTop: spacing.xs }}>{t('partner.form_min_free_failed')}</T>
+            : minFree === null ? <T variant="small" color={colors.muted} style={{ marginTop: spacing.xs }}>{t('partner.form_min_free_loading')}</T>
+            : <T variant="small" color={minFree < count ? colors.danger : colors.inkSoft} style={{ marginTop: spacing.xs }}>{minFree < count ? t('partner.form_too_many', { n: minFree }) : t('partner.form_min_free', { n: minFree })}</T>
+          ) : null}
           {kind === 'walk_in' ? (
             <>
               <Field label={t('partner.form_guest')} value={name} onChangeText={setName} autoCapitalize="words" />
@@ -255,7 +336,7 @@ function BlockForm({ initial, rooms, propertyId, months, onClose, onSaved }: {
           ) : null}
           <Field label={t('partner.form_note')} value={note} onChangeText={setNote} maxLength={300} />
           {error ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.md }}>✕ {error}</T> : null}
-          <Button title={t(kind === 'walk_in' ? 'partner.save_walk_in' : 'partner.save_block')} onPress={save} loading={busy} style={{ marginTop: spacing.lg }} />
+          <Button title={t(kind === 'walk_in' ? 'partner.save_walk_in' : 'partner.save_block')} onPress={save} loading={busy} disabled={!nights} style={{ marginTop: spacing.lg }} />
         </ScrollView>
       </SafeAreaView>
     </Modal>
