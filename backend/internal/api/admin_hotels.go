@@ -19,6 +19,7 @@ type hotelSummary struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	City   string `json:"city"`
+	Area   string `json:"area"`
 	Type   string `json:"type"`
 	Status string `json:"status"`
 	Rooms  int    `json:"room_types"`
@@ -28,7 +29,7 @@ type hotelSummary struct {
 func (s *Server) adminListHotels(w http.ResponseWriter, r *http.Request) error {
 	c := claimsFrom(r)
 	rows, err := s.pool.Query(r.Context(), `
-		SELECT p.id, p.name, p.city, p.type, p.status,
+		SELECT p.id, p.name, p.city, p.area, p.type, p.status,
 		       (SELECT count(*) FROM room_types rt WHERE rt.property_id = p.id)::int,
 		       (SELECT count(*) FROM property_photos pp WHERE pp.property_id = p.id AND pp.room_type_id IS NULL)::int
 		FROM properties p
@@ -41,7 +42,7 @@ func (s *Server) adminListHotels(w http.ResponseWriter, r *http.Request) error {
 	items := []hotelSummary{}
 	for rows.Next() {
 		var h hotelSummary
-		if err := rows.Scan(&h.ID, &h.Name, &h.City, &h.Type, &h.Status, &h.Rooms, &h.Photos); err != nil {
+		if err := rows.Scan(&h.ID, &h.Name, &h.City, &h.Area, &h.Type, &h.Status, &h.Rooms, &h.Photos); err != nil {
 			return err
 		}
 		items = append(items, h)

@@ -116,7 +116,11 @@
       state.mustSetupMfa = !!me.must_setup_mfa; state.recoveryLeft = me.recovery_codes_left || 0;
     }, function () { /* signed out by call() */ });
   }
-  function can(what) { return state.role === 'admin' && !!state.can[what]; }
+  // 'bookings' is the booking lookup: support, finance and super admins (the server decides again on every request).
+  function can(what) {
+    if (what === 'bookings') return state.role === 'admin' && !!(state.can.support || state.can.finance);
+    return state.role === 'admin' && !!state.can[what];
+  }
 
   // ---- login
   function loginView(banner) {
@@ -183,7 +187,7 @@
     if (state.role !== 'admin') return [['', [['Hotels', '#/', null]]]];
     return [
       ['Hotels', [['All hotels', '#/', null], ['Add a hotel', '#/new', 'hotels_write'], ['Applications', '#/applications', 'applications'], ['Hotel changes', '#/activity', 'admins']]],
-      ['Guests', [['Support', '#/support', 'support'], ['Users', '#/users', 'users'], ['Reviews', '#/reviews', 'reviews'], ['Payment issues', '#/issues', 'finance']]],
+      ['Guests', [['Bookings', '#/bookings', 'bookings'], ['Support', '#/support', 'support'], ['Users', '#/users', 'users'], ['Reviews', '#/reviews', 'reviews'], ['Payment issues', '#/issues', 'finance']]],
       ['Money', [['Payouts', '#/payouts', 'finance'], ['Coupons', '#/coupons', null], ['Member tiers', '#/loyalty', null], ['Rates', '#/rates', null]]],
       ['Insights', [['Analytics', '#/analytics', null], ['Calls', '#/calls', null]]],
       ['Settings', [['Admins', '#/admins', 'admins'], ['My account', '#/account', null]]]
@@ -212,25 +216,63 @@
       h('main', {}, content));
   }
 
+  // A row of filter buttons (one is on). options: [value, label, optional count function]; get() is the chosen value, set(v) is told the new one.
+  function pills(options, get, set, label) {
+    var wrap = h('div', { class: 'pills', role: 'group', 'aria-label': label || 'Filter' });
+    function draw() {
+      clear(wrap);
+      options.forEach(function (o) {
+        var on = get() === o[0];
+        add(wrap, h('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': on ? 'true' : 'false', onclick: function () { set(o[0]); draw(); } }, o[1] + (o[2] ? ' (' + o[2]() + ')' : '')));
+      });
+    }
+    draw();
+    return { el: wrap, draw: draw };
+  }
+  // Does every word of the search appear in one of the texts? (case ignored; an empty search matches all)
+  function textMatches(q, texts) {
+    var words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    var hay = texts.join(' ').toLowerCase();
+    return words.every(function (w) { return hay.indexOf(w) >= 0; });
+  }
+
   // ---- hotel list
   function listView() {
     var holder = h('div', {}, h('p', { class: 'muted' }, 'Loading hotels…'));
-    call('GET', '/admin/hotels').then(function (res) {
-      clear(holder);
-      if (!res.items.length) add(holder, h('div', { class: 'card' }, h('p', {}, state.role === 'admin' ? 'No hotels yet. Add the first one.' : 'You do not own any hotel yet.')));
-      res.items.forEach(function (x) {
-        add(holder, h('div', { class: 'card hotel', tabindex: '0', onclick: function () { go('#/hotel/' + x.id); },
+    var all = [], q = '', status = 'all';
+    var search = h('input', { type: 'search', placeholder: 'Search by hotel name, city or area', 'aria-label': 'Search hotels', maxlength: '100', autocomplete: 'off' });
+    var counts = function (s) { return all.filter(function (x) { return s === 'all' || x.status === s; }).length; };
+    var bar = pills([['all', 'All', function () { return counts('all'); }], ['active', 'Published', function () { return counts('active'); }], ['draft', 'Draft', function () { return counts('draft'); }], ['hidden', 'Hidden', function () { return counts('hidden'); }]],
+      function () { return status; }, function (v) { status = v; paint(); }, 'Show hotels that are');
+    var toolbar = h('div', { class: 'toolbar' }, search, bar.el); toolbar.hidden = true;
+    var summary = h('p', { class: 'muted' }), list = h('div', {});
+    search.addEventListener('input', function () { q = search.value; paint(); });
+    function paint() {
+      clear(list);
+      var shown = all.filter(function (x) { return (status === 'all' || x.status === status) && textMatches(q, [x.name, x.city, x.area || '']); });
+      summary.textContent = shown.length === all.length ? '' : shown.length + ' of ' + all.length + ' hotels';
+      if (!shown.length && all.length) add(list, h('div', { class: 'card' }, h('p', {}, 'No hotel matches.' + (q || status !== 'all' ? ' Change the search or the filter.' : ''))));
+      shown.forEach(function (x) {
+        add(list, h('div', { class: 'card hotel', tabindex: '0', onclick: function () { go('#/hotel/' + x.id); },
           onkeydown: function (e) { if (e.key === 'Enter') go('#/hotel/' + x.id); } },
           h('div', { class: 'avatar' }, (x.name || '?').trim().charAt(0).toUpperCase()),
-          h('div', { class: 'grow' }, h('h3', {}, x.name), h('div', { class: 'soft' }, x.city + ' · ' + x.type + ' · ' + x.room_types + ' room type' + (x.room_types === 1 ? '' : 's') + ' · ' + x.photos + ' photo' + (x.photos === 1 ? '' : 's'))),
+          h('div', { class: 'grow' }, h('h3', {}, x.name), h('div', { class: 'soft' }, (x.area ? x.area + ', ' : '') + x.city + ' · ' + x.type + ' · ' + x.room_types + ' room type' + (x.room_types === 1 ? '' : 's') + ' · ' + x.photos + ' photo' + (x.photos === 1 ? '' : 's'))),
           h('span', { class: 'chip ' + x.status }, x.status === 'active' ? 'Published' : x.status === 'draft' ? 'Draft' : 'Hidden'),
           h('span', { class: 'go', 'aria-hidden': 'true' }, '→')));
       });
+    }
+    call('GET', '/admin/hotels').then(function (res) {
+      clear(holder);
+      all = res.items;
+      if (!all.length) { add(holder, h('div', { class: 'card' }, h('p', {}, state.role === 'admin' ? 'No hotels yet. Add the first one.' : 'You do not own any hotel yet.'))); return; }
+      toolbar.hidden = all.length < 4; bar.draw(); paint();
+      add(holder, summary, list);
     }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
     return shell(h('div', {},
       h('div', { class: 'pagehead' }, h('div', {}, h('h1', {}, 'Hotels'), h('p', {}, state.role === 'admin' ? 'Every hotel on BookDan. Open one to manage its rooms, prices, photos and team.' : 'Your hotels.')),
         can('hotels_write') ? h('button', { onclick: function () { go('#/new'); } }, '+ Add a hotel') : null),
-      holder));
+      toolbar, holder));
   }
 
   // ---- map pin: tap the map, drag the pin, use the phone's location, or paste a Google Maps link. The number boxes stay in step (tucked away, still typeable).
@@ -410,11 +452,12 @@
       var tabs = [['details', 'Details'], ['rooms', 'Rooms & prices'], ['photos', 'Photos (' + hotel.photos.length + ')']];
       tabs.push(['staff', 'Staff (' + hotel.staff.length + ')']);
       tabs.push(['alerts', 'Booking alerts']);
+      if (can('bookings')) tabs.push(['bookings', 'Bookings']);
       if (state.role === 'admin') tabs.push(['business', hotel.business ? 'Business' : hotel.status === 'active' ? 'Business (not set)' : 'Business (needed to publish)']);
       add(holder, [
         h('div', { class: 'row between' }, h('h1', {}, hotel.name), h('span', { class: 'chip ' + hotel.status }, hotel.status === 'active' ? 'Published' : hotel.status === 'draft' ? 'Draft' : 'Hidden')),
         h('div', { class: 'tabs' }, tabs.map(function (t) { return h('button', { class: tab === t[0] ? 'on' : '', onclick: function () { tab = t[0]; paint(hotel); } }, t[1]); })),
-        h('div', { class: 'card' }, tab === 'details' ? detailsForm(hotel, load) : tab === 'rooms' ? roomsPanel(hotel, load) : tab === 'photos' ? photosPanel(hotel, load) : tab === 'business' ? businessPanel(hotel, load) : tab === 'alerts' ? alertsPanel(hotel, load) : staffPanel(hotel, load))
+        h('div', { class: 'card' }, tab === 'details' ? detailsForm(hotel, load) : tab === 'rooms' ? roomsPanel(hotel, load) : tab === 'photos' ? photosPanel(hotel, load) : tab === 'business' ? businessPanel(hotel, load) : tab === 'alerts' ? alertsPanel(hotel, load) : tab === 'bookings' ? bookingsLookup(hotel.id) : staffPanel(hotel, load))
       ]);
     }
     load();
@@ -832,14 +875,94 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
   function etb(santim) { return 'ETB ' + (santim / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   var METHODS = { telebirr: 'Telebirr', cbe_birr: 'CBE Birr', bank_transfer: 'Bank transfer' };
 
+  // ---- booking lookup (support, finance, super): read-only. A guest's ID is only ever shown as its type and last characters.
+  var BOOKING_STATUS = { PAID_AWAITING_HOTEL: 'Waiting for the hotel', CONFIRMED: 'Confirmed', CHECKED_IN: 'Checked in', COMPLETED: 'Completed', EXPIRED: 'Expired', DECLINED_REFUNDED: 'Declined, refunded', CANCELLED_REFUNDED: 'Cancelled, refunded', NO_SHOW: 'No-show', NEEDS_RELOCATION: 'Needs relocation', DISPUTED: 'Disputed' };
+  var PAY_METHOD = { online: 'Paid online', pay_at_hotel: 'Pay at hotel' };
+  function bookingChip(s) {
+    var kind = s === 'PAID_AWAITING_HOTEL' || s === 'NEEDS_RELOCATION' || s === 'DISPUTED' ? 'draft' : s === 'CONFIRMED' || s === 'CHECKED_IN' || s === 'COMPLETED' ? 'active' : 'hidden';
+    return h('span', { class: 'chip ' + kind }, BOOKING_STATUS[s] || s);
+  }
+  // The search box, the list and "Show more" of GET /admin/bookings. With a hotel id it lists that hotel's bookings only (and leaves the hotel column out).
+  function bookingsLookup(hotelId) {
+    var q = '', cursor = null, seq = 0, timer = null;
+    var search = h('input', { type: 'search', placeholder: 'Booking reference (BD-…), guest name, email or phone', 'aria-label': 'Search bookings', maxlength: '100', autocomplete: 'off' });
+    var info = h('p', { class: 'muted' }), out = h('div', {}), more = h('div', {});
+    var table = null, body = null;
+    function newTable() {
+      var cols = ['Booking', 'Guest'].concat(hotelId ? [] : ['Hotel']).concat(['Room', 'Stay', 'Total', 'Status']);
+      table = h('table', { class: 'bookings' }, h('thead', {}, h('tr', {}, cols.map(function (c) { return h('th', {}, c); }))));
+      body = h('tbody', {}); add(table, body);
+      clear(out); add(out, h('div', { style: 'overflow-x:auto' }, table));
+    }
+    function row(b) {
+      var idLine = b.id_purged ? 'ID details erased' : b.id_last4 ? (b.id_type ? b.id_type.charAt(0).toUpperCase() + b.id_type.slice(1).replace(/_/g, ' ').replace(/\bid\b/gi, 'ID') : 'ID') + ' ending ' + b.id_last4 : '';
+      var pay = [PAY_METHOD[b.payment_method], b.paid_at ? 'paid ' + when(b.paid_at) : '', b.checked_in_at ? 'checked in ' + when(b.checked_in_at) : ''].filter(Boolean).join(' · ');
+      var small = function (t) { return t ? h('div', { class: 'muted', style: 'font-size:12px' }, t) : null; };
+      return h('tr', {},
+        h('td', {}, h('strong', {}, b.reference), small('Booked ' + when(b.created_at))),
+        h('td', {}, b.guest_name, small(b.contact), small(b.guest_phone), small(idLine)),
+        hotelId ? null : h('td', {}, h('a', { href: '#/hotel/' + b.property_id }, b.property_name)),
+        h('td', {}, b.room_name + (b.rooms > 1 ? ' × ' + b.rooms : ''), small(b.guests + ' guest' + (b.guests === 1 ? '' : 's'))),
+        h('td', { class: 'nw' }, day(b.check_in) + ' → ' + day(b.check_out), small(b.nights + ' night' + (b.nights === 1 ? '' : 's'))),
+        h('td', { class: 'nw' }, money(b.total_santim, b.currency), small(pay)),
+        h('td', { class: 'nw' }, bookingChip(b.status)));
+    }
+    function load(more_) {
+      var mine = ++seq;
+      var path = '/admin/bookings?limit=25' + (q ? '&q=' + encodeURIComponent(q) : '') + (hotelId ? '&property_id=' + encodeURIComponent(hotelId) : '') + (more_ && cursor ? '&cursor=' + encodeURIComponent(cursor) : '');
+      if (!more_) { clear(more); clear(out); info.textContent = 'Loading…'; table = null; }
+      call('GET', path).then(function (res) {
+        if (mine !== seq) return; // a newer search has been sent since
+        clear(more);
+        if (!more_) {
+          info.textContent = '';
+          if (!res.items.length) { add(out, h('div', { class: 'card' }, h('p', {}, q ? 'No booking matches "' + q + '".' : 'No bookings yet.'))); return; }
+          newTable();
+        }
+        res.items.forEach(function (b) { add(body, row(b)); });
+        cursor = res.next_cursor;
+        if (cursor) add(more, h('button', { class: 'secondary', onclick: function () { clear(more); add(more, h('p', { class: 'muted' }, 'Loading…')); load(true); } }, 'Show more'));
+      }, function (err) {
+        if (mine !== seq) return;
+        info.textContent = ''; clear(more);
+        if (!more_) clear(out);
+        add(more_ ? more : out, msg('err', err.message));
+      });
+    }
+    // Typing waits a moment so one request goes out per pause, not per key.
+    search.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { q = search.value.trim(); load(false); }, 300); });
+    search.addEventListener('keydown', function (e) { if (e.key === 'Enter') { clearTimeout(timer); q = search.value.trim(); load(false); } });
+    load(false);
+    return h('div', {}, h('div', { class: 'toolbar' }, search), info, out, more);
+  }
+  function bookingsView() {
+    return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Bookings'),
+      h('p', { class: 'soft' }, 'Look up what happened to a booking. This list only reads: it changes nothing. A guest\'s ID number is never shown here, only its type and last characters. Bookings a guest has started but not paid or sent to the hotel are not listed.'),
+      bookingsLookup(null)));
+  }
+
   function payoutsView() {
     var holder = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
+    var items = [], filter = 'all';
+    var owed = function (x) { return x.to_pay_santim > 0; }, owing = function (x) { return x.owes_santim > 0; };
+    var bar = pills([['all', 'All', function () { return items.length; }], ['owed', 'BookDan owes the hotel', function () { return items.filter(owed).length; }], ['owing', 'The hotel owes BookDan', function () { return items.filter(owing).length; }]],
+      function () { return filter; }, function (v) { filter = v; paint(); }, 'Show hotels where');
+    var toolbar = h('div', { class: 'toolbar' }, bar.el);
+    var list = h('div', {}), reloadFn = null;
+    function paint() {
+      clear(list);
+      var shown = items.filter(function (x) { return filter === 'all' || (filter === 'owed' ? owed(x) : owing(x)); });
+      if (!shown.length) add(list, h('div', { class: 'card' }, h('p', {}, filter === 'owed' ? 'BookDan owes no hotel anything today.' : 'No hotel owes BookDan anything today.')));
+      shown.forEach(function (x) { add(list, payoutCard(x, reloadFn)); });
+    }
     function load() {
       call('GET', '/admin/payouts').then(function (res) {
         clear(holder);
+        items = res.hotels; reloadFn = load;
         if (!res.hotels.length) { add(holder, h('div', { class: 'card' }, h('p', {}, 'No hotel has earned anything yet. Money appears here once a hotel accepts a booking that was paid online.'))); return; }
         add(holder, h('p', { class: 'soft' }, 'To pay is what BookDan owes a hotel today: bookings where the guest has checked in or the stay is over, minus what was already paid. Money for stays still to come is not payable yet, because the guest can still cancel. Make the transfer yourself (bank or Telebirr), then record it here with its reference.'));
-        res.hotels.forEach(function (x) { add(holder, payoutCard(x, load)); });
+        bar.draw(); paint();
+        add(holder, toolbar, list);
       }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
     }
     load();
@@ -1639,11 +1762,27 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
   // ---- hotel applications (platform admin): hotels that applied on the public /apply page
   function applicationsView() {
     var holder = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
+    var apps = [], status = 'pending';
+    var n = function (s) { return apps.filter(function (a) { return s === 'all' || a.status === s; }).length; };
+    var bar = pills([['pending', 'Pending', function () { return n('pending'); }], ['approved', 'Approved', function () { return n('approved'); }], ['rejected', 'Rejected', function () { return n('rejected'); }], ['all', 'All', function () { return n('all'); }]],
+      function () { return status; }, function (v) { status = v; paint(); }, 'Show applications that are');
+    var toolbar = h('div', { class: 'toolbar' }, bar.el);
+    var list = h('div', {});
+    function paint() {
+      clear(list);
+      var shown = apps.filter(function (a) { return status === 'all' || a.status === status; });
+      if (!shown.length) add(list, h('div', { class: 'card' }, h('p', {}, status === 'pending' ? 'No application is waiting for a decision.' : 'No ' + status + ' application.')));
+      shown.forEach(function (a) { add(list, applicationCard(a)); });
+    }
     function load() {
       call('GET', '/admin/applications').then(function (res) {
         clear(holder);
         if (!res.applications.length) { add(holder, h('div', { class: 'card' }, h('p', {}, 'No hotel has applied yet. Hotels apply at /apply on this server.'))); return; }
-        res.applications.forEach(function (a) {
+        apps = res.applications; bar.draw(); paint();
+        add(holder, toolbar, list);
+      }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
+    }
+    function applicationCard(a) {
           var card = h('div', { class: 'card' },
             h('div', { class: 'row between' }, h('h3', {}, a.hotel_name + ' · ' + a.reference),
               h('span', { class: 'chip ' + (a.status === 'pending' ? 'draft' : a.status === 'approved' ? 'active' : 'hidden') }, a.status === 'pending' ? 'Waiting for a decision' : a.status)),
@@ -1668,9 +1807,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
             } }, 'Reject');
             add(card, h('div', { class: 'field' }, h('label', {}, 'Reason (for a rejection)'), note), yes, ' ', no, out);
           }
-          add(holder, card);
-        });
-      }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
+      return card;
     }
     load();
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Hotel applications'),
@@ -1688,6 +1825,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     if (m) add(app, hotelView(m[1], 'details'));
     else if (location.hash === '#/new' && can('hotels_write')) add(app, newView());
     else if (location.hash === '#/payouts' && can('finance')) add(app, payoutsView());
+    else if (location.hash === '#/bookings' && can('bookings')) add(app, bookingsView());
     else if (location.hash === '#/coupons' && state.role === 'admin') add(app, couponsView());
     else if (location.hash === '#/loyalty' && state.role === 'admin') add(app, loyaltyView());
     else if (location.hash === '#/issues' && can('finance')) add(app, issuesView());

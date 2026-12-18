@@ -147,3 +147,24 @@ func TestAdminBookingLookupRefusesAHotelOwnerOnTheAdminApp(t *testing.T) {
 		t.Errorf("an owner on the admin app: %d %s", r.status, r.raw)
 	}
 }
+
+// The admin's hotel list carries each hotel's area as well as its city, so the page can search by name, city or area.
+func TestTheAdminHotelListSaysWhichAreaEachHotelIsIn(t *testing.T) {
+	admin := adminClient(t)
+	r := admin.do("GET", "/admin/hotels", nil)
+	if r.status != 200 {
+		t.Fatalf("hotel list: %d %s", r.status, r.raw)
+	}
+	var withArea int
+	for _, x := range r.body["items"].([]any) {
+		h := x.(map[string]any)
+		if a, ok := h["area"].(string); !ok {
+			t.Fatalf("a hotel in the list has no area field: %v", h)
+		} else if a != "" {
+			withArea++
+		}
+	}
+	if withArea == 0 {
+		t.Errorf("no hotel in the list has an area: %s", r.raw)
+	}
+}
