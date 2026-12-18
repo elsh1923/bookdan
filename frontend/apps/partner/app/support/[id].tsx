@@ -1,12 +1,13 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
 import { useTranslation } from '@bookdan/i18n';
-import { Badge, Button, T, colors, radius, spacing } from '@bookdan/ui';
+import { Badge, Button, EmptyState, T, colors, radius, spacing } from '@bookdan/ui';
 import { api } from '../../src/api';
+import { confirmAction } from '../../src/confirm';
+import { StaleNotice } from '../../src/StaleNotice';
 import { HeaderBand } from '../../src/HeaderBand';
 import { useAuth } from '../../src/auth';
 import { Field } from '../../src/Field';
@@ -38,6 +39,7 @@ export default function SupportThread() {
   }
 
   const ticket = q.data;
+  const offline = q.error instanceof ApiError && q.error.code === 'NETWORK';
   return (
     <View style={{ flex: 1 }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -47,10 +49,18 @@ export default function SupportThread() {
           onBack={() => (router.canGoBack() ? router.back() : router.replace('/support'))}
           right={ticket ? <Badge tone={statusTone(ticket.status)} label={t(`support.status_${ticket.status}`)} /> : null}
         />
-        {!ticket ? (
+        {!ticket && q.isError ? (
+          // The request could not be loaded and there is no copy: an error with a way to try again, not a spinner that never ends.
+          <EmptyState icon="⚠️" title={t(offline ? 'results.offline_title' : 'results.error_title')} body={t(offline ? 'results.offline_body' : 'support.load_failed')} actionLabel={t('common.retry')} onAction={() => q.refetch()} />
+        ) : !ticket ? (
           <ActivityIndicator style={{ marginTop: spacing.xxl }} color={colors.primary} />
         ) : (
-          <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }}
+            keyboardShouldPersistTaps="handled"
+            refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => q.refetch()} tintColor={colors.primary} />}
+          >
+            {q.isError ? <StaleNotice error={q.error} onRetry={() => q.refetch()} offlineBody={t('results.offline_body')} /> : null}
             {ticket.booking_code ? <T variant="small" color={colors.muted}>{t('support.about_booking', { code: ticket.booking_code })}</T> : null}
             {(ticket.messages ?? []).map((m, i) => (
               <View
@@ -91,14 +101,15 @@ export default function SupportThread() {
                 <Button
                   variant="ghost"
                   title={ticket.kind === 'dispute' ? t('support.withdraw') : t('support.close')}
-                  onPress={() => Alert.alert(
-                    ticket.kind === 'dispute' ? t('support.withdraw') : t('support.close'),
-                    t('support.close_confirm_body'),
-                    [
-                      { text: t('common.cancel'), style: 'cancel' },
-                      { text: ticket.kind === 'dispute' ? t('support.withdraw') : t('support.close'), style: 'destructive', onPress: () => run(() => api.closeSupportTicket(ticket.id)) },
-                    ],
-                  )}
+                  // confirmAction asks with the system alert on a phone and the browser's confirm box on the web, where Alert shows nothing.
+                  onPress={() => confirmAction({
+                    title: ticket.kind === 'dispute' ? t('support.withdraw') : t('support.close'),
+                    body: t('support.close_confirm_body'),
+                    confirm: ticket.kind === 'dispute' ? t('support.withdraw') : t('support.close'),
+                    cancel: t('common.cancel'),
+                    destructive: true,
+                    onConfirm: () => run(() => api.closeSupportTicket(ticket.id)),
+                  })}
                   style={{ marginTop: spacing.xs }}
                 />
               </View>

@@ -1105,6 +1105,7 @@ const am: Resources = {
     entry_sub: 'ጥያቄ ይጠይቁ ወይም ችግር ያሳውቁ',
     new_request: 'አዲስ ጥያቄ',
     load_failed: 'ጥያቄዎችዎን መጫን አልቻልንም። ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ።',
+    about_hotel: 'ጥያቄው ስለየትኛው ሆቴል ነው?',
     empty: 'እስካሁን ምንም ጥያቄ የለም። ጥያቄ ካለዎት ወይም በቦታ ማስያዣዎ ላይ ችግር ካለ ይጻፉልን።',
     kind_question: 'ጥያቄ',
     kind_problem: 'ችግር',

@@ -362,6 +362,8 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
     },
     async createSupportTicket(n) {
       await gate();
+      // As on the server: a hotel that is not one of this person's is not found.
+      if (n.property_id && n.property_id !== HOTEL.id) throw new ApiError('NOT_FOUND', 'Not found');
       if (tickets.filter((t) => t.status !== 'closed').length >= 5) throw new ApiError('TOO_MANY_TICKETS', 'Too many requests waiting');
       const now = new Date().toISOString();
       const id = `t${tickets.length + 1}`;

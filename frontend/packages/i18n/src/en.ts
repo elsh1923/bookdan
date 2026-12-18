@@ -1103,6 +1103,7 @@ const en = {
     new_request: 'New request',
     empty: 'No requests yet. If you have a question or something is wrong with a booking, write to us.',
     load_failed: 'We could not load your requests. Check your connection and try again.',
+    about_hotel: 'Which hotel is this about?',
     kind_question: 'Question',
     kind_problem: 'Problem',
     subject: 'Subject',

@@ -217,3 +217,12 @@ test('the hotel app mock gives a statement as a CSV for one hotel and one month,
   await fails(api.getStatementCsv('2999-01', 'demo'), 'INVALID_REQUEST');
   await fails(api.getStatementCsv('last month', 'demo'), 'INVALID_REQUEST');
 });
+
+test('the hotel app mock opens a support request for one of the hotels, and does not know a hotel that is not theirs', async () => {
+  const api = createMockPartnerApi({ latencyMs: 0 });
+  api.setToken((await api.verifyOtp(email('help'), MOCK_OTP)).token);
+  const [mine] = await api.getAlertPreferences();
+  const { id } = await api.createSupportTicket({ kind: 'question', subject: 'About the rooms', message: 'How do I close a room?', property_id: mine.property_id });
+  assert.equal((await api.getSupportTicket(id)).subject, 'About the rooms');
+  await fails(api.createSupportTicket({ kind: 'question', subject: 'Not mine', message: 'Hello', property_id: 'someone-elses-hotel' }), 'NOT_FOUND');
+});

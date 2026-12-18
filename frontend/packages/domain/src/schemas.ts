@@ -417,6 +417,8 @@ export interface NewSupportTicket {
   subject: string;
   message: string;
   booking_id?: string;
+  /** Hotel staff only: which of their hotels a general question is about (a question about a booking takes the booking's hotel). Guests do not send it. */
+  property_id?: string;
 }
 
 /** The display exchange rates: ETB for one unit of each display currency. A stale rate is ignored by the apps (ETB only); an unknown currency code is ignored too. */
