@@ -9,7 +9,7 @@ import (
 	"github.com/bookdan/backend/internal/config"
 )
 
-func legalBody(t *testing.T, path string) string {
+func legalGet(t *testing.T, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	h := New(config.Config{SupportEmail: "help@example.com"}, nil, nil)
 	rec := httptest.NewRecorder()
@@ -17,7 +17,49 @@ func legalBody(t *testing.T, path string) string {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%s: status %d", path, rec.Code)
 	}
-	return rec.Body.String()
+	return rec
+}
+
+func legalBody(t *testing.T, path string) string {
+	t.Helper()
+	return legalGet(t, path).Body.String()
+}
+
+// The legal pages carry the same kind of hardening as /apply, /hotel and /admin: no script, no form, no framing, and styling only from this server.
+func TestLegalPagesAreServedWithAStrictContentSecurityPolicy(t *testing.T) {
+	const wantCSP = "default-src 'none'; script-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	for _, path := range []string{"/privacy", "/terms", "/delete-account"} {
+		rec := legalGet(t, path)
+		if got := rec.Header().Get("Content-Security-Policy"); got != wantCSP {
+			t.Errorf("%s: Content-Security-Policy = %q, want %q", path, got, wantCSP)
+		}
+		if got := rec.Header().Get("X-Frame-Options"); got != "DENY" {
+			t.Errorf("%s: X-Frame-Options = %q, want DENY", path, got)
+		}
+		if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("%s: X-Content-Type-Options = %q, want nosniff", path, got)
+		}
+		// Nothing the policy forbids may be in the page: no inline style or script, no handlers, no form.
+		body := strings.ToLower(rec.Body.String())
+		for _, banned := range []string{"<style", "<script", " style=", " onclick=", " onload=", "<form", "<iframe"} {
+			if strings.Contains(body, banned) {
+				t.Errorf("%s contains %q, which its Content-Security-Policy would block", path, banned)
+			}
+		}
+		if !strings.Contains(body, `<link rel="stylesheet" href="/legal.css">`) {
+			t.Errorf("%s does not load /legal.css", path)
+		}
+	}
+}
+
+func TestLegalStylesheetIsServedAsCSS(t *testing.T) {
+	rec := legalGet(t, "/legal.css")
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/css") {
+		t.Errorf("/legal.css Content-Type = %q", ct)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, "#0B192C") || !strings.Contains(body, "#E05A47") {
+		t.Errorf("/legal.css lost the BookDan colours: %s", body)
+	}
 }
 
 func TestLegalPages(t *testing.T) {

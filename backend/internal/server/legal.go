@@ -14,18 +14,33 @@ import (
 // They are plain HTML served by the API itself, so one deploy keeps the app and its legal pages together.
 // The text is a plain-language draft and should be reviewed by a lawyer before the public launch.
 
-const legalStyle = `<style>body{font:16px/1.6 system-ui,sans-serif;max-width:720px;margin:0 auto;padding:24px 16px;color:#0B192C}
-h1{color:#E05A47}h2{margin-top:2em}a{color:#E05A47}.note{color:#555;font-size:14px}</style>`
+// The pages' own stylesheet, served as /legal.css so the pages need no inline style: their policy lets them load nothing but this file.
+const legalCSS = `body{font:16px/1.6 system-ui,sans-serif;max-width:720px;margin:0 auto;padding:24px 16px;color:#0B192C}
+h1{color:#E05A47}h2{margin-top:2em}a{color:#E05A47}.note{color:#555;font-size:14px}
+`
+
+// legalCSP lets a legal page load its stylesheet from this server and nothing else: no script, no form, no framing, no images, no other origin.
+const legalCSP = "default-src 'none'; script-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 func legalPage(title, body string) http.HandlerFunc {
 	page := "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-		"<title>" + html.EscapeString(title) + " | BookDan</title>" + legalStyle + "</head><body><h1>" + html.EscapeString(title) + "</h1>" +
+		"<title>" + html.EscapeString(title) + " | BookDan</title><link rel=\"stylesheet\" href=\"/legal.css\"></head><body><h1>" + html.EscapeString(title) + "</h1>" +
 		"<p class=\"note\">Last updated: 18 December 2026</p>" + body + "</body></html>"
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=3600")
+		h := w.Header()
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		h.Set("Cache-Control", "public, max-age=3600")
+		h.Set("Content-Security-Policy", legalCSP)
+		h.Set("X-Frame-Options", "DENY") // the same ban on framing for browsers that read only this older header
 		_, _ = w.Write([]byte(page))
 	}
+}
+
+func legalStylesheet(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Type", "text/css; charset=utf-8")
+	h.Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write([]byte(legalCSS))
 }
 
 func mountLegal(r chi.Router, cfg config.Config) {
@@ -107,6 +122,7 @@ func mountLegal(r chi.Router, cfg config.Config) {
 <p>An account with an unfinished booking can be deleted after that booking is cancelled or the stay is over.</p>
 <p>See our <a href="/privacy">Privacy Policy</a>.</p>`
 
+	r.Get("/legal.css", legalStylesheet)
 	r.Get("/privacy", legalPage("Privacy Policy", privacy))
 	r.Get("/terms", legalPage("Terms of Use", terms))
 	r.Get("/delete-account", legalPage("Delete your BookDan account", deletion))
