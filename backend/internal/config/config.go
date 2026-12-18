@@ -94,8 +94,8 @@ type Config struct {
 	RateWritePerMin int
 	// PaymentWebhookSecret signs payment-gateway callbacks (HMAC-SHA256 of the body).
 	PaymentWebhookSecret string
-	// ChapaSecretKey is the secret key from the Chapa dashboard (Settings, API). Required when PAYMENT_PROVIDER=chapa. ChapaWebhookSecret is the optional
-	// secret hash set for webhooks there; Chapa signs with it (or with the secret key).
+	// ChapaSecretKey is the secret key from the Chapa dashboard (Settings, API). Required when PAYMENT_PROVIDER=chapa. ChapaWebhookSecret is the secret
+	// hash set for webhooks there; Chapa signs with it. Required in production with Chapa (a webhook with no secret configured is always rejected).
 	ChapaSecretKey     string
 	ChapaWebhookSecret string
 }
@@ -190,6 +190,11 @@ func (c Config) Validate() error {
 	}
 	if c.PaymentProvider == "chapa" && c.ChapaSecretKey == "" {
 		problems = append(problems, "CHAPA_SECRET_KEY is required when PAYMENT_PROVIDER=chapa")
+	}
+	// The webhook is the only way a payment is settled when the guest never comes back to the app: with no secret every webhook is refused (401),
+	// so a production server without it would start fine and then never see a payment confirmed by Chapa.
+	if c.PaymentProvider == "chapa" && c.ChapaWebhookSecret == "" {
+		problems = append(problems, "CHAPA_WEBHOOK_SECRET is required when PAYMENT_PROVIDER=chapa: without it every Chapa webhook is rejected (set the same secret in the Chapa dashboard, Webhooks)")
 	}
 	if c.PaymentProvider == "chapa" && strings.Contains(strings.ToUpper(c.ChapaSecretKey), "TEST") {
 		problems = append(problems, "CHAPA_SECRET_KEY is a test key: a production server needs the live key (its name has no TEST in it)")

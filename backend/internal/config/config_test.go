@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A production configuration with every integration real, for the "safe" case.
 func safeProduction() Config {
@@ -9,6 +12,23 @@ func safeProduction() Config {
 		JWTSecret: "0123456789abcdef0123456789abcdef", IDKey: "k", VoucherSeedB64: "s", PaymentWebhookSecret: "w",
 		OTPProvider: "africastalking", ATUsername: "bookdan", ATAPIKey: "atsk_live", PaymentProvider: "telebirr", PushProvider: "fcm", FCMServiceAccountB64: "key",
 		EmailProvider: "smtp", SMTPUser: "u@x.com", SMTPPassword: "p", EmailFrom: "BookDan <u@x.com>",
+	}
+}
+
+// Production with Chapa and no webhook secret must say so by name: otherwise the first sign is payments that never settle.
+func TestValidateNamesAMissingChapaWebhookSecret(t *testing.T) {
+	c := safeProduction()
+	c.PaymentProvider, c.ChapaSecretKey = "chapa", "CHASECK-live-1"
+	err := c.Validate()
+	if err == nil || !strings.Contains(err.Error(), "CHAPA_WEBHOOK_SECRET") {
+		t.Fatalf("want an error naming CHAPA_WEBHOOK_SECRET, got %v", err)
+	}
+	if strings.Contains(err.Error(), "CHASECK-live-1") {
+		t.Fatalf("the error must not print the secret key: %v", err)
+	}
+	c.ChapaWebhookSecret = "whsec-1"
+	if err := c.Validate(); err != nil {
+		t.Fatalf("with the webhook secret set it should start: %v", err)
 	}
 }
 
@@ -67,6 +87,16 @@ func TestValidate(t *testing.T) {
 	minPartnerOK := minPartnerNoLink
 	minPartnerOK.PartnerAppURL = "https://play.google.com/store/apps/details?id=et.bookdan.partner"
 
+	chapaOK := safeProduction()
+	chapaOK.PaymentProvider, chapaOK.ChapaSecretKey, chapaOK.ChapaWebhookSecret = "chapa", "CHASECK-live-1", "whsec-1"
+	chapaNoKey := chapaOK
+	chapaNoKey.ChapaSecretKey = ""
+	chapaTestKey := chapaOK
+	chapaTestKey.ChapaSecretKey = "CHASECK_TEST-abc"
+	chapaNoWebhook := chapaOK
+	chapaNoWebhook.ChapaWebhookSecret = ""
+	chapaNoWebhookDev := Config{Env: "development", PaymentProvider: "chapa", ChapaSecretKey: "CHASECK_TEST-abc"}
+
 	cases := []struct {
 		name    string
 		cfg     Config
@@ -102,6 +132,11 @@ func TestValidate(t *testing.T) {
 		{"production with a partner minimum version and a link that is not a URL is refused", minPartnerBadLink, true},
 		{"production with a partner minimum version and an https link is allowed", minPartnerOK, false},
 		{"development with a minimum version and no link is allowed", Config{Env: "development", MinAppVersionGuest: "0.3.0"}, false},
+		{"production with Chapa, its live key and its webhook secret is allowed", chapaOK, false},
+		{"production with Chapa but no secret key is refused", chapaNoKey, true},
+		{"production with Chapa on a test key is refused", chapaTestKey, true},
+		{"production with Chapa but no webhook secret is refused", chapaNoWebhook, true},
+		{"development with Chapa and no webhook secret is allowed", chapaNoWebhookDev, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
