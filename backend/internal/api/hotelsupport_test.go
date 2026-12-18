@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -107,5 +108,118 @@ func TestAHotelRequestMustBeAboutItsOwnBookings(t *testing.T) {
 	}
 	if ok > 5 {
 		t.Errorf("at most five waiting requests: %d", ok)
+	}
+}
+
+// B2: a hotel's request used to be written as "guest" (its first message and every reply), so the admin page could not tell the hotel's staff from a guest
+// except by the hotel on the ticket, and a hotel named for a request was not checked against a booking it was filed with.
+func TestAHotelsSupportMessagesAreSignedAsTheHotelAndTheHotelNamedMustBeTheirs(t *testing.T) {
+	ctx := context.Background()
+	n := time.Now().UnixNano()
+	owner := hotelFor(t)
+	admin := adminClient(t)
+	desk := receptionist(t, admin, "hsigndesk") // staff of Meskel only
+	// Other tests leave this owner with waiting requests, and only a few may wait at once.
+	pool.Exec(ctx, `UPDATE support_tickets SET status = 'closed', closed_at = now() WHERE status <> 'closed' AND user_id IN (SELECT user_id FROM property_staff WHERE property_id = $1 AND role = 'owner')`, meskel)
+
+	authors := func(ticket string) []string {
+		t.Helper()
+		rows, err := pool.Query(ctx, `SELECT author || '|' || from_staff::text FROM support_messages WHERE ticket_id = $1 ORDER BY created_at, id`, ticket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var a string
+			rows.Scan(&a)
+			out = append(out, a)
+		}
+		return out
+	}
+
+	// 1. A question about Bole: filed under Bole, signed "hotel:Bole Garden Guesthouse", and not as BookDan's staff.
+	b := owner.do("POST", "/partner/support/tickets", map[string]any{"kind": "question", "subject": "About the Bole rooms", "message": "How do I close a room?", "property_id": strings.ToUpper(bole)})
+	if b.status != 200 {
+		t.Fatalf("a question about Bole (the id in capitals): %d %s", b.status, b.raw)
+	}
+	tid := b.str("id")
+	if got := authors(tid); len(got) != 1 || got[0] != "hotel:Bole Garden Guesthouse|false" {
+		t.Errorf("the first message is the hotel's: %v", got)
+	}
+	// 2. The hotel's reply is signed the same way, and the ticket waits for support again.
+	if r := owner.do("POST", "/partner/support/tickets/"+tid+"/messages", map[string]string{"message": "One more thing."}); r.status != 200 {
+		t.Fatalf("reply: %d %s", r.status, r.raw)
+	}
+	if got := authors(tid); len(got) != 2 || got[1] != "hotel:Bole Garden Guesthouse|false" {
+		t.Errorf("the reply is the hotel's too: %v", got)
+	}
+	// 3. The admin page reads both as the hotel (with its name), and the hotel's own view calls them the hotel without anyone's address.
+	adm := admin.do("GET", "/admin/support/tickets/"+tid, nil)
+	for _, m := range adm.body["ticket"].(map[string]any)["messages"].([]any) {
+		mm := m.(map[string]any)
+		if mm["role"] != "hotel" || mm["author"] != "hotel:Bole Garden Guesthouse" {
+			t.Errorf("the admin reads the hotel's messages as the hotel: %v", mm)
+		}
+	}
+	if adm.str("ticket", "hotel") != "Bole Garden Guesthouse" {
+		t.Errorf("filed under Bole: %s", adm.raw)
+	}
+	own := owner.do("GET", "/partner/support/tickets/"+tid, nil)
+	for _, m := range own.body["ticket"].(map[string]any)["messages"].([]any) {
+		if mm := m.(map[string]any); mm["role"] != "hotel" || strings.Contains(mm["author"].(string), "@") {
+			t.Errorf("the hotel reads its own messages as the hotel: %v", mm)
+		}
+	}
+	// 4. Support's answer is not the hotel's.
+	if a := admin.do("POST", "/admin/support/tickets/"+tid+"/reply", map[string]string{"message": "Open the Rooms tab and choose Close rooms."}); a.status != 200 {
+		t.Fatalf("answer: %d %s", a.status, a.raw)
+	}
+	if got := authors(tid); len(got) != 3 || strings.HasPrefix(got[2], "hotel:") || !strings.HasSuffix(got[2], "|true") {
+		t.Errorf("support's answer is signed by support: %v", got)
+	}
+	// 5. A request that was written before this change ("guest") still reads fine, as the hotel's own.
+	old := hotelTicket(owner, "question", "An older request", "Written the old way.", "")
+	pool.Exec(ctx, `UPDATE support_messages SET author = 'guest' WHERE ticket_id = $1`, old.str("id"))
+	if r := owner.do("GET", "/partner/support/tickets/"+old.str("id"), nil); r.status != 200 || r.str("ticket", "subject") != "An older request" {
+		t.Errorf("an older request still opens: %d %s", r.status, r.raw)
+	}
+	if r := owner.do("POST", "/partner/support/tickets/"+old.str("id")+"/messages", map[string]string{"message": "A reply to the older one."}); r.status != 200 {
+		t.Errorf("an older request can still be answered: %d", r.status)
+	}
+
+	// 6. The hotel named must be one the person works for, and with a booking it must be that booking's hotel.
+	g, _ := supportGuest(t, "hsign")
+	id, _, _, _ := confirmedBooking(t, g, owner, 112, 114, fmt.Sprintf("hsign-%d", n)) // a booking at Meskel
+	if r := owner.do("POST", "/partner/support/tickets", map[string]any{"kind": "problem", "subject": "Wrong hotel named", "message": "This booking is at Meskel.", "booking_id": id, "property_id": bole}); r.status != 400 {
+		t.Errorf("a booking and a different hotel: %d %s", r.status, r.raw)
+	}
+	if r := owner.do("POST", "/partner/support/tickets", map[string]any{"kind": "problem", "subject": "Right hotel named", "message": "This booking is at Meskel.", "booking_id": id, "property_id": meskel}); r.status != 200 {
+		t.Errorf("a booking and its own hotel: %d %s", r.status, r.raw)
+	}
+	if r := desk.do("POST", "/partner/support/tickets", map[string]any{"kind": "question", "subject": "Not my hotel", "message": "A receptionist of Meskel naming Bole.", "property_id": bole}); r.status != 404 {
+		t.Errorf("a hotel the person does not work for: %d %s", r.status, r.raw)
+	}
+	for name, id := range map[string]string{"an unknown hotel": "00000000-0000-0000-0000-00000000dead", "not an id": "bole"} {
+		if r := owner.do("POST", "/partner/support/tickets", map[string]any{"kind": "question", "subject": "Unknown hotel", "message": "x", "property_id": id}); r.status != 404 {
+			t.Errorf("%s: %d", name, r.status)
+		}
+	}
+	// 7. A guest has no hotel to name: refused, and a guest's own words stay "guest".
+	if r := g.do("POST", "/support/tickets", map[string]any{"kind": "question", "subject": "Naming a hotel", "message": "I am a guest.", "property_id": meskel}); r.status != 400 {
+		t.Errorf("a guest naming a hotel: %d %s", r.status, r.raw)
+	}
+	gt := g.do("POST", "/support/tickets", map[string]any{"kind": "question", "subject": "A guest asks", "message": "Hello from a guest."})
+	if gt.status != 200 {
+		t.Fatalf("guest ticket: %d %s", gt.status, gt.raw)
+	}
+	if got := authors(gt.str("id")); len(got) != 1 || got[0] != "guest|false" {
+		t.Errorf("a guest's message is the guest's: %v", got)
+	}
+	if r := g.do("POST", "/support/tickets/"+gt.str("id")+"/messages", map[string]string{"message": "Another."}); r.status != 200 {
+		t.Fatalf("guest reply: %d", r.status)
+	}
+	if got := authors(gt.str("id")); len(got) != 2 || got[1] != "guest|false" {
+		t.Errorf("a guest's reply is the guest's: %v", got)
 	}
 }

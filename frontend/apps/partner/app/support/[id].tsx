@@ -62,23 +62,28 @@ export default function SupportThread() {
           >
             {q.isError ? <StaleNotice error={q.error} onRetry={() => q.refetch()} offlineBody={t('results.offline_body')} /> : null}
             {ticket.booking_code ? <T variant="small" color={colors.muted}>{t('support.about_booking', { code: ticket.booking_code })}</T> : null}
-            {(ticket.messages ?? []).map((m, i) => (
-              <View
-                key={i}
-                style={{
-                  alignSelf: m.role === 'guest' ? 'flex-end' : 'flex-start',
-                  maxWidth: '88%',
-                  padding: spacing.md,
-                  borderRadius: radius.md,
-                  backgroundColor: m.role === 'guest' ? colors.primarySoft : colors.surface,
-                  borderWidth: 1,
-                  borderColor: m.role === 'guest' ? colors.primarySoft : colors.line,
-                }}
-              >
-                <T variant="label" color={colors.muted}>{m.role === 'hotel' ? t('support.hotel') : m.role === 'support' ? t('support.support') : t('support.you')}</T>
-                <T style={{ marginTop: 2 }}>{m.body}</T>
-              </View>
-            ))}
+            {(ticket.messages ?? []).map((m, i) => {
+              // This is the hotel's own conversation with BookDan: what the hotel wrote is "You" (the server signs it "hotel"; requests from before that
+              // say "guest"), and what BookDan wrote is "Support".
+              const mine = m.role !== 'support';
+              return (
+                <View
+                  key={i}
+                  style={{
+                    alignSelf: mine ? 'flex-end' : 'flex-start',
+                    maxWidth: '88%',
+                    padding: spacing.md,
+                    borderRadius: radius.md,
+                    backgroundColor: mine ? colors.primarySoft : colors.surface,
+                    borderWidth: 1,
+                    borderColor: mine ? colors.primarySoft : colors.line,
+                  }}
+                >
+                  <T variant="label" color={colors.muted}>{mine ? t('support.you') : t('support.support')}</T>
+                  <T style={{ marginTop: 2 }}>{m.body}</T>
+                </View>
+              );
+            })}
 
             {ticket.status === 'closed' ? (
               <View>

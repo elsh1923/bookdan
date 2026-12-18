@@ -102,8 +102,14 @@ func (s *Server) createTicket(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return bad(fmt.Sprintf("Write your message (at most %d characters)", maxMessage))
 	}
+	asHotel := claimsFrom(r).App == "partner"
+	// Which hotel a request is about is for hotel staff to say, and only about hotels they work for. A guest has no hotel to name: refuse it instead of
+	// quietly filing a guest's request under a hotel.
+	if in.PropertyID != "" && !asHotel {
+		return bad("property_id is only for hotel staff")
+	}
 	ctx, uid := r.Context(), claimsFrom(r).Sub
-	id, err := s.openTicket(ctx, r, uid, in.Kind, subject, message, in.BookingID, in.PropertyID, claimsFrom(r).App == "partner")
+	id, err := s.openTicket(ctx, r, uid, in.Kind, subject, message, in.BookingID, strings.ToLower(strings.TrimSpace(in.PropertyID)), asHotel)
 	if err != nil {
 		return err
 	}
@@ -116,22 +122,25 @@ func (s *Server) createTicket(w http.ResponseWriter, r *http.Request) error {
 
 // openTicket creates a ticket with its first message and tells support. bookingID may be empty; when it is not, it must be the guest's own.
 // For hotel staff (asHotel) the booking must be one of their hotels' and the request is marked with that hotel; when it is not about a booking,
-// with the hotel they chose (propertyID, which must be one of theirs) or else the first of theirs.
+// with the hotel they chose (propertyID, which must be one of theirs) or else the first of theirs. A hotel named together with a booking must be the
+// booking's own hotel. Their messages are written as "hotel:<name>", which the apps and the admin page read as the hotel (a guest's are "guest"), so
+// the conversation says who is who without the staff member's address.
 func (s *Server) openTicket(ctx context.Context, r *http.Request, uid, kind, subject, message, bookingID, propertyID string, asHotel bool) (string, error) {
 	var id string
 	err := s.tx(ctx, func(tx pgx.Tx) error {
 		var booking, property any
+		author := "guest"
 		if asHotel {
-			propIDs, _, err := s.staffHotels(ctx, uid)
+			propIDs, propNames, err := s.staffHotels(ctx, uid)
 			if err != nil {
 				return err
 			}
-			property = propIDs[0]
+			chosen := propIDs[0]
 			if propertyID != "" {
 				if !slices.Contains(propIDs, propertyID) {
 					return errNotFound
 				}
-				property = propertyID
+				chosen = propertyID
 			}
 			if bookingID != "" {
 				var prop string
@@ -141,8 +150,13 @@ func (s *Server) openTicket(ctx context.Context, r *http.Request, uid, kind, sub
 					}
 					return err
 				}
-				booking, property = bookingID, prop
+				if propertyID != "" && propertyID != prop {
+					return fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "That booking is not at that hotel")
+				}
+				booking, chosen = bookingID, prop
 			}
+			property = chosen
+			author = "hotel:" + propNames[slices.Index(propIDs, chosen)]
 		} else if bookingID != "" {
 			var ok bool
 			if err := tx.QueryRow(ctx, `SELECT true FROM bookings WHERE id = $1 AND user_id = $2`, bookingID, uid).Scan(&ok); err != nil {
@@ -169,7 +183,7 @@ func (s *Server) openTicket(ctx context.Context, r *http.Request, uid, kind, sub
 		if err := tx.QueryRow(ctx, `INSERT INTO support_tickets (user_id, booking_id, kind, subject, property_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`, uid, booking, kind, subject, property).Scan(&id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO support_messages (ticket_id, from_staff, author, body) VALUES ($1, false, 'guest', $2)`, id, message); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO support_messages (ticket_id, from_staff, author, body) VALUES ($1, false, $2, $3)`, id, author, message); err != nil {
 			return err
 		}
 		return s.audit(r, tx, "support_ticket_opened", map[string]any{"ticket_id": id, "kind": kind})
@@ -330,10 +344,18 @@ func (s *Server) replyTicket(w http.ResponseWriter, r *http.Request) error {
 		return fail(http.StatusBadRequest, httpx.CodeInvalidRequest, fmt.Sprintf("Write your message (at most %d characters)", maxMessage))
 	}
 	id := chi.URLParam(r, "id")
-	if err := s.addMessage(r.Context(), r, id, claimsFrom(r).Sub, "guest", false, message); err != nil {
+	author, headline := "guest", "Guest replied"
+	if claimsFrom(r).App == "partner" {
+		// A hotel's reply is signed as the hotel the request is filed under (an older request with no hotel stays "guest").
+		var hotel string
+		if s.pool.QueryRow(r.Context(), `SELECT p.name FROM support_tickets t JOIN properties p ON p.id = t.property_id WHERE t.id::text = $1 AND t.user_id = $2`, id, claimsFrom(r).Sub).Scan(&hotel) == nil {
+			author, headline = "hotel:"+hotel, "Hotel replied"
+		}
+	}
+	if err := s.addMessage(r.Context(), r, id, claimsFrom(r).Sub, author, false, message); err != nil {
 		return err
 	}
-	s.mailSupport(r.Context(), id, "Guest replied")
+	s.mailSupport(r.Context(), id, headline)
 	respond(w, http.StatusOK, httpx.NowMeta())
 	return nil
 }

@@ -237,3 +237,17 @@ test('the hotel app mock signs out the other phones and browsers, and keeps this
   assert.deepEqual(await api.logoutOtherDevices(), { revoked: 0 });
   assert.ok((await api.listBookings()).items.length > 0, 'this session still works');
 });
+
+test('the hotel app mock signs what the hotel writes to support as the hotel, as the server does', async () => {
+  const api = createMockPartnerApi({ latencyMs: 0 });
+  api.setToken((await api.verifyOtp(email('signed'), MOCK_OTP)).token);
+  const { id } = await api.createSupportTicket({ kind: 'question', subject: 'About payouts', message: 'When are we paid?' });
+  await api.replySupportTicket(id, 'Thank you.');
+  const messages = (await api.getSupportTicket(id)).messages ?? [];
+  assert.equal(messages.length, 2);
+  for (const m of messages) {
+    assert.equal(m.role, 'hotel');
+    assert.ok(m.author.startsWith('hotel:'));
+    assert.equal(m.from_staff, false);
+  }
+});

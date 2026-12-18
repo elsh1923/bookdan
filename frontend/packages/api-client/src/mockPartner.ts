@@ -369,7 +369,7 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
       const id = `t${tickets.length + 1}`;
       tickets.unshift({
         id, kind: n.kind, subject: n.subject, status: 'open', booking_id: n.booking_id ?? null, booking_code: null, created_at: now, updated_at: now,
-        messages: [{ from_staff: false, role: 'guest' as const, author: 'guest', body: n.message, created_at: now }],
+        messages: [{ from_staff: false, role: 'hotel' as const, author: `hotel:${HOTEL.name}`, body: n.message, created_at: now }],
       });
       return { id };
     },
@@ -379,7 +379,7 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
       if (!t) throw new ApiError('NOT_FOUND', 'Not found');
       if (t.status === 'closed') throw new ApiError('INVALID_STATE', 'Closed');
       const now = new Date().toISOString();
-      t.messages = [...(t.messages ?? []), { from_staff: false, role: 'guest' as const, author: 'guest', body: message, created_at: now }];
+      t.messages = [...(t.messages ?? []), { from_staff: false, role: 'hotel' as const, author: `hotel:${HOTEL.name}`, body: message, created_at: now }];
       t.status = 'open';
       t.updated_at = now;
     },
