@@ -286,9 +286,10 @@ func (g *chapaGateway) signatureOK(body []byte, signature string) bool {
 
 var chapaReturnPage = template.Must(template.New("r").Parse(`<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>BookDan</title>
-<style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;background:#f3f6fb;color:#0f1b33}
-.card{max-width:420px;margin:60px auto;background:#fff;border-radius:16px;padding:24px;text-align:center;box-shadow:0 6px 24px rgba(15,27,51,.1)}
-a.btn{display:block;margin-top:16px;padding:16px;border-radius:12px;background:#2563eb;color:#fff;font-weight:600;text-decoration:none}</style></head>
+<style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;background:#f3f6fb;color:#0B192C}
+.card{max-width:420px;margin:60px auto;background:#fff;border-radius:16px;padding:24px;text-align:center;box-shadow:0 6px 24px rgba(11,25,44,.1)}
+h1{color:#0B192C}
+a.btn{display:block;margin-top:16px;padding:16px;border-radius:12px;background:#E05A47;color:#fff;font-size:19px;font-weight:700;text-decoration:none}</style></head>
 <body><div class="card"><h1>{{.Title}}</h1><p>{{.Body}}</p><a class="btn" href="hotelapp://payment-return">Return to the app</a></div>
 <script>setTimeout(function(){location.href="hotelapp://payment-return"},600)</script></body></html>`))
 

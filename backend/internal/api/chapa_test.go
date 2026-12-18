@@ -149,10 +149,19 @@ func TestChapaPaymentsAreConfirmedWithChapa(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		io.Copy(io.Discard, res.Body)
+		page, _ := io.ReadAll(res.Body)
 		res.Body.Close()
 		if res.StatusCode != 200 {
 			t.Fatalf("return page: %d", res.StatusCode)
+		}
+		// The page the guest lands on is BookDan's: navy text, a terracotta button, and the deep link the guest app registers (scheme "hotelapp").
+		for _, want := range []string{"#0B192C", "#E05A47", `href="hotelapp://payment-return"`} {
+			if !strings.Contains(string(page), want) {
+				t.Fatalf("return page lacks %q:\n%s", want, page)
+			}
+		}
+		if strings.Contains(string(page), "#2563eb") {
+			t.Fatalf("return page still has the old blue:\n%s", page)
 		}
 	}
 	// price returns what the booking costs in santim (cents).
