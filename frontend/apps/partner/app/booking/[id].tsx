@@ -16,7 +16,7 @@ import { DeclineSheet } from '../../src/DeclineSheet';
 import { DisputePanel } from '../../src/DisputePanel';
 import { HotelProblemSheet } from '../../src/HotelProblemSheet';
 import { GuestProfileCard } from '../../src/GuestProfileCard';
-import { useInbox } from '../../src/queries';
+import { usePartnerBooking } from '../../src/queries';
 import { StaleNotice } from '../../src/StaleNotice';
 import { usePrefs } from '../../src/store';
 import { useAnswers } from '../../src/useAnswers';
@@ -26,7 +26,7 @@ export default function BookingScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const inbox = useInbox();
+  const { query: detail, receivedAt } = usePartnerBooking(id);
   const { busyId, errors, answer, refresh } = useAnswers();
   const [declining, setDeclining] = useState(false);
   const qc = useQueryClient();
@@ -100,7 +100,7 @@ export default function BookingScreen() {
     }
   }
 
-  const booking = inbox.data?.items.find((b) => b.id === id);
+  const booking = detail.data;
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   const cancelControl = notOwner ? (
@@ -112,25 +112,26 @@ export default function BookingScreen() {
   const header = <HeaderBand compact title={t('partner.booking_title')} eyebrow={booking?.reference} onBack={back} />;
 
   let body;
-  if (inbox.isPending) {
+  if (detail.isPending) {
     body = <View style={{ gap: spacing.md }}><Skeleton height={176} radius={radius.lg} /><Skeleton height={220} radius={radius.lg} /></View>;
-  } else if (inbox.isError && !inbox.data) {
+  } else if (detail.isError && !detail.data && !(detail.error instanceof ApiError && detail.error.code === 'NOT_FOUND')) {
     body = (
       <EmptyState
         icon="⚠️"
-        title={t(inbox.error instanceof ApiError && inbox.error.code === 'NETWORK' ? 'results.offline_title' : 'results.error_title')}
-        body={t(inbox.error instanceof ApiError && inbox.error.code === 'NETWORK' ? 'results.offline_body' : 'results.error_body')}
+        title={t(detail.error instanceof ApiError && detail.error.code === 'NETWORK' ? 'results.offline_title' : 'results.error_title')}
+        body={t(detail.error instanceof ApiError && detail.error.code === 'NETWORK' ? 'results.offline_body' : 'results.error_body')}
         actionLabel={t('common.retry')}
-        onAction={() => inbox.refetch()}
+        onAction={() => detail.refetch()}
       />
     );
   } else if (!booking) {
+    // Not found: it does not exist, is not this hotel's, or was never paid for. The server answers all three alike.
     body = <EmptyState icon="🔎" title={t('results.error_title')} body={t('partner.already_answered')} actionLabel={t('common.back')} onAction={back} />;
   } else if (isAwaitingAnswer(booking)) {
     body = (
       <AwaitingCard
         b={booking}
-        receivedAt={inbox.dataUpdatedAt}
+        receivedAt={receivedAt}
         busy={busyId === booking.id}
         error={errors[booking.id] || null}
         onAccept={() => answer(booking, () => api.acceptBooking(booking.id))}
@@ -168,7 +169,7 @@ export default function BookingScreen() {
     <View style={{ flex: 1 }}>
       {header}
       <ScrollView contentContainerStyle={{ padding: spacing.lg }}>
-        {inbox.isError && inbox.data ? <StaleNotice error={inbox.error} onRetry={() => inbox.refetch()} /> : null}
+        {detail.isError && detail.data ? <StaleNotice error={detail.error} onRetry={() => detail.refetch()} /> : null}
         <Reveal>{body}</Reveal>
         {booking ? <Reveal index={2} style={{ marginTop: spacing.lg }}><GuestProfileCard booking={booking} /></Reveal> : null}
       </ScrollView>

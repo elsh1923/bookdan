@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@bookdan/api-client';
+import type { PartnerBookingList } from '@bookdan/domain';
 import { api } from './api';
 
 /**
@@ -8,6 +9,25 @@ import { api } from './api';
  */
 export function useInbox() {
   return useQuery({ queryKey: ['inbox'], queryFn: () => api.listBookings(), refetchInterval: 15_000 });
+}
+
+/**
+ * One booking, fetched by its id, so an older one (a dispute after the inbox's two-week window, a tapped alert) opens too. While it loads
+ * the inbox's copy is shown if there is one. Its key starts with 'inbox', so everything that refreshes the inbox refreshes this too.
+ * receivedAt is when the shown copy came from the server, which the answer countdown needs.
+ */
+export function usePartnerBooking(id: string | undefined) {
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: ['inbox', 'booking', id],
+    queryFn: () => api.getBooking(id as string),
+    enabled: !!id,
+    refetchInterval: 15_000,
+    retry: (count, e) => !(e instanceof ApiError && e.code === 'NOT_FOUND') && count < 1, // not found is an answer, not a hiccup
+    placeholderData: () => qc.getQueryData<PartnerBookingList>(['inbox'])?.items.find((b) => b.id === id),
+  });
+  const receivedAt = query.isPlaceholderData ? qc.getQueryState(['inbox'])?.dataUpdatedAt ?? 0 : query.dataUpdatedAt;
+  return { query, receivedAt };
 }
 
 /** What the owner's hotels earned. A receptionist gets FORBIDDEN, which hides the tab; it is not retried. */

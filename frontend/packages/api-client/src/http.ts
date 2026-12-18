@@ -281,6 +281,7 @@ export function createHttpPartnerApi(options: HttpOptions): PartnerApi {
       await request('PUT', '/partner/devices/push-token', null, r);
     },
     revealGuestId: (id) => request('POST', `/partner/bookings/${encodeURIComponent(id)}/guest/reveal`, z.object({ id_number: z.string() })),
+    getBooking: (id) => request('GET', `/partner/bookings/${encodeURIComponent(id)}`, PartnerBookingSchema),
     listBookings: async () => {
       let first = await request('GET', '/partner/bookings?limit=100', PartnerBookingListSchema);
       const items = [...first.items];

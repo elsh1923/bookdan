@@ -193,3 +193,14 @@ test('the hotel app mock tells the app how long to wait for another code, so its
   await api.requestOtp(id);
   await assert.rejects(api.requestOtp(id), (e: unknown) => e instanceof ApiError && e.code === 'TOO_MANY_REQUESTS' && (e.details as { retry_after_seconds: number }).retry_after_seconds >= 29);
 });
+
+test('the hotel app mock opens one booking by its id, and says NOT_FOUND for one it does not have', async () => {
+  const api = createMockPartnerApi({ latencyMs: 0 });
+  const id = email('desk');
+  api.setToken((await api.verifyOtp(id, MOCK_OTP)).token);
+  const first = (await api.listBookings()).items[0];
+  const one = await api.getBooking(first.id);
+  assert.equal(one.id, first.id);
+  assert.equal(one.reference, first.reference);
+  await fails(api.getBooking('00000000-0000-0000-0000-000000000000'), 'NOT_FOUND');
+});

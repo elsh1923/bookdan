@@ -204,6 +204,7 @@ func (s *Server) Routes(root chi.Router) {
 			r.Delete("/hotels/{id}/staff/{user}", s.h(s.adminRemoveStaff))
 
 			r.Get("/bookings", s.h(s.partnerBookings))
+			r.Get("/bookings/{id}", s.h(s.partnerBookingByID))
 			r.Post("/bookings/{id}/accept", s.h(s.partnerAccept))
 			r.Post("/bookings/{id}/decline", s.h(s.partnerDecline))
 			r.Post("/bookings/{id}/cancel", s.h(s.partnerCancel))

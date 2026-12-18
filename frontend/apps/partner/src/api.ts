@@ -34,6 +34,7 @@ export const api: PartnerApi = {
   registerPushToken: withRefresh(raw.registerPushToken),
   revealGuestId: withRefresh(raw.revealGuestId),
   listBookings: withRefresh(raw.listBookings),
+  getBooking: withRefresh(raw.getBooking),
   acceptBooking: withRefresh(raw.acceptBooking),
   declineBooking: withRefresh(raw.declineBooking),
   cancelBooking: withRefresh(raw.cancelBooking),

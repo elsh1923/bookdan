@@ -295,6 +295,11 @@ export interface PartnerApi extends AuthApi {
   revealGuestId(bookingId: string): Promise<{ id_number: string }>;
   /** The hotel's bookings: those waiting for an answer, upcoming stays, and recent ones. Each carries the guest's profile (masked ID). */
   listBookings(): Promise<PartnerBookingList>;
+  /**
+   * One booking of the hotel's, however old: the inbox lists only recent stays, so this opens an older one (a dispute that outlives the
+   * two weeks after check-out, or a link from an alert). Fails with NOT_FOUND when it does not exist, is only held or is another hotel's.
+   */
+  getBooking(id: string): Promise<PartnerBooking>;
   /** Accept a booking. Fails with DEADLINE_PASSED once the time to answer is over (the guest is refunded). */
   acceptBooking(id: string): Promise<PartnerBooking>;
   /** Decline a booking, with a reason. The guest is refunded in full. */

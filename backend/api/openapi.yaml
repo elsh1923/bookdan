@@ -639,6 +639,15 @@ paths:
     get:
       summary: Partner inbox, with hotel_deadline_at per booking
       responses: { "200": { description: OK } }
+  /partner/bookings/{id}:
+    get:
+      summary: One booking of the hotel's, as an inbox row (any hotel staff)
+      description: |
+        The same fields as an item of GET /partner/bookings, but without the inbox's window of recent stays, so an older booking (a dispute that
+        outlives the two weeks after check-out) can be opened. 404 when the booking does not exist, is only held (the guest has not paid or
+        asked yet) or belongs to another hotel: the three look the same.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { description: The booking }, "404": { description: Not this hotel's booking } }
   /partner/bookings/{id}/accept:
     post:
       summary: Accept a booking

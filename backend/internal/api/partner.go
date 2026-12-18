@@ -186,6 +186,27 @@ func (s *Server) partnerBookings(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// partnerBookingByID: GET /v1/partner/bookings/{id}. One booking of this staff member's hotels, the same fields as an inbox row. The inbox
+// lists only recent stays, so this is how the app opens an older one (a dispute that outlives the two-week window, a link from an alert).
+// A booking that is only held, one of another hotel and one that does not exist all answer 404, so nothing tells them apart.
+func (s *Server) partnerBookingByID(w http.ResponseWriter, r *http.Request) error {
+	ctx, id := r.Context(), chi.URLParam(r, "id")
+	propIDs, _, err := s.staffHotels(ctx, claimsFrom(r).Sub)
+	if err != nil {
+		return err
+	}
+	s.sweep(ctx) // so a missed deadline is already closed when the hotel looks
+	b, err := scanPartner(s.pool.QueryRow(ctx, partnerSelect+` WHERE b.id = $1 AND b.property_id = ANY($2::uuid[]) AND b.status <> 'HELD'`, id, propIDs), len(propIDs) > 1)
+	if err == pgx.ErrNoRows || isBadUUID(err) {
+		return errNotFound
+	}
+	if err != nil {
+		return err
+	}
+	respond(w, http.StatusOK, b)
+	return nil
+}
+
 // answer is the shared body of accept and decline: lock the booking, check it is this hotel's and still waiting, change it.
 func (s *Server) answer(w http.ResponseWriter, r *http.Request, accept bool, reason string) error {
 	ctx, id, uid := r.Context(), chi.URLParam(r, "id"), claimsFrom(r).Sub

@@ -224,6 +224,11 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
       await persist();
     },
 
+    async getBooking(id) {
+      await gate();
+      return view(find(id));
+    },
+
     async listBookings() {
       await gate();
       auth.identityOf();
