@@ -20,6 +20,17 @@ export function DisputePanel({ bookingId }: { bookingId: string }) {
   const [sent, setSent] = useState(false);
 
   if (q.isPending) return <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.lg }} />;
+  // A booking under dispute freezes the hotel's payout, so a failed load must never look like "no dispute": say so and offer to try again (a dispute already loaded stays on screen if only a refresh fails).
+  if (!q.data && q.isError) {
+    const offline = q.error instanceof ApiError && q.error.code === 'NETWORK';
+    return (
+      <View accessibilityRole="alert" style={{ marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.danger, backgroundColor: colors.dangerSoft }}>
+        <T variant="h3">{t('partner.dispute_load_failed')}</T>
+        <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t(offline ? 'partner.dispute_load_offline' : 'partner.dispute_load_error')}</T>
+        <Button variant="secondary" icon="refresh" title={t('common.retry')} onPress={() => void q.refetch()} loading={q.isFetching} style={{ marginTop: spacing.md }} />
+      </View>
+    );
+  }
   if (!q.data) return null; // no dispute for this booking
 
   async function send() {

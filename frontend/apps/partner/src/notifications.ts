@@ -40,7 +40,7 @@ export async function ensureAlertChannel(): Promise<void> {
     importance: Notifications.AndroidImportance.MAX,
     sound: ALERT_SOUND,
     vibrationPattern: [0, 500, 250, 500, 250, 500],
-    lightColor: '#2563EB',
+    lightColor: '#E05A47', // BookDan terracotta, as in app.json
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
     enableVibrate: true,
   });
