@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
 import type { PartnerReview } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Button, EmptyState, T, colors, radius, spacing } from '@bookdan/ui';
 import { api } from '../src/api';
+import { confirmAction } from '../src/confirm';
 import { HeaderBand } from '../src/HeaderBand';
 import { Field } from '../src/Field';
 import { shortDate } from '../src/format';
@@ -78,10 +79,15 @@ function ReviewRow({ review }: { review: PartnerReview }) {
             <Button
               variant="ghost"
               title={t('partner.reply_remove')}
-              onPress={() => Alert.alert(t('partner.reply_remove_title'), t('partner.reply_remove_body'), [
-                { text: t('common.cancel'), style: 'cancel' },
-                { text: t('partner.reply_remove'), style: 'destructive', onPress: () => { setText(''); run(() => api.removeReviewReply(review.id)); } },
-              ])}
+              // confirmAction asks with the system alert on a phone and the browser's confirm box on the web, where Alert shows nothing.
+              onPress={() => confirmAction({
+                title: t('partner.reply_remove_title'),
+                body: t('partner.reply_remove_body'),
+                confirm: t('partner.reply_remove'),
+                cancel: t('common.cancel'),
+                destructive: true,
+                onConfirm: () => { setText(''); run(() => api.removeReviewReply(review.id)); },
+              })}
               loading={busy}
               style={{ flex: 1 }}
             />
