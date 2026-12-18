@@ -48,6 +48,26 @@
     setTimeout(function () { el.remove(); }, 4000);
   }
   function saved(text, next) { return function (res) { toast(text); return next(res); }; }
+  // An error shown beside the button that failed, instead of a pop-up. It sits in the button's parent, replaces an earlier one, and is cleared by passing ''.
+  function inlineError(from, text) {
+    var host = from && from.parentElement ? from.parentElement : document.querySelector('main') || document.body;
+    var old = host.querySelector(':scope > .inline-err');
+    if (old) old.remove();
+    if (!text) return;
+    var el = h('div', { class: 'inline-err', role: 'alert' }, text);
+    host.appendChild(el);
+    if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  }
+  // "You signed in with a recovery code": a notice at the top of the page that stays until it is dismissed (a pop-up was easy to click away unread).
+  function recoveryNotice() {
+    if (state.recoveryNote === null || state.recoveryNote === undefined) return null;
+    var el = h('div', { class: 'msg warn notice recovery-note', role: 'status' },
+      h('span', {}, 'You signed in with a recovery code. ' + state.recoveryNote + (state.recoveryNote === 1 ? ' is' : ' are') + ' left. Open My account to make a new set.'),
+      h('span', { class: 'acts' },
+        h('button', { class: 'secondary', onclick: function () { state.recoveryNote = null; el.remove(); go('#/account'); } }, 'Open My account'),
+        h('button', { class: 'ghost', onclick: function () { state.recoveryNote = null; el.remove(); } }, 'Dismiss')));
+    return el;
+  }
   function birr(santim) { return santim == null ? '' : String(Math.round(santim / 100)); }
 
   // ---- server calls
@@ -73,7 +93,7 @@
     }, function () { throw new Error('No connection to the server'); });
   }
   function signOut() {
-    state.token = state.role = null;
+    state.token = state.role = null; state.recoveryNote = null;
     try { sessionStorage.removeItem('admin-token'); sessionStorage.removeItem('admin-role'); } catch (e) { /* ignore */ }
     render();
   }
@@ -91,6 +111,7 @@
   function signedIn(res) {
     var before = state.contact; endedNote = null;
     state.token = res.token; state.role = res.role;
+    state.recoveryNote = res.used_recovery_code ? (res.recovery_codes_left || 0) : null;
     try { sessionStorage.setItem('admin-token', res.token); sessionStorage.setItem('admin-role', res.role); } catch (e) { /* ignore */ }
     if (reauth) {
       var wrote = reauthWrite;
@@ -99,13 +120,14 @@
         if (state.contact !== before || state.mustChange || state.mustSetupMfa) go('#/');
         else if (wrote) toast('Signed in again. Nothing you typed was lost: press the button again to save it.');
         else render();
-        if (res.used_recovery_code) alert('You signed in with a recovery code. ' + res.recovery_codes_left + ' left. Open My account to make a new set.');
+        // the page was not redrawn (what was typed stays): put the notice on top of it
+        var mainEl = document.querySelector('main');
+        if (mainEl && !mainEl.querySelector('.recovery-note')) { var note = recoveryNotice(); if (note) mainEl.insertBefore(note, mainEl.firstChild); }
       });
       return;
     }
     loadMe().then(function () {
       go(location.hash || '#/');
-      if (res.used_recovery_code) alert('You signed in with a recovery code. ' + res.recovery_codes_left + ' left. Open My account to make a new set.');
     });
   }
   // loadMe reads who is signed in and what their role may do, so the page shows the right tabs.
@@ -160,22 +182,56 @@
         codeField, note,
         h('div', { class: 'field' }, btn));
     }
+    // Sign in with a code sent to an email or phone (hotel owners). Step two can send the code again (after 30 seconds) or go back to change the contact.
     function ownerForm() {
+      var RESEND_SECONDS = 30;
       var contact = h('input', { type: 'text', placeholder: 'name@example.com or +2519…', autocomplete: 'username' });
       var code = h('input', { type: 'text', inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code', autocomplete: 'one-time-code' });
-      var stage = 1;
+      var stage = 1, sentTo = '', resendAt = 0, timer = null;
+      var note = h('div', {});
+      var btn = h('button', { type: 'submit' }, 'Send me a code');
+      var codeField = h('div', { class: 'field' }, h('label', {}, 'Code we sent you'), code); codeField.hidden = true;
+      var resend = h('button', { type: 'button', class: 'ghost' }, 'Resend code');
+      var change = h('button', { type: 'button', class: 'ghost' }, 'Change contact');
+      var extras = h('div', { class: 'field' }, resend, ' ', change); extras.hidden = true;
+      function identOf(c) { return { type: c.indexOf('@') >= 0 ? 'email' : 'phone', value: c }; }
+      function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+      function tick(checkAttached) {
+        if (checkAttached && !document.body.contains(form)) { stopTimer(); return; } // the box was replaced (a page change, or signing in): stop counting
+        var left = Math.ceil((resendAt - Date.now()) / 1000);
+        resend.disabled = left > 0;
+        resend.textContent = left > 0 ? 'Resend code in ' + left + 's' : 'Resend code';
+        if (left <= 0) stopTimer();
+      }
+      function startCountdown() { resendAt = Date.now() + RESEND_SECONDS * 1000; stopTimer(); tick(false); timer = setInterval(function () { tick(true); }, 1000); }
+      resend.addEventListener('click', function () {
+        resend.disabled = true; clear(note);
+        call('POST', '/admin/otp/request', identOf(sentTo)).then(function () {
+          startCountdown(); add(note, msg('ok', 'We sent a new code to ' + sentTo + '. Use the newest one.'));
+        }, function (err) { tick(false); add(note, msg('err', err.message)); });
+      });
+      change.addEventListener('click', function () {
+        stopTimer(); stage = 1; sentTo = ''; clear(note);
+        contact.readOnly = false; code.value = ''; codeField.hidden = true; extras.hidden = true; btn.textContent = 'Send me a code'; btn.disabled = false;
+        contact.focus(); contact.select();
+      });
       var form = h('form', { onsubmit: function (e) {
-        e.preventDefault();
-        var c = contact.value.trim(), ident = { type: c.indexOf('@') >= 0 ? 'email' : 'phone', value: c };
+        e.preventDefault(); clear(note);
         if (stage === 1) {
-          call('POST', '/admin/otp/request', ident).then(function () { stage = 2; codeField.style.display = ''; btn.textContent = 'Sign in'; }, function (err) { paint(err.message); });
+          var c = contact.value.trim();
+          if (!c) { add(note, msg('err', 'Enter your email or phone.')); return; }
+          btn.disabled = true;
+          call('POST', '/admin/otp/request', identOf(c)).then(function () {
+            stage = 2; sentTo = c; contact.readOnly = true; codeField.hidden = false; extras.hidden = false; btn.textContent = 'Sign in'; btn.disabled = false;
+            startCountdown(); add(note, msg('ok', 'We sent a code to ' + c + '. It is valid for a few minutes.')); code.focus();
+          }, function (err) { btn.disabled = false; add(note, msg('err', err.message)); });
         } else {
-          call('POST', '/admin/otp/verify', { type: ident.type, value: ident.value, code: code.value }).then(signedIn, function (err) { paint(err.message); });
+          if (!code.value.trim()) { add(note, msg('err', 'Enter the 6-digit code.')); return; }
+          btn.disabled = true; var id = identOf(sentTo);
+          call('POST', '/admin/otp/verify', { type: id.type, value: id.value, code: code.value.trim() }).then(signedIn, function (err) { btn.disabled = false; add(note, msg('err', err.message)); });
         }
       } });
-      var codeField = h('div', { class: 'field', style: 'display:none' }, h('label', {}, 'Code we sent you'), code);
-      var btn = h('button', { type: 'submit' }, 'Send me a code');
-      add(form, [h('div', { class: 'field' }, h('label', {}, 'Your email or phone'), contact), codeField, h('div', { class: 'field' }, btn)]);
+      add(form, [h('div', { class: 'field' }, h('label', {}, 'Your email or phone'), contact), codeField, extras, note, h('div', { class: 'field' }, btn)]);
       return form;
     }
     paint();
@@ -213,7 +269,7 @@
     return h('div', { class: 'layout' },
       h('aside', {}, h('div', { class: 'brand' }, h('b', {}, 'BookDan', h('span', {}, 'Admin'))), nav,
         h('div', { class: 'who' }, h('div', { class: 'soft' }, state.contact), h('div', {}, h('span', { class: 'chip' }, roleName)), h('button', { class: 'ghost', onclick: signOut }, 'Sign out'))),
-      h('main', {}, content));
+      h('main', {}, recoveryNotice(), content));
   }
 
   // A row of filter buttons (one is on). options: [value, label, optional count function]; get() is the chosen value, set(v) is told the new one.
@@ -719,8 +775,8 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     (room.photos || []).forEach(function (ph) {
       add(grid, h('div', { class: 'photo' }, h('img', { src: ph.thumb, alt: room.name, loading: 'lazy' }),
         h('div', { class: 'bar' },
-          ph.cover ? h('span', { class: 'cover' }, '★ First') : h('button', { class: 'ghost', onclick: function () { call('POST', '/admin/hotels/' + hotel.id + '/photos/' + ph.id + '/cover').then(saved('Cover photo changed.', reload), function (e) { alert(e.message); }); } }, 'Make first'),
-          h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Delete this photo?')) call('DELETE', '/admin/hotels/' + hotel.id + '/photos/' + ph.id).then(saved('Photo deleted.', reload), function (e) { alert(e.message); }); } }, 'Delete'))));
+          ph.cover ? h('span', { class: 'cover' }, '★ First') : h('button', { class: 'ghost', onclick: function (ev) { var b = ev.currentTarget; inlineError(b, ''); call('POST', '/admin/hotels/' + hotel.id + '/photos/' + ph.id + '/cover').then(saved('Cover photo changed.', reload), function (e) { inlineError(b, e.message); }); } }, 'Make first'),
+          h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function (ev) { var b = ev.currentTarget; inlineError(b, ''); if (confirm('Delete this photo?')) call('DELETE', '/admin/hotels/' + hotel.id + '/photos/' + ph.id).then(saved('Photo deleted.', reload), function (e) { inlineError(b, e.message); }); } }, 'Delete'))));
     });
     add(wrap, (room.photos || []).length ? grid : h('p', { class: 'muted' }, 'No photos of this room yet. Up to 10.'));
     return wrap;
@@ -751,8 +807,8 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     hotel.photos.forEach(function (p) {
       add(grid, h('div', { class: 'photo' }, h('img', { src: p.thumb, alt: 'Hotel photo', loading: 'lazy' }),
         h('div', { class: 'bar' },
-          p.cover ? h('span', { class: 'cover' }, '★ Cover') : h('button', { class: 'ghost', onclick: function () { call('POST', '/admin/hotels/' + hotel.id + '/photos/' + p.id + '/cover').then(saved('Cover photo changed.', reload), function (e) { alert(e.message); }); } }, 'Make cover'),
-          h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Delete this photo?')) call('DELETE', '/admin/hotels/' + hotel.id + '/photos/' + p.id).then(saved('Photo deleted.', reload), function (e) { alert(e.message); }); } }, 'Delete'))));
+          p.cover ? h('span', { class: 'cover' }, '★ Cover') : h('button', { class: 'ghost', onclick: function (ev) { var b = ev.currentTarget; inlineError(b, ''); call('POST', '/admin/hotels/' + hotel.id + '/photos/' + p.id + '/cover').then(saved('Cover photo changed.', reload), function (e) { inlineError(b, e.message); }); } }, 'Make cover'),
+          h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function (ev) { var b = ev.currentTarget; inlineError(b, ''); if (confirm('Delete this photo?')) call('DELETE', '/admin/hotels/' + hotel.id + '/photos/' + p.id).then(saved('Photo deleted.', reload), function (e) { inlineError(b, e.message); }); } }, 'Delete'))));
     });
     add(wrap, hotel.photos.length ? grid : h('p', { class: 'muted' }, 'No photos yet.'));
     return wrap;
@@ -773,7 +829,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         var canRemove = isAdmin || p.role !== 'owner';
         add(body, h('tr', {}, h('td', {}, p.contact), h('td', {}, p.role === 'owner' ? 'Owner' : 'Receptionist'),
           h('td', {}, p.status === 'joined' ? h('span', { class: 'chip active' }, 'Joined ' + when(p.joined_at)) : h('span', { class: 'chip draft' }, 'Invited ' + when(p.invited_at))),
-          h('td', {}, canRemove ? h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Remove ' + p.contact + ' from this hotel?')) call('DELETE', '/admin/hotels/' + hotel.id + '/staff/' + p.user_id).then(saved('Person removed.', reload), function (e) { alert(e.message); }); } }, 'Remove') : null)));
+          h('td', {}, canRemove ? h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function (ev) { var b = ev.currentTarget; inlineError(b, ''); if (confirm('Remove ' + p.contact + ' from this hotel?')) call('DELETE', '/admin/hotels/' + hotel.id + '/staff/' + p.user_id).then(saved('Person removed.', reload), function (e) { inlineError(b, e.message); }); } }, 'Remove') : null)));
       });
       add(table, body); add(wrap, h('div', { style: 'overflow-x:auto' }, table));
       add(wrap, h('p', { class: 'muted', style: 'font-size:13px' }, '"Invited" means they have not signed in yet. If they did not receive the email, check their address and spam folder, or remove and add them again.'));
@@ -1106,10 +1162,10 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         if (!res.coupons.length) add(holder, h('div', { class: 'card' }, h('p', {}, edit ? 'No coupons yet. Create the first one below.' : 'No coupons yet.')));
         res.coupons.forEach(function (c) {
           var btn = h('button', { class: 'secondary', onclick: function () {
-            btn.disabled = true;
+            btn.disabled = true; inlineError(btn, '');
             call('PUT', '/admin/coupons/' + c.id, { kind: c.kind, value: c.value, max_discount_santim: c.max_discount_santim, min_subtotal_santim: c.min_subtotal_santim, description: c.description,
               starts_on: c.starts_on || '', ends_on: c.ends_on || '', max_uses: c.max_uses, per_user_limit: c.per_user_limit, first_booking_only: c.first_booking_only, property_id: c.property_id || '', active: !c.active })
-              .then(saved('Saved.', load), function (e) { btn.disabled = false; alert(e.message); });
+              .then(saved('Saved.', load), function (e) { btn.disabled = false; inlineError(btn, e.message); });
           } }, c.active ? 'Switch off' : 'Switch on');
           if (!edit) btn = null;
           add(holder, h('div', { class: 'card' }, h('div', { class: 'row between' },
@@ -1549,18 +1605,21 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         var body = h('tbody', {});
         res.admins.forEach(function (a) {
           var role = h('select', { onchange: function () {
-            call('PUT', '/admin/admins/' + a.id, { role: role.value }).then(saved('Saved.', load), function (e) { alert(e.message); load(); });
+            inlineError(role, '');
+            call('PUT', '/admin/admins/' + a.id, { role: role.value }).then(saved('Saved.', load), function (e) { role.value = a.role; inlineError(role, e.message); });
           } });
           Object.keys(ROLES).forEach(function (k) { add(role, h('option', { value: k, selected: a.role === k ? 'selected' : null }, ROLES[k])); });
           var status = a.disabled ? h('span', { class: 'chip hidden' }, 'Disabled') : a.locked ? h('span', { class: 'chip draft' }, 'Locked') : a.must_change_password ? h('span', { class: 'chip draft' }, 'Must set a password') : h('span', { class: 'chip active' }, 'Active');
           var actions = h('span', {},
-            h('button', { class: 'ghost', onclick: function () { call('PUT', '/admin/admins/' + a.id, { disabled: !a.disabled }).then(saved('Saved.', load), function (e) { alert(e.message); }); } }, a.disabled ? 'Enable' : 'Disable'), ' ',
-            a.locked ? h('button', { class: 'ghost', onclick: function () { call('PUT', '/admin/admins/' + a.id, { unlock: true }).then(saved('Saved.', load), function (e) { alert(e.message); }); } }, 'Unlock') : null, ' ',
-            h('button', { class: 'ghost', onclick: function () {
-              if (confirm('Give ' + a.email + ' a new temporary password? Their current sessions end.')) call('POST', '/admin/admins/' + a.id + '/reset-password').then(function (r) { shown('New password for ' + a.email + ':', r.temporary_password); load(); }, function (e) { alert(e.message); });
+            h('button', { class: 'ghost', onclick: function (ev) { var b = ev.currentTarget; inlineError(b, ''); call('PUT', '/admin/admins/' + a.id, { disabled: !a.disabled }).then(saved('Saved.', load), function (e) { inlineError(b, e.message); }); } }, a.disabled ? 'Enable' : 'Disable'), ' ',
+            a.locked ? h('button', { class: 'ghost', onclick: function (ev) { var b = ev.currentTarget; inlineError(b, ''); call('PUT', '/admin/admins/' + a.id, { unlock: true }).then(saved('Saved.', load), function (e) { inlineError(b, e.message); }); } }, 'Unlock') : null, ' ',
+            h('button', { class: 'ghost', onclick: function (ev) {
+              var b = ev.currentTarget; inlineError(b, '');
+              if (confirm('Give ' + a.email + ' a new temporary password? Their current sessions end.')) call('POST', '/admin/admins/' + a.id + '/reset-password').then(function (r) { shown('New password for ' + a.email + ':', r.temporary_password); load(); }, function (e) { inlineError(b, e.message); });
             } }, 'Reset password'), ' ',
-            a.mfa ? h('button', { class: 'ghost', onclick: function () {
-              if (confirm('Remove the authenticator app of ' + a.email + '? Use this when they lost their phone.')) call('POST', '/admin/admins/' + a.id + '/reset-mfa').then(saved('Saved.', load), function (e) { alert(e.message); });
+            a.mfa ? h('button', { class: 'ghost', onclick: function (ev) {
+              var b = ev.currentTarget; inlineError(b, '');
+              if (confirm('Remove the authenticator app of ' + a.email + '? Use this when they lost their phone.')) call('POST', '/admin/admins/' + a.id + '/reset-mfa').then(saved('Saved.', load), function (e) { inlineError(b, e.message); });
             } }, 'Remove authenticator') : null);
           add(body, h('tr', {}, h('td', {}, a.email), h('td', {}, role), h('td', {}, status), h('td', {}, a.mfa ? 'On' : 'Off'), h('td', {}, a.last_login_at ? new Date(a.last_login_at).toLocaleString() : 'Never'), h('td', {}, actions)));
         });
@@ -1596,20 +1655,21 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       return '/admin/users?q=' + encodeURIComponent(words.value.trim()) + '&status=' + status.value + '&role=' + role.value + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '');
     }
     function ago(iso) { return iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Never'; }
-    function act(path, body_) { return call('POST', '/admin/users/' + path, body_).then(function () { search(); }, function (e) { alert(e.message); }); }
+    function act(path, body_, from) { inlineError(from, ''); return call('POST', '/admin/users/' + path, body_).then(function () { search(); }, function (e) { inlineError(from, e.message); }); }
     function row(u) {
       var chip = u.deleted ? h('span', { class: 'chip hidden' }, 'Deleted') : u.status === 'suspended' ? h('span', { class: 'chip draft' }, 'Suspended') : h('span', { class: 'chip active' }, 'Active');
       var who = u.email || u.phone || '(no contact)';
       var actions = h('span', {});
       if (u.role !== 'admin' && !u.deleted) {
-        if (u.status === 'suspended') add(actions, h('button', { class: 'secondary', onclick: function () { if (confirm('Let ' + who + ' sign in again?')) act(u.id + '/reinstate'); } }, 'Reinstate'));
+        if (u.status === 'suspended') add(actions, h('button', { class: 'secondary', onclick: function (ev) { if (confirm('Let ' + who + ' sign in again?')) act(u.id + '/reinstate', undefined, ev.currentTarget); } }, 'Reinstate'));
         else {
-          add(actions, h('button', { class: 'danger', onclick: function () {
+          add(actions, h('button', { class: 'danger', onclick: function (ev) {
+            var from = ev.currentTarget;
             var why = prompt('Why is ' + who + ' being suspended? (kept in the audit log)' + (u.hotels ? '\n\nThey work for: ' + u.hotels + '. They will stop getting booking alerts.' : ''));
-            if (why && why.trim()) act(u.id + '/suspend', { reason: why.trim() });
+            if (why && why.trim()) act(u.id + '/suspend', { reason: why.trim() }, from);
           } }, 'Suspend'));
           add(actions, ' ');
-          add(actions, h('button', { class: 'ghost', onclick: function () { if (confirm('Sign ' + who + ' out of every phone and browser? They can sign in again.')) act(u.id + '/sign-out'); } }, 'Sign out everywhere'));
+          add(actions, h('button', { class: 'ghost', onclick: function (ev) { if (confirm('Sign ' + who + ' out of every phone and browser? They can sign in again.')) act(u.id + '/sign-out', undefined, ev.currentTarget); } }, 'Sign out everywhere'));
         }
       }
       var roleName = { guest: 'Guest', owner: 'Hotel owner', receptionist: 'Receptionist', admin: 'BookDan admin' }[u.role] || u.role;
@@ -1633,7 +1693,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       }
       res.items.forEach(function (u) { add(body, row(u)); });
       clear(more);
-      if (res.next_cursor) add(more, h('button', { class: 'secondary', onclick: function () { call('GET', query(res.next_cursor)).then(function (r) { fill(r, true); }, function (e) { alert(e.message); }); } }, 'Show more'));
+      if (res.next_cursor) add(more, h('button', { class: 'secondary', onclick: function (ev) { var b = ev.currentTarget; inlineError(b, ''); call('GET', query(res.next_cursor)).then(function (r) { fill(r, true); }, function (e) { inlineError(b, e.message); }); } }, 'Show more'));
     }
     function search() {
       call('GET', query()).then(function (res) { fill(res, false); }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
@@ -1656,11 +1716,12 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         if (!res.reviews.length) { add(holder, h('div', { class: 'card' }, h('p', {}, 'No reviews match.'))); return; }
         res.reviews.forEach(function (v) {
           var actions = v.hidden
-            ? h('button', { class: 'secondary', onclick: function () { call('POST', '/admin/reviews/' + v.id + '/restore').then(saved('Review shown again.', load), function (e) { alert(e.message); }); } }, 'Show again')
-            : h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () {
+            ? h('button', { class: 'secondary', onclick: function (ev) { var b = ev.currentTarget; inlineError(b, ''); call('POST', '/admin/reviews/' + v.id + '/restore').then(saved('Review shown again.', load), function (e) { inlineError(b, e.message); }); } }, 'Show again')
+            : h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function (ev) {
+                var b = ev.currentTarget; inlineError(b, '');
                 var reason = prompt('Why is this review being hidden? (abusive, spam, private details…)');
                 if (reason === null) return;
-                call('POST', '/admin/reviews/' + v.id + '/hide', { reason: reason }).then(saved('Review hidden.', load), function (e) { alert(e.message); });
+                call('POST', '/admin/reviews/' + v.id + '/hide', { reason: reason }).then(saved('Review hidden.', load), function (e) { inlineError(b, e.message); });
               } }, 'Hide');
           add(holder, h('div', { class: 'card' },
             h('div', { class: 'row' }, h('strong', {}, v.hotel), ' ', h('span', { class: 'muted' }, '★'.repeat(v.rating) + ' · ' + v.author + ' · ' + v.booking_code + ' · ' + v.date), v.hidden ? h('span', { class: 'chip', style: 'color:var(--bad)' }, 'Hidden') : null),

@@ -227,3 +227,9 @@ button.pc-day:hover{border-color:var(--blue);background:var(--blue-soft);transfo
 table.bookings td{vertical-align:top}
 table.bookings td.nw{white-space:nowrap}
 table.bookings td.nw .muted{white-space:normal;min-width:150px}
+
+/* errors beside the button that failed, and the recovery-code notice */
+.inline-err{margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--bad-soft);color:var(--bad);font-size:13px;font-weight:600;white-space:normal;max-width:420px}
+.msg.notice{display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0 0 16px}
+.msg.notice .acts{display:flex;gap:6px;flex-wrap:wrap}
+.field[hidden]{display:none}
