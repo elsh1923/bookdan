@@ -119,6 +119,28 @@ export default function RoomsScreen() {
       },
     });
 
+  // Earlier / range / Later. It stays on screen when a page cannot be loaded, so there is always a way back to today.
+  const pager = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.lg }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('partner.rooms_prev')} disabled={!canPageChart(today, shownFrom, shownDays, -1)} onPress={() => page(-1)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, opacity: canPageChart(today, shownFrom, shownDays, -1) ? 1 : 0.3 }}>
+        <Ionicons name="chevron-back" size={20} color={colors.primaryInk} />
+        <T variant="small" color={colors.primaryInk}>{t('partner.rooms_prev')}</T>
+      </Pressable>
+      <View style={{ alignItems: 'center' }}>
+        <T variant="h3" style={{ opacity: chart.isPlaceholderData ? 0.5 : 1 }}>{t('partner.nights_range', { from: shortDate(shownFrom, months), to: shortDate(addDays(shownFrom, shownDays - 1), months) })}</T>
+        {shownFrom > today ? (
+          <Pressable accessibilityRole="button" onPress={() => setFrom(undefined)} hitSlop={8}>
+            <T variant="small" color={colors.primaryInk}>{t('partner.rooms_back_today')}</T>
+          </Pressable>
+        ) : null}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('partner.rooms_next')} disabled={!canPageChart(today, shownFrom, shownDays, 1)} onPress={() => page(1)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, opacity: canPageChart(today, shownFrom, shownDays, 1) ? 1 : 0.3 }}>
+        <T variant="small" color={colors.primaryInk}>{t('partner.rooms_next')}</T>
+        <Ionicons name="chevron-forward" size={20} color={colors.primaryInk} />
+      </Pressable>
+    </View>
+  );
+
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -135,6 +157,8 @@ export default function RoomsScreen() {
           </ScrollView>
         ) : null}
 
+        {chart.data || from ? pager : null}
+
         {chart.isPending ? (
           <View style={{ marginTop: spacing.lg, gap: spacing.md }}><Skeleton height={120} radius={radius.md} /><Skeleton height={120} radius={radius.md} /></View>
         ) : !chart.data ? (
@@ -144,24 +168,6 @@ export default function RoomsScreen() {
             {chart.isError ? (
               <View style={{ marginTop: spacing.md }}><StaleNotice error={chart.error} offlineBody={t('partner.rooms_stale')} onRetry={refresh} /></View>
             ) : null}
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.lg }}>
-              <Pressable accessibilityRole="button" accessibilityLabel={t('partner.rooms_prev')} disabled={!canPageChart(today, shownFrom, shownDays, -1)} onPress={() => page(-1)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, opacity: canPageChart(today, shownFrom, shownDays, -1) ? 1 : 0.3 }}>
-                <Ionicons name="chevron-back" size={20} color={colors.primaryInk} />
-                <T variant="small" color={colors.primaryInk}>{t('partner.rooms_prev')}</T>
-              </Pressable>
-              <View style={{ alignItems: 'center' }}>
-                <T variant="h3" style={{ opacity: chart.isPlaceholderData ? 0.5 : 1 }}>{t('partner.nights_range', { from: shortDate(shownFrom, months), to: shortDate(addDays(shownFrom, shownDays - 1), months) })}</T>
-                {shownFrom > today ? (
-                  <Pressable accessibilityRole="button" onPress={() => setFrom(undefined)} hitSlop={8}>
-                    <T variant="small" color={colors.primaryInk}>{t('partner.rooms_back_today')}</T>
-                  </Pressable>
-                ) : null}
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={t('partner.rooms_next')} disabled={!canPageChart(today, shownFrom, shownDays, 1)} onPress={() => page(1)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, opacity: canPageChart(today, shownFrom, shownDays, 1) ? 1 : 0.3 }}>
-                <T variant="small" color={colors.primaryInk}>{t('partner.rooms_next')}</T>
-                <Ionicons name="chevron-forward" size={20} color={colors.primaryInk} />
-              </Pressable>
-            </View>
             {chart.data.rooms.map((room) => (
               <View key={room.id} style={{ marginTop: spacing.lg }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
