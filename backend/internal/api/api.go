@@ -222,6 +222,7 @@ func (s *Server) Routes(root chi.Router) {
 			r.Post("/bookings/{id}/dispute/statement", s.h(s.partnerDisputeStatement))
 			r.Post("/bookings/{id}/check-in", s.h(s.partnerCheckin))
 			r.Post("/bookings/{id}/no-show", s.h(s.partnerNoShow))
+			r.Post("/geo/resolve", s.h(s.partnerResolveMapLink))
 			r.Get("/rooms", s.h(s.partnerRoomsChart))
 			r.Get("/rooms/blocks", s.h(s.partnerBlocks))
 			r.Post("/rooms/blocks", s.h(s.partnerCreateBlock))

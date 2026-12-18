@@ -109,3 +109,13 @@ func (s *Server) adminResolveMapLink(w http.ResponseWriter, r *http.Request) err
 	}
 	return notFound
 }
+
+// partnerResolveMapLink is the same link resolver for the hotel portal: POST /v1/partner/geo/resolve. It is open to any hotel staff member or owner
+// (a signed-in partner account that works for at least one hotel) and nobody else, then runs adminResolveMapLink itself, so the allowed hosts, https only,
+// the hop limit and the size limits are the same code, not a copy.
+func (s *Server) partnerResolveMapLink(w http.ResponseWriter, r *http.Request) error {
+	if _, _, err := s.staffHotels(r.Context(), claimsFrom(r).Sub); err != nil {
+		return err
+	}
+	return s.adminResolveMapLink(w, r)
+}

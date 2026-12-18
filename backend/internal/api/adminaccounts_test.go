@@ -129,6 +129,7 @@ func TestAdminRolesLimitWhatEachPersonCanDo(t *testing.T) {
 	for _, p := range []probe{
 		{"hotel list", "GET", "/admin/hotels", nil, map[string]bool{"support": true, "finance": true, "super": true}},
 		{"analytics", "GET", "/admin/analytics", nil, map[string]bool{"support": true, "finance": true, "super": true}},
+		{"booking lookup", "GET", "/admin/bookings", nil, map[string]bool{"support": true, "finance": true, "super": true}},
 		{"calls", "GET", "/admin/calls", nil, map[string]bool{"support": true, "finance": true, "super": true}},
 		{"rates (read)", "GET", "/admin/rates", nil, map[string]bool{"support": true, "finance": true, "super": true}},
 		{"support queue", "GET", "/admin/support/tickets", nil, map[string]bool{"support": true, "super": true}},
