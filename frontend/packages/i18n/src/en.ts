@@ -639,6 +639,7 @@ const en = {
     offline_saved: 'Saved. It is sent when the phone is online.',
     offline_dismiss: 'Understood',
     offline_already: 'This check-in is already saved on this phone and is waiting to be sent.',
+    offline_scope: 'Offline, only the booking code and the stay dates are checked. This phone cannot show the guest’s name or ID, or what is still to pay. If the guest pays at the hotel, look at your saved or printed booking sheet for the cash due.',
     offline_reason_invalid: 'This is not a genuine BookDan voucher.',
     offline_reason_expired: 'This voucher has expired.',
     offline_reason_wrong_hotel: 'This voucher is for a different hotel.',
@@ -925,6 +926,8 @@ const en = {
     checkin_err_NOT_FOUND: 'No booking was found for this voucher.',
     checkin_err_INVALID_STATE: 'This booking cannot be checked in now.',
     checkin_err_NETWORK: 'No connection. Check-in needs the internet.',
+    checkin_err_pin_offline: 'No internet. A reference and PIN can only be checked online. Scan the guest’s QR code instead: it works without internet, and the check-in is sent when the phone is online.',
+    checkin_open_booking: 'Open booking details',
     checkin_err_generic: 'Could not check this booking. Please try again.',
   },
   updates: {

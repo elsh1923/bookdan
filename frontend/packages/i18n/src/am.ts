@@ -642,6 +642,7 @@ const am: Resources = {
     offline_saved: 'ተቀምጧል። ስልኩ ኢንተርኔት ሲኖረው ይላካል።',
     offline_dismiss: 'ገባኝ',
     offline_already: 'ይህ የእንግዳ መግቢያ በዚህ ስልክ ላይ አስቀድሞ ተቀምጧል፤ ለመላክ እየጠበቀ ነው።',
+    offline_scope: 'ያለ ኢንተርኔት የሚረጋገጠው የቦታ ማስያዣው ቁጥርና የቆይታው ቀናት ብቻ ነው። ይህ ስልክ የእንግዳውን ስም ወይም መታወቂያ፣ ወይም ገና የሚከፈለውን ገንዘብ ማሳየት አይችልም። እንግዳው በሆቴሉ የሚከፍል ከሆነ፣ የሚከፈለውን ገንዘብ ለማወቅ ያስቀመጡትን ወይም የታተመውን የቦታ ማስያዣ ወረቀት ይመልከቱ።',
     offline_reason_invalid: 'ይህ እውነተኛ የቡክዳን ቫውቸር አይደለም።',
     offline_reason_expired: 'ይህ ቫውቸር ጊዜው አልፎበታል።',
     offline_reason_wrong_hotel: 'ይህ ቫውቸር ለሌላ ሆቴል ነው።',
@@ -928,6 +929,8 @@ const am: Resources = {
     checkin_err_NOT_FOUND: 'ለዚህ ቫውቸር ቦታ ማስያዣ አልተገኘም።',
     checkin_err_INVALID_STATE: 'ይህን ቦታ ማስያዣ አሁን ማስገባት አይቻልም።',
     checkin_err_NETWORK: 'ግንኙነት የለም። መግቢያ ማረጋገጫ ኢንተርኔት ያስፈልገዋል።',
+    checkin_err_pin_offline: 'ኢንተርኔት የለም። ቁጥሩና ፒኑ መረጋገጥ የሚችሉት ኢንተርኔት ሲኖር ብቻ ነው። በምትኩ የእንግዳውን QR ኮድ ይቃኙ፦ ያለ ኢንተርኔት ይሠራል፣ መግቢያውም ስልኩ ኢንተርኔት ሲያገኝ ይላካል።',
+    checkin_open_booking: 'የቦታ ማስያዣውን ዝርዝር ክፈት',
     checkin_err_generic: 'ይህን ቦታ ማስያዣ ማረጋገጥ አልተቻለም። እባክዎ እንደገና ይሞክሩ።',
   },
   updates: {

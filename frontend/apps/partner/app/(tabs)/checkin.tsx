@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,6 +22,7 @@ export default function CheckinScreen() {
   const { t, i18n } = useTranslation();
   const months = i18n.t('months.short', { returnObjects: true }) as unknown as string[];
   const qc = useQueryClient();
+  const router = useRouter();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
   const [reference, setReference] = useState('');
@@ -69,6 +71,9 @@ export default function CheckinScreen() {
             setOfflineFound({ payload: verdict.payload, token: query.token });
           } else setError(t(`partner.offline_reason_${verdict.reason}`));
         }
+      } else if (e instanceof ApiError && e.code === 'NETWORK' && 'pin' in query) {
+        // A PIN is checked by the server, so without internet it cannot be checked at all: point to the QR code, which can be.
+        setError(t('partner.checkin_err_pin_offline'));
       } else {
         const left = pinTriesLeft(e);
         setError(left === null ? t(checkinErrorKey(e)) : t('partner.checkin_err_pin_left', { count: left }));
@@ -164,6 +169,10 @@ export default function CheckinScreen() {
                 <Ionicons name={savedOffline ? 'checkmark-circle' : 'cloud-offline-outline'} size={20} color={savedOffline ? colors.success : colors.warning} />
                 <T style={{ flex: 1 }} color={savedOffline ? colors.success : colors.ink}>{t(alreadySaved ? 'partner.offline_already' : savedOffline ? 'partner.offline_saved' : 'partner.offline_body')}</T>
               </View>
+              <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.warningSoft }}>
+                <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
+                <T variant="small" style={{ flex: 1 }}>{t('partner.offline_scope')}</T>
+              </View>
               {savedOffline ? (
                 <Button title={t('partner.checkin_next')} onPress={reset} style={{ marginTop: spacing.lg }} />
               ) : (
@@ -205,6 +214,13 @@ export default function CheckinScreen() {
                   </T>
                 </View>
               )}
+              <Button
+                variant="secondary"
+                icon="document-text-outline"
+                title={t('partner.checkin_open_booking')}
+                onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } })}
+                style={{ marginTop: spacing.sm }}
+              />
               <Button variant="ghost" title={t('common.back')} onPress={reset} style={{ marginTop: spacing.sm }} />
             </Reveal>
           ) : (
