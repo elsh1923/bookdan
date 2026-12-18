@@ -42,6 +42,7 @@ export const api: PartnerApi = {
   getDispute: withRefresh(raw.getDispute),
   sendDisputeStatement: withRefresh(raw.sendDisputeStatement),
   getStatements: withRefresh(raw.getStatements),
+  logoutOtherDevices: withRefresh(raw.logoutOtherDevices),
   getStatementCsv: withRefresh(raw.getStatementCsv),
   syncCheckins: withRefresh(raw.syncCheckins),
   listReviews: withRefresh(raw.listReviews),

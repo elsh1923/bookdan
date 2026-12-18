@@ -1,7 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { ApiError } from '@bookdan/api-client';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, useTranslation } from '@bookdan/i18n';
 import { Badge, Button, Chip, PressableScale, Reveal, T, colors, radius, spacing } from '@bookdan/ui';
 import { HeaderBand } from '../../src/HeaderBand';
@@ -9,6 +11,7 @@ import { api, isMockApi } from '../../src/api';
 import { AlertsChecklist } from '../../src/AlertsChecklist';
 import { AlertPreferences } from '../../src/AlertPreferences';
 import { useAuth } from '../../src/auth';
+import { confirmAction } from '../../src/confirm';
 import { useInbox } from '../../src/queries';
 import { hotelHeading } from '../../src/hotelHeading';
 import { endSession } from '../../src/session';
@@ -22,6 +25,36 @@ export default function Settings() {
   const notOwner = usePrefs((s) => s.owner) === false; // receptionists cannot read reviews
   const inbox = useInbox();
   const router = useRouter();
+  // Signing out of the other phones and browsers: asked first, then the result is shown under the button.
+  const [others, setOthers] = useState<{ busy: boolean; done: string | null; error: string | null }>({ busy: false, done: null, error: null });
+
+  const signOut = () =>
+    confirmAction({
+      title: t('partner.sign_out_title'),
+      body: t('partner.sign_out_body'),
+      confirm: t('partner.sign_out'),
+      cancel: t('common.cancel'),
+      destructive: true,
+      onConfirm: () => { endSession(); },
+    });
+
+  const signOutOthers = () =>
+    confirmAction({
+      title: t('partner.sign_out_others_title'),
+      body: t('partner.sign_out_others_body'),
+      confirm: t('partner.sign_out_others_confirm'),
+      cancel: t('common.cancel'),
+      destructive: true,
+      onConfirm: async () => {
+        setOthers({ busy: true, done: null, error: null });
+        try {
+          const { revoked } = await api.logoutOtherDevices();
+          setOthers({ busy: false, error: null, done: revoked > 0 ? t('partner.sign_out_others_done', { count: revoked }) : t('partner.sign_out_others_none') });
+        } catch (e) {
+          setOthers({ busy: false, done: null, error: t(e instanceof ApiError && e.code === 'NETWORK' ? 'results.offline_body' : 'partner.sign_out_others_failed') });
+        }
+      },
+    });
 
   return (
     <View style={{ flex: 1 }}>
@@ -64,7 +97,11 @@ export default function Settings() {
 
         <View style={{ marginTop: spacing.xl }}>
           {identity ? <T color={colors.inkSoft}>{t('partner.signed_in_as', { who: identity.value })}</T> : null}
-          <Button variant="secondary" icon="log-out-outline" title={t('partner.sign_out')} onPress={() => { endSession(); }} style={{ marginTop: spacing.sm }} />
+          <Button variant="secondary" icon="log-out-outline" title={t('partner.sign_out')} onPress={signOut} style={{ marginTop: spacing.sm }} />
+          <Button variant="ghost" icon="phone-portrait-outline" title={t('partner.sign_out_others')} onPress={signOutOthers} loading={others.busy} style={{ marginTop: spacing.xs }} />
+          <T variant="small" color={colors.muted} style={{ marginTop: spacing.xs }}>{t('partner.sign_out_others_sub')}</T>
+          {others.done ? <T variant="small" accessibilityRole="alert" color={colors.success} style={{ marginTop: spacing.xs }}>✓ {others.done}</T> : null}
+          {others.error ? <T variant="small" accessibilityRole="alert" color={colors.danger} style={{ marginTop: spacing.xs }}>✕ {others.error}</T> : null}
         </View>
 
         {isMockApi && api.demo ? (

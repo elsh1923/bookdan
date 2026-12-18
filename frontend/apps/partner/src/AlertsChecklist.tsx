@@ -40,6 +40,7 @@ export function AlertsChecklist() {
   const inbox = useInbox();
   const [facts, setFacts] = useState<AlertFacts | null>(null);
   const [testSent, setTestSent] = useState(false);
+  const [testFailed, setTestFailed] = useState(false);
 
   const load = useCallback(() => { readAlertFacts().then(setFacts).catch(() => undefined); }, []);
   useFocusEffect(load);
@@ -93,10 +94,20 @@ export function AlertsChecklist() {
             variant="ghost"
             icon="volume-high-outline"
             title={t('partner.alert_test')}
-            onPress={async () => { await sendTestAlert(firstWaiting); setTestSent(true); }}
+            onPress={async () => {
+              setTestSent(false);
+              setTestFailed(false);
+              try {
+                await sendTestAlert(firstWaiting);
+                setTestSent(true);
+              } catch {
+                setTestFailed(true); // no permission, or the phone refused to schedule it
+              }
+            }}
             style={{ marginTop: spacing.sm }}
           />
           {testSent ? <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t('partner.alert_test_sent')}</T> : null}
+          {testFailed ? <T variant="small" accessibilityRole="alert" color={colors.danger} style={{ marginTop: spacing.xs }}>✕ {t('partner.alert_test_failed')}</T> : null}
         </>
       )}
     </View>

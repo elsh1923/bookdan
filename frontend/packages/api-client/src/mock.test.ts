@@ -226,3 +226,14 @@ test('the hotel app mock opens a support request for one of the hotels, and does
   assert.equal((await api.getSupportTicket(id)).subject, 'About the rooms');
   await fails(api.createSupportTicket({ kind: 'question', subject: 'Not mine', message: 'Hello', property_id: 'someone-elses-hotel' }), 'NOT_FOUND');
 });
+
+test('the hotel app mock signs out the other phones and browsers, and keeps this one', async () => {
+  const api = createMockPartnerApi({ latencyMs: 0 });
+  const me = email('manager');
+  await api.verifyOtp(me, MOCK_OTP); // another phone
+  await api.verifyOtp(me, MOCK_OTP); // another browser
+  api.setToken((await api.verifyOtp(me, MOCK_OTP)).token); // this one
+  assert.deepEqual(await api.logoutOtherDevices(), { revoked: 2 });
+  assert.deepEqual(await api.logoutOtherDevices(), { revoked: 0 });
+  assert.ok((await api.listBookings()).items.length > 0, 'this session still works');
+});

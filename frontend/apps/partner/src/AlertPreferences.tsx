@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { Switch, View } from 'react-native';
+import { ApiError } from '@bookdan/api-client';
 import { ALERT_KINDS, type AlertKind, type HotelAlertPrefs } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { T, colors, radius, spacing } from '@bookdan/ui';
@@ -51,6 +52,12 @@ export function AlertPreferences() {
     <View style={{ marginTop: spacing.xl }}>
       <T variant="label" color={colors.muted}>{t('partner.alert_prefs').toUpperCase()}</T>
       <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t('partner.alert_prefs_sub')}</T>
+      {/* The switch has already gone back; say why, so it does not look like the tap was ignored. */}
+      {save.isError ? (
+        <T variant="small" accessibilityRole="alert" color={colors.danger} style={{ marginTop: spacing.sm }}>
+          ✕ {t('partner.alert_prefs_failed')} {save.error instanceof ApiError && save.error.code === 'NETWORK' ? t('results.offline_body') : ''}
+        </T>
+      ) : null}
       {prefs.data.map((hotel) => (
         <View key={hotel.property_id} style={{ marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line }}>
           {prefs.data.length > 1 ? <T variant="h3" style={{ marginBottom: spacing.xs }}>{hotel.hotel}</T> : null}
