@@ -229,3 +229,125 @@ func TestShiftsAndMutedAlertsDecideWhoIsReached(t *testing.T) {
 		t.Fatalf("a person not on this hotel: %d", r.status)
 	}
 }
+
+// staffWithoutPhone adds an owner (or other staff) to the Meskel hotel who has never signed in to the app, so there is no phone to alert.
+func staffWithoutPhone(t *testing.T, role, email string, alertsOn bool) string {
+	t.Helper()
+	var uid string
+	if err := pool.QueryRow(context.Background(), `INSERT INTO users (email, role) VALUES ($1, $2) RETURNING id`, email, role).Scan(&uid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), `INSERT INTO property_staff (property_id, user_id, role, alerts_on) VALUES ($1, $2, $3, $4)`, meskel, uid, role, alertsOn); err != nil {
+		t.Fatal(err)
+	}
+	return uid
+}
+
+func TestARequestThatNoPhoneCanBeAlertedAboutIsEmailedToTheOwnersAtOnce(t *testing.T) {
+	ctx := context.Background()
+	n := time.Now().UnixNano()
+
+	// Start from a hotel nobody can reach: whoever else works for it has their alerts switched off for the test.
+	type mute struct {
+		user string
+		on   bool
+	}
+	var muted []mute
+	rows, err := pool.Query(ctx, `SELECT user_id, alerts_on FROM property_staff WHERE property_id = $1`, meskel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var m mute
+		if err := rows.Scan(&m.user, &m.on); err != nil {
+			t.Fatal(err)
+		}
+		muted = append(muted, m)
+	}
+	rows.Close()
+	pool.Exec(ctx, `UPDATE property_staff SET alerts_on = false WHERE property_id = $1`, meskel)
+
+	ownerA, ownerB := realAddress("owner-a"), realAddress("owner-b")
+	businessEmail := strings.ToUpper(ownerB) // the business contact is the same address as owner B, written in capitals
+	a := staffWithoutPhone(t, "owner", ownerA, true)
+	b := staffWithoutPhone(t, "owner", ownerB, true)
+	off := staffWithoutPhone(t, "owner", realAddress("owner-off"), false)
+	desk := staffWithoutPhone(t, "receptionist", realAddress("desk"), true)
+	pool.Exec(ctx, `INSERT INTO hotel_business (property_id, legal_name, license_number, contact_name, contact_phone, contact_email, payout_method, payout_account_name, payout_enc, payout_last4)
+		VALUES ($1, 'Test PLC', 'L-1', 'Boss', '+251911000000', $2, 'telebirr', 'Test', decode('00', 'hex'), '0000')`, meskel, businessEmail)
+	defer func() {
+		pool.Exec(ctx, `DELETE FROM hotel_business WHERE property_id = $1`, meskel)
+		pool.Exec(ctx, `DELETE FROM devices WHERE user_id IN ($1, $2, $3, $4)`, a, b, off, desk)
+		pool.Exec(ctx, `DELETE FROM property_staff WHERE user_id IN ($1, $2, $3, $4)`, a, b, off, desk)
+		for _, m := range muted {
+			pool.Exec(ctx, `UPDATE property_staff SET alerts_on = $2 WHERE property_id = $1 AND user_id = $3`, meskel, m.on, m.user)
+		}
+	}()
+
+	guest := newClient(t, "guest")
+	guest.signIn("email", uniqueEmail("unreached"))
+	withProfile(guest)
+	book := func(in, out int, key string) string {
+		bk := hold(guest, quote(guest, meskel, standard, in, out, 1, 1).str("id"), key)
+		payOnline(t, guest, bk.str("id"), "succeeded")
+		return bk.str("id")
+	}
+
+	// Minute 0: no push can go anywhere, so each owner whose alerts are on is emailed now, and nobody else.
+	book(380, 381, fmt.Sprintf("unreached-1-%d", n))
+	for _, addr := range []string{ownerA, ownerB} {
+		got := mails.to(addr)
+		if len(got) != 1 || !strings.Contains(got[0].subject, "New booking request at") || !strings.Contains(got[0].text, "Reference:") || !strings.Contains(got[0].text, "15 minutes") {
+			t.Fatalf("%s should be emailed once, at minute 0: %+v", addr, got)
+		}
+	}
+	// The business contact is owner B's address in capitals: one email to it, not two.
+	if got := mails.to(businessEmail); len(got) != 0 {
+		t.Fatalf("an address that is both an owner and the business contact is written to once: %+v", mails.to(businessEmail))
+	}
+	for name, addr := range map[string]string{"an owner with alerts off": mailOf(t, off), "a receptionist": mailOf(t, desk)} {
+		if got := mails.to(addr); len(got) != 0 {
+			t.Fatalf("%s must not be emailed: %+v", name, got)
+		}
+	}
+	// Still waiting, nothing due: no second email from the sweep.
+	app.Sweep(ctx)
+	if len(mails.to(ownerA)) != 1 {
+		t.Fatalf("the sweep must not repeat the minute-0 email before the reminder is due: %+v", mails.to(ownerA))
+	}
+
+	// With no owner on the list, the business contact alone is emailed.
+	pool.Exec(ctx, `DELETE FROM property_staff WHERE user_id IN ($1, $2)`, a, b)
+	book(382, 383, fmt.Sprintf("unreached-2-%d", n))
+	if got := mails.to(businessEmail); len(got) != 1 || !strings.Contains(got[0].subject, "New booking request at") {
+		t.Fatalf("the business contact should be emailed when there is no owner to email: %+v", got)
+	}
+	if len(mails.to(ownerA)) != 1 || len(mails.to(ownerB)) != 1 {
+		t.Fatalf("a removed owner is not emailed again")
+	}
+
+	// 3. When a phone can be alerted, the push is the alert and there is no minute-0 email.
+	tok := fmt.Sprintf("reach-%d", n)
+	c := staffMember(t, "owner", realAddress("owner-c"), tok)
+	defer func() {
+		pool.Exec(ctx, `DELETE FROM devices WHERE user_id = $1`, c)
+		pool.Exec(ctx, `DELETE FROM property_staff WHERE user_id = $1`, c)
+	}()
+	sentBefore := len(mails.to(businessEmail))
+	book(384, 385, fmt.Sprintf("unreached-3-%d", n))
+	if got := push.to(tok); len(got) != 1 || got[0].title != "New booking request" {
+		t.Fatalf("a reachable owner is alerted by push: %s", titles(got))
+	}
+	if len(mails.to(businessEmail)) != sentBefore {
+		t.Fatalf("no minute-0 email when someone can be alerted by push")
+	}
+}
+
+func mailOf(t *testing.T, user string) string {
+	t.Helper()
+	var email string
+	if err := pool.QueryRow(context.Background(), `SELECT email FROM users WHERE id = $1`, user).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	return email
+}

@@ -21,6 +21,8 @@ import (
 //	2. "Front desk first" only: if the request is still unanswered after escalate_after_min minutes, the owners are alerted too.
 //	   Owners are alerted whatever their shift, because they are the backstop. Switching a person's alerts off is the only way to
 //	   keep them out.
+//	   If nobody at all can be reached by push, the owners (and the business contact) are emailed at once, at minute 0: waiting
+//	   for the five-minute reminder would leave them a third of the time or less.
 //	3. Five minutes before the request runs out, everyone on duty and every owner gets a reminder, and the owners (and the
 //	   business contact) get an email, so a missed push does not mean a refunded guest.
 //
@@ -163,7 +165,10 @@ func (s *Server) notifyHotel(ctx context.Context, bookingID string) {
 	}
 	wave := firstWave(q.people, q.mode)
 	if len(wave) == 0 {
-		slog.Warn("a booking request reached nobody", "booking", bookingID)
+		// Nobody can be alerted on a phone (no one signed in to the app, or every alert is off): email the owners and the business
+		// contact now, not at the reminder, so the request is not left unseen for most of its 15 minutes.
+		slog.Warn("a booking request reached nobody by push, emailing the owners", "booking", bookingID)
+		s.mailOwnersAndBusiness(ctx, q, s.requestUnreachedEmail(q))
 		return
 	}
 	if hasOwner(wave) {
@@ -197,13 +202,29 @@ func (s *Server) remind(ctx context.Context, bookingID string) {
 	if wave := reminderWave(q.people); len(wave) > 0 {
 		s.push(ctx, tokensOf(wave), "5 minutes left to answer", q.guest+" · "+q.code+" will be declined and refunded if nobody answers", s.alertData(q, "new_booking"))
 	}
-	sent := map[string]bool{}
+	s.mailOwnersAndBusiness(ctx, q, s.requestWaitingEmail(q))
+}
+
+// alertAddresses are the emails an alert goes to: every owner whose alerts are on, then the hotel's business contact, each address once
+// (an owner who is also the business contact, or the same address in another case, is written to a single time).
+func alertAddresses(q request) []string {
+	seen := map[string]bool{}
+	var out []string
 	for _, to := range append(ownerEmails(q.people), q.businessEmail) {
-		if to == "" || sent[to] {
+		to = strings.TrimSpace(to)
+		key := strings.ToLower(to)
+		if to == "" || seen[key] {
 			continue
 		}
-		sent[to] = true
-		s.sendMail(ctx, to, s.requestWaitingEmail(q))
+		seen[key] = true
+		out = append(out, to)
+	}
+	return out
+}
+
+func (s *Server) mailOwnersAndBusiness(ctx context.Context, q request, content emailContent) {
+	for _, to := range alertAddresses(q) {
+		s.sendMail(ctx, to, content)
 	}
 }
 
@@ -215,6 +236,15 @@ func ownerEmails(rs []recipient) []string {
 		}
 	}
 	return out
+}
+
+// requestUnreachedEmail is sent the moment a request arrives that no phone can be alerted about.
+func (s *Server) requestUnreachedEmail(q request) emailContent {
+	text := "A guest has paid for a room at " + q.hotel + " and is waiting for the hotel to answer, but no phone could be alerted: nobody is signed in to the BookDan Partner app, or alerts are off.\n\nGuest: " + q.guest + "\nReference: " + q.code +
+		"\n\nOpen the BookDan Partner app now and accept or decline it. You have 15 minutes from the payment; after that it is declined and the guest is refunded.\n\nBookDan\n"
+	body := para("A guest has paid for a room at "+q.hotel+" and is waiting for the hotel to answer, but no phone could be alerted: nobody is signed in to the BookDan Partner app, or alerts are off.") + para("Guest: "+q.guest) + para("Reference: "+q.code) +
+		para("Open the BookDan Partner app now and accept or decline it. You have 15 minutes from the payment; after that it is declined and the guest is refunded.")
+	return emailContent{"New booking request at " + q.hotel + " — please answer within 15 minutes", text, frame("A booking request needs an answer", body)}
 }
 
 func (s *Server) requestWaitingEmail(q request) emailContent {
