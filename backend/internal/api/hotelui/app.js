@@ -61,6 +61,11 @@
     }
   }
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+  // An error that belongs to one button: shown right beside it, never as a pop-up, and cleared when the person tries again.
+  function errNote() {
+    var el = h('div', { class: 'inline-err', role: 'alert' }); el.hidden = true;
+    return { el: el, show: function (m) { el.textContent = m || ''; el.hidden = !m; } };
+  }
   function msg(kind, text) { return h('div', { class: 'msg ' + kind, role: kind === 'err' ? 'alert' : 'status' }, text); }
   // A short confirmation that stays visible although the page is redrawn right after a save.
   function toast(text) {
@@ -347,8 +352,14 @@
     var kind = s === 'PAID_AWAITING_HOTEL' || s === 'NEEDS_RELOCATION' || s === 'DISPUTED' ? 'draft' : s === 'CONFIRMED' || s === 'CHECKED_IN' || s === 'COMPLETED' ? 'active' : 'hidden';
     return h('span', { class: 'chip ' + kind }, STATUS_LABEL[s] || s);
   }
-  // actions on one booking; `reload` refreshes the list after
-  function bookingActions(b, reload) {
+  // The owner's own cancel: a reason and a button (a confirmed booking, or one waiting for a new hotel). Only owners see it.
+  function ownerCancel(b, wrap, run) {
+    var why = select(CANCEL, 'overbooked');
+    add(wrap, why);
+    add(wrap, h('button', { class: 'danger', onclick: function () { if (confirm('Cancel this booking? The guest is refunded in full and this hotel pays for it.')) run(call('POST', '/partner/bookings/' + b.id + '/cancel', { reason: why.value })); } }, 'Cancel booking'));
+  }
+  // actions on one booking; `reload` refreshes the list after. opts.toggleDispute opens the dispute under the row.
+  function bookingActions(b, reload, opts) {
     var wrap = h('div', { class: 'actions' });
     var note = h('span', { class: 'muted', style: 'font-size:13px' });
     function run(promise) { note.textContent = ''; promise.then(reload, function (err) { note.textContent = err.message; }); }
@@ -363,18 +374,97 @@
         add(wrap, h('button', { onclick: function () { run(call('POST', '/partner/bookings/' + b.id + '/check-in')); } }, 'Check in'));
         add(wrap, h('button', { class: 'danger', onclick: function () { if (confirm('Mark this guest as a no-show?')) run(call('POST', '/partner/bookings/' + b.id + '/no-show')); } }, 'No-show'));
       }
-      if (state.role === 'owner') {
-        var why = select(CANCEL, 'overbooked');
-        add(wrap, why);
-        add(wrap, h('button', { class: 'danger', onclick: function () { if (confirm('Cancel this booking? The guest is refunded in full and this hotel pays for it.')) run(call('POST', '/partner/bookings/' + b.id + '/cancel', { reason: why.value })); } }, 'Cancel booking'));
-      }
+      if (state.role === 'owner') ownerCancel(b, wrap, run);
+    } else if (b.status === 'NEEDS_RELOCATION') {
+      // The hotel told BookDan it cannot host this guest: support finds another place. An owner may still cancel (the guest is refunded in full).
+      add(wrap, h('div', { class: 'muted', style: 'font-size:13px;flex-basis:100%' }, 'Waiting for BookDan support to find the guest another place. The guest is told and can cancel for a full refund.'));
+      if (state.role === 'owner') ownerCancel(b, wrap, run);
+    } else if (b.status === 'DISPUTED') {
+      add(wrap, h('div', { class: 'muted', style: 'font-size:13px;flex-basis:100%' }, 'The guest opened a dispute. The payment for this stay is held back until BookDan decides. Do not check the guest in.'));
+      if (opts && opts.toggleDispute) add(wrap, h('button', { class: 'secondary', onclick: opts.toggleDispute }, 'See the dispute and answer'));
     }
     add(wrap, note);
     return wrap;
   }
+
+  // A guest's dispute as the hotel sees it: the reason, what the guest and the hotel said (never support's own words), and a box for the
+  // hotel's account until the hotel has given one. The server only lets the hotel add to an open dispute.
+  function disputePanel(b) {
+    var box = h('div', { class: 'dispute' });
+    function load() {
+      clear(box); add(box, h('p', { class: 'muted' }, 'Loading the dispute…'));
+      call('GET', '/partner/bookings/' + b.id + '/dispute').then(paint, function (err) {
+        clear(box);
+        // A failed load must not look like "no dispute": the payment is held back, so say so and offer to try again.
+        add(box, msg('err', err.status === 404 ? 'No dispute was found for this booking. If the status above still says Disputed, contact BookDan from the Help page.' : 'Could not load the dispute: ' + err.message));
+        add(box, h('button', { class: 'secondary', style: 'margin-top:10px', onclick: load }, 'Try again'));
+      });
+    }
+    function paint(res) {
+      var d = res.dispute;
+      clear(box);
+      add(box, h('h3', {}, 'The guest opened a dispute'));
+      add(box, h('p', { class: 'soft' }, 'Reason: ' + d.reason + '. The payment for this stay is held back until BookDan decides.'));
+      (d.messages || []).forEach(function (m) {
+        add(box, h('div', { class: 'dmsg ' + m.role },
+          h('div', { class: 'muted', style: 'font-size:12px' }, (m.role === 'hotel' ? 'Hotel' : 'Guest') + (m.created_at ? ' · ' + new Date(m.created_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')),
+          h('div', { class: 'dbody' }, m.body)));
+      });
+      if (d.status === 'closed') { add(box, h('p', { class: 'muted' }, 'This dispute is closed.')); return; }
+      var gave = (d.messages || []).some(function (m) { return m.role === 'hotel'; });
+      if (gave) { add(box, msg('ok', 'The hotel\'s account was sent. BookDan support has it and will decide.')); return; }
+      var text = h('textarea', { maxlength: '2000', rows: '4', placeholder: 'Say what happened from the hotel side (at least 10 characters). BookDan support and the guest read it.', 'aria-label': 'The hotel\'s account' });
+      var out = h('div', {}), btn = h('button', { type: 'button' }, 'Send the hotel\'s account');
+      btn.addEventListener('click', function () {
+        clear(out);
+        if (text.value.trim().length < 10) { add(out, msg('err', 'Write at least 10 characters: say what happened from the hotel side.')); return; }
+        btn.disabled = true;
+        call('POST', '/partner/bookings/' + b.id + '/dispute/statement', { message: text.value.trim() }).then(saved('Sent. BookDan support has it.', load), function (err) { btn.disabled = false; add(out, msg('err', err.message)); });
+      });
+      add(box, h('div', { class: 'field' }, h('label', {}, 'The hotel\'s account'), text, h('div', { class: 'hint' }, 'You can send one account here. It cannot be changed afterwards.')));
+      add(box, btn); add(box, out);
+    }
+    load();
+    return box;
+  }
+
+  // The guest's ID: only its last characters are shown. "Show ID" asks the server for the whole number, which is written to the audit log
+  // each time (the same as in the hotel app). It hides again by itself, and the number is wiped from the page when it does.
+  var ID_SHOW_MS = 60000;
+  function idReveal(b) {
+    var g = b.guest || {};
+    var wrap = h('div', { class: 'idline muted' });
+    var kind = (g.id_type || 'ID').replace(/_/g, ' ');
+    kind = kind.charAt(0).toUpperCase() + kind.slice(1).replace(/\bid\b/gi, 'ID');
+    if (g.id_purged) { add(wrap, 'ID erased after the retention period'); return wrap; }
+    var label = h('span', {}, kind + ' ending ' + g.id_last4);
+    var number = h('strong', { class: 'idnum' });
+    var logged = h('span', { class: 'idnote' }); logged.hidden = true;
+    var btn = h('button', { class: 'ghost', type: 'button', title: 'Showing the whole ID number is recorded in the audit log' }, 'Show ID');
+    var note = errNote(), timer = null;
+    function hide() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      number.textContent = ''; logged.textContent = ''; logged.hidden = true; label.hidden = false;
+      btn.textContent = 'Show ID'; btn.disabled = false; btn.onclick = reveal; note.show('');
+    }
+    function reveal() {
+      note.show(''); btn.disabled = true;
+      call('POST', '/partner/bookings/' + b.id + '/guest/reveal').then(function (r) {
+        number.textContent = kind + ': ' + r.id_number; label.hidden = true;
+        logged.textContent = 'Viewing this ID was recorded. It hides itself in a minute.'; logged.hidden = false;
+        btn.textContent = 'Hide'; btn.disabled = false; btn.onclick = hide;
+        timer = setTimeout(hide, ID_SHOW_MS);
+      }, function (err) { btn.disabled = false; note.show(err.status === 410 ? 'The ID number was erased after the retention period.' : err.message); });
+    }
+    btn.onclick = reveal;
+    add(wrap, label, number, btn, logged, note.el);
+    return wrap;
+  }
+
   function bookingTable(list, reload) {
     var multi = state.hotels.length > 1;
-    var table = h('table', {}, h('thead', {}, h('tr', {}, ['Guest', multi ? 'Hotel' : null, 'Room', 'Stay', 'Total', 'Status', ''].filter(Boolean).map(function (t) { return h('th', {}, t); }))));
+    var heads = ['Guest', multi ? 'Hotel' : null, 'Room', 'Stay', 'Total', 'Status', ''].filter(function (t) { return t !== null; });
+    var table = h('table', {}, h('thead', {}, h('tr', {}, heads.map(function (t) { return h('th', {}, t); }))));
     var body = h('tbody', {});
     list.forEach(function (b) {
       var g = b.guest || {};
@@ -384,23 +474,100 @@
       if (b.meal && b.meal !== 'none' && b.meal !== 'room_only') detail.push('breakfast');
       if (b.balance_due_santim) detail.push('collect ' + etb(b.balance_due_santim) + ' at the hotel');
       if (b.special_requests) detail.push('"' + b.special_requests + '"');
+      // The dispute opens in a row of its own under the booking, so it has the width to read and answer in.
+      var sub = null, subCell = null, open = false;
+      var opts = null;
+      if (b.status === 'DISPUTED') {
+        subCell = h('td', { colspan: String(heads.length), 'data-label': '' });
+        sub = h('tr', { class: 'subrow' }, subCell); sub.hidden = true;
+        opts = { toggleDispute: function () {
+          open = !open; sub.hidden = !open;
+          if (open && !subCell.firstChild) add(subCell, disputePanel(b));
+        } };
+      }
       add(body, h('tr', {},
-        h('td', {}, h('strong', {}, b.guest_name || g.full_name || 'Guest'), h('div', { class: 'muted', style: 'font-size:12px' }, b.reference), h('div', { class: 'muted', style: 'font-size:12px' }, detail.join(' · '))),
+        h('td', {}, h('div', {}, h('strong', {}, b.guest_name || g.full_name || 'Guest'), h('div', { class: 'muted', style: 'font-size:12px' }, b.reference), h('div', { class: 'muted', style: 'font-size:12px' }, detail.join(' · ')), g.id_last4 ? idReveal(b) : null)),
         multi ? h('td', {}, b.property_name || '') : null,
         h('td', {}, b.room_name + (b.rooms > 1 ? ' × ' + b.rooms : '')),
         h('td', {}, day(b.check_in) + ' → ' + day(b.check_out), h('div', { class: 'muted', style: 'font-size:12px' }, b.nights + ' night' + (b.nights === 1 ? '' : 's'))),
         h('td', {}, etb(b.total_santim)),
         h('td', {}, statusChip(b.status), b.decline_reason ? h('div', { class: 'muted', style: 'font-size:12px' }, b.decline_reason) : null, timeLeft(b)),
-        h('td', {}, bookingActions(b, reload))));
+        h('td', {}, bookingActions(b, reload, opts))));
+      if (sub) add(body, sub);
     });
     add(table, body);
     return h('div', { style: 'overflow-x:auto' }, table);
   }
+
+  // Front desk: a guest arrives and says the booking reference and the 4-digit PIN from their voucher. The server checks the pair (five wrong
+  // tries lock the booking for 30 minutes), says whether the guest may be checked in, and only then does this offer the button.
+  var DESK_STATE = {
+    checked_in: 'This guest is already checked in.',
+    too_early: 'This booking starts later: it cannot be checked in before the check-in date.',
+    ended: 'This stay is over: it can no longer be checked in.',
+    cancelled: 'This booking was cancelled or declined.',
+    waiting: 'You have not accepted this booking yet. Accept it first.',
+    disputed: 'The guest has opened a dispute about this booking. BookDan support is looking into it: do not check the guest in until it is settled.',
+    not_ready: 'This booking cannot be checked in.'
+  };
+  function deskCheckin(reload) {
+    var ref = h('input', { placeholder: 'BD-ABC123', autocomplete: 'off', 'aria-label': 'Booking reference', maxlength: '20' });
+    var pin = h('input', { placeholder: '4-digit PIN', inputmode: 'numeric', maxlength: '4', autocomplete: 'off', 'aria-label': 'PIN' });
+    var lookup = h('button', { type: 'submit' }, 'Find the booking');
+    var out = h('div', {});
+    function found(res) {
+      var b = res.booking, g = b.guest || {};
+      var who = b.guest_name || g.full_name || 'the guest';
+      clear(out);
+      var card = h('div', { class: 'deskcard' },
+        h('div', { class: 'row between' }, h('div', {}, h('strong', {}, who), ' ', h('span', { class: 'muted' }, b.reference)), statusChip(b.status)),
+        h('div', { class: 'soft' }, b.room_name + (b.rooms > 1 ? ' × ' + b.rooms : '') + ' · ' + day(b.check_in) + ' → ' + day(b.check_out) + ' · ' + b.nights + ' night' + (b.nights === 1 ? '' : 's') + (b.property_name ? ' · ' + b.property_name : '')));
+      if (b.balance_due_santim) add(card, h('div', { class: 'soft' }, 'Collect ' + etb(b.balance_due_santim) + ' at the hotel.'));
+      if (res.state === 'ready') {
+        var note = errNote(), btn = h('button', { type: 'button' }, 'Check in ' + who);
+        btn.addEventListener('click', function () {
+          btn.disabled = true; note.show('');
+          call('POST', '/partner/bookings/' + b.id + '/check-in').then(function () {
+            clear(out); add(out, msg('ok', 'Checked in: ' + who + ' (' + b.reference + ').'));
+            ref.value = ''; pin.value = ''; toast('Guest checked in.'); reload();
+          }, function (err) { btn.disabled = false; note.show(err.message); });
+        });
+        add(card, h('div', { style: 'margin-top:12px' }, btn), note.el);
+      } else {
+        add(card, msg(res.state === 'checked_in' ? 'ok' : 'warn', DESK_STATE[res.state] || DESK_STATE.not_ready));
+      }
+      add(out, card);
+    }
+    var form = h('form', { onsubmit: function (e) {
+      e.preventDefault(); clear(out);
+      var r = ref.value.trim().toUpperCase(), p = pin.value.trim();
+      ref.value = r;
+      if (!r) { add(out, msg('err', 'Enter the booking reference from the guest\'s voucher (it starts with BD-).')); return; }
+      if (!/^[0-9]{4}$/.test(p)) { add(out, msg('err', 'The PIN is 4 digits.')); return; }
+      lookup.disabled = true;
+      call('POST', '/partner/checkin/lookup', { reference: r, pin: p }).then(function (res) { lookup.disabled = false; pin.value = ''; found(res); },
+        function (err) { lookup.disabled = false; pin.value = ''; add(out, msg('err', err.message)); });
+    } }, h('div', { class: 'grid desk' }, field('Booking reference', ref), field('PIN', pin, 'The 4 digits on the guest\'s voucher.')), h('div', { class: 'field' }, lookup), out);
+    return h('details', { class: 'card desktool' }, h('summary', {}, 'Check in a guest at the front desk'), h('p', { class: 'soft' }, 'The guest says their booking reference and PIN. Use this when they cannot show the booking on a phone.'), form);
+  }
+
+  // Quick search over the bookings on this page: the guest's name, the BD- reference, or a phone number (spaces, dashes and +251 or 0 at the start do not matter).
+  function digitsOf(v) { return String(v || '').replace(/[^0-9]/g, ''); }
+  function matches(b, q) {
+    var g = b.guest || {};
+    var needle = q.toLowerCase();
+    if ([b.guest_name, g.full_name, b.reference, b.guest_phone, g.contact].join(' ').toLowerCase().indexOf(needle) >= 0) return true;
+    var d = digitsOf(q).replace(/^(251|0)/, '');
+    return d.length >= 4 && (digitsOf(b.guest_phone).indexOf(d) >= 0 || digitsOf(g.contact).indexOf(d) >= 0);
+  }
+
   function bookingsView() {
-    var holder = h('div', {}, loading());
-    var filter = 'now';
-    var items = [];
+    var holder = h('div', {});
+    var filter = 'now', query = '', items = [];
     var FILTERS = [['now', 'Needs attention'], ['upcoming', 'Upcoming'], ['house', 'Staying now'], ['past', 'Past'], ['all', 'All']];
+    var tabs = h('div', { class: 'tabs' });
+    var search = h('input', { type: 'search', placeholder: 'Search by guest name, BD- reference or phone', 'aria-label': 'Search bookings', autocomplete: 'off' });
+    var listBox = h('div', {}, loading());
     function pick(b) {
       var today = todayISO();
       if (filter === 'now') return b.status === 'PAID_AWAITING_HOTEL' || b.status === 'NEEDS_RELOCATION' || b.status === 'DISPUTED' || (b.status === 'CONFIRMED' && b.check_in <= today);
@@ -409,18 +576,36 @@
       if (filter === 'past') return ['COMPLETED', 'EXPIRED', 'DECLINED_REFUNDED', 'CANCELLED_REFUNDED', 'NO_SHOW'].indexOf(b.status) >= 0;
       return true;
     }
-    function paint() {
-      clear(holder);
-      add(holder, h('div', { class: 'tabs' }, FILTERS.map(function (f) { return h('button', { class: filter === f[0] ? 'on' : '', onclick: function () { filter = f[0]; paint(); } }, f[1]); })));
-      if (state.hotels.length > 1) add(holder, allHotelsNote());
-      var list = items.filter(pick);
-      // Coming stays soonest first; the other lists keep the server's order (newest first).
-      if (filter === 'upcoming') list.sort(function (a, b) { return a.check_in < b.check_in ? -1 : a.check_in > b.check_in ? 1 : 0; });
-      add(holder, h('div', { class: 'card' }, list.length ? bookingTable(list, load) : h('p', { class: 'muted' }, 'Nothing here.')));
+    function paintTabs() {
+      clear(tabs);
+      FILTERS.forEach(function (f) { add(tabs, h('button', { class: filter === f[0] ? 'on' : '', onclick: function () { filter = f[0]; paintTabs(); paintList(); } }, f[1])); });
+    }
+    function paintList() {
+      clear(listBox);
+      var q = query.trim(), list;
+      tabs.classList.toggle('dim', !!q);
+      if (q) {
+        // A search looks through every tab: the guest at the desk may be in any of them.
+        list = items.filter(function (b) { return matches(b, q); });
+        add(listBox, h('p', { class: 'soft' }, list.length + ' of ' + items.length + ' bookings match "' + q + '" (all tabs). ',
+          h('button', { class: 'ghost', type: 'button', onclick: function () { search.value = ''; query = ''; paintList(); search.focus(); } }, 'Clear search')));
+      } else {
+        list = items.filter(pick);
+        // Coming stays soonest first; the other lists keep the server's order (newest first).
+        if (filter === 'upcoming') list.sort(function (a, b) { return a.check_in < b.check_in ? -1 : a.check_in > b.check_in ? 1 : 0; });
+      }
+      add(listBox, h('div', { class: 'card' }, list.length ? bookingTable(list, load) : h('p', { class: 'muted' }, q ? 'No booking matches. Recent and upcoming stays are searched here.' : 'Nothing here.')));
     }
     function load() {
-      call('GET', '/partner/bookings?limit=200').then(function (res) { items = res.items; noteServerTime(res.server_time); paint(); }, function (err) { fail(holder, err); });
+      call('GET', '/partner/bookings?limit=200').then(function (res) { items = res.items; noteServerTime(res.server_time); paintList(); }, function (err) { fail(listBox, err); });
     }
+    search.addEventListener('input', function () { query = search.value; paintList(); });
+    add(holder, deskCheckin(load));
+    paintTabs();
+    add(holder, tabs);
+    add(holder, h('div', { class: 'searchrow' }, search));
+    if (state.hotels.length > 1) add(holder, allHotelsNote());
+    add(holder, listBox);
     load();
     return holder;
   }
@@ -462,7 +647,8 @@
     load();
     return holder;
   }
-  function shiftISO(iso, n) { var d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+  // Whole days on the calendar, worked out in UTC like the pricing calendar: the computer's own time zone and daylight saving never move a date.
+  function shiftISO(iso, n) { var d = utcDate(iso); d.setUTCDate(d.getUTCDate() + n); return isoDay(d); }
   function blockForm(chart, reload) {
     if (!chart.rooms.length) return h('div', {});
     var room = h('select', {}, chart.rooms.map(function (r) { return h('option', { value: r.id }, r.name); }));
@@ -480,9 +666,10 @@
     var table = h('table', {}, h('thead', {}, h('tr', {}, ['Type', 'Room', 'Dates', 'Rooms', 'Who / note', ''].map(function (t) { return h('th', {}, t); }))));
     var body = h('tbody', {});
     blocks.forEach(function (b) {
+      var note = errNote();
       add(body, h('tr', {}, h('td', {}, b.kind === 'walk_in' ? 'Walk-in' : 'Blocked'), h('td', {}, b.room_name), h('td', {}, day(b.check_in) + ' → ' + day(b.check_out)), h('td', {}, String(b.rooms)),
         h('td', {}, [b.guest_name, b.guest_phone, b.note].filter(Boolean).join(' · ')),
-        h('td', {}, h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Release these rooms?')) call('DELETE', '/partner/rooms/blocks/' + b.id).then(saved('Rooms released.', reload), function (e) { alert(e.message); }); } }, 'Release'))));
+        h('td', {}, h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Release these rooms?')) { note.show(''); call('DELETE', '/partner/rooms/blocks/' + b.id).then(saved('Rooms released.', reload), function (e) { note.show(e.message); }); } } }, 'Release'), note.el)));
     });
     add(table, body);
     return h('div', { style: 'overflow-x:auto' }, table);
@@ -633,12 +820,9 @@
       };
       if (isNaN(body.lat)) body.lat = null;
       if (isNaN(body.lng)) body.lng = null;
-      var req = isNew ? call('POST', '/admin/hotels', body) : call('PUT', '/partner/hotels/' + hotel.id, body).catch(function (err) {
-        // Taking a hotel off the list while guests have bookings to come: show who is affected, and go ahead only on a clear yes.
-        if (err.code !== 'HAS_UPCOMING_BOOKINGS' || !confirm(err.message + '\n\nTake the hotel off the list anyway? Those bookings stay valid.')) throw err;
-        body.confirm_hide = true;
-        return call('PUT', '/partner/hotels/' + hotel.id, body);
-      });
+      // Saving here never changes whether the hotel is listed (the server keeps its status as it is), so the "this hotel has bookings to come" warning
+      // that guards taking a hotel off the list cannot come back from this save: BookDan does that from the admin page.
+      var req = isNew ? call('POST', '/admin/hotels', body) : call('PUT', '/partner/hotels/' + hotel.id, body);
       req.then(function (res) { btn.disabled = false; if (isNew) { toast('Hotel created as a draft.'); go('#/hotel/' + res.id); } else { toast('Saved.'); onSaved && onSaved(); } },
         function (err) { btn.disabled = false; add(out, msg('err', err.message)); });
     } },
@@ -894,6 +1078,49 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     return wrap;
   }
 
+  // Uploading several photos: a photo that is too big or that the server refuses is skipped and named, the others still go up. A report of what was
+  // left out is kept for the list that is drawn again afterwards (the list reloads, which would otherwise wipe the message).
+  var MAX_PHOTO = 10 * 1024 * 1024; // the server's limit for one photo
+  var uploadReport = null;
+  function uploadMessage(r) {
+    var list = h('ul', { class: 'uploadfail' }, r.failed.map(function (f) { return h('li', {}, h('strong', {}, f.name), ': ' + f.why); }));
+    return h('div', { class: 'msg ' + (r.ok ? 'warn' : 'err'), role: 'alert' },
+      (r.ok ? r.ok + ' of ' + r.total + ' photos were uploaded. ' : 'No photo was uploaded. ') + 'These were not:', list);
+  }
+  function showUploadReport(out, url) {
+    if (uploadReport && uploadReport.url === url) { add(out, uploadMessage(uploadReport)); uploadReport = null; }
+  }
+  function uploadPhotos(files, url, out, btn, reload) {
+    btn.disabled = true; clear(out);
+    var ok = 0, failed = [], i = 0;
+    function finish() {
+      btn.disabled = false; clear(out);
+      if (!failed.length) { toast(ok === 1 ? 'Photo uploaded.' : ok + ' photos uploaded.'); reload(); return; }
+      var report = { url: url, ok: ok, total: files.length, failed: failed };
+      if (ok) { uploadReport = report; reload(); } else add(out, uploadMessage(report));
+    }
+    (function next() {
+      if (i >= files.length) { finish(); return; }
+      var f = files[i++];
+      if (f.size > MAX_PHOTO) { failed.push({ name: f.name, why: 'larger than 10 MB (' + (f.size / 1048576).toFixed(1) + ' MB)' }); next(); return; }
+      clear(out); add(out, h('div', { class: 'muted' }, 'Uploading ' + i + ' of ' + files.length + '…'));
+      var fd = new FormData(); fd.append('photo', f);
+      call('POST', url, fd).then(function () { ok++; next(); }, function (err) {
+        failed.push({ name: f.name, why: err.message });
+        // The session ended or the connection is gone: trying the rest would only repeat the same failure.
+        if (err.code === 'SESSION_ENDED' || err.message === 'No connection to the server') { for (; i < files.length; i++) failed.push({ name: files[i].name, why: 'not tried' }); finish(); return; }
+        next();
+      });
+    })();
+  }
+  // The cover / delete buttons under one photo; an error shows under the photo, not in a pop-up.
+  function photoBar(hotel, p, coverLabel, firstLabel, reload) {
+    var note = errNote();
+    return [h('div', { class: 'bar' },
+      p.cover ? h('span', { class: 'cover' }, '★ ' + coverLabel) : h('button', { class: 'ghost', onclick: function () { note.show(''); call('POST', '/partner/hotels/' + hotel.id + '/photos/' + p.id + '/cover').then(saved('Cover photo changed.', reload), function (e) { note.show(e.message); }); } }, firstLabel),
+      h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Delete this photo?')) { note.show(''); call('DELETE', '/partner/hotels/' + hotel.id + '/photos/' + p.id).then(saved('Photo deleted.', reload), function (e) { note.show(e.message); }); } } }, 'Delete')), note.el];
+  }
+
   // One room's own pictures: they show on that room's card in the app (the hotel's gallery is the Photos tab).
   function roomPhotosPanel(hotel, room, reload) {
     var wrap = h('div', { style: 'padding:8px 0' });
@@ -903,24 +1130,14 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     btn.addEventListener('click', function () {
       var files = Array.prototype.slice.call(input.files || []);
       if (!files.length) { clear(out); add(out, msg('err', 'Choose one or more photos first.')); return; }
-      btn.disabled = true; clear(out);
-      var i = 0;
-      (function next() {
-        if (i >= files.length) { toast('Photos uploaded.'); reload(); return; }
-        var fd = new FormData(); fd.append('photo', files[i]);
-        add(out, h('div', { class: 'muted' }, 'Uploading ' + (i + 1) + ' of ' + files.length + '…'));
-        call('POST', '/partner/hotels/' + hotel.id + '/rooms/' + room.id + '/photos', fd).then(function () { i++; next(); },
-          function (err) { btn.disabled = false; clear(out); add(out, msg('err', files[i].name + ': ' + err.message)); });
-      })();
+      uploadPhotos(files, '/partner/hotels/' + hotel.id + '/rooms/' + room.id + '/photos', out, btn, reload);
     });
+    showUploadReport(out, '/partner/hotels/' + hotel.id + '/rooms/' + room.id + '/photos');
     add(wrap, h('div', { class: 'row' }, input, btn));
     add(wrap, out);
     var grid = h('div', { class: 'photos' });
     (room.photos || []).forEach(function (ph) {
-      add(grid, h('div', { class: 'photo' }, h('img', { src: ph.thumb, alt: room.name, loading: 'lazy' }),
-        h('div', { class: 'bar' },
-          ph.cover ? h('span', { class: 'cover' }, '★ First') : h('button', { class: 'ghost', onclick: function () { call('POST', '/partner/hotels/' + hotel.id + '/photos/' + ph.id + '/cover').then(saved('Cover photo changed.', reload), function (e) { alert(e.message); }); } }, 'Make first'),
-          h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Delete this photo?')) call('DELETE', '/partner/hotels/' + hotel.id + '/photos/' + ph.id).then(saved('Photo deleted.', reload), function (e) { alert(e.message); }); } }, 'Delete'))));
+      add(grid, h('div', { class: 'photo' }, h('img', { src: ph.thumb, alt: room.name, loading: 'lazy' }), photoBar(hotel, ph, 'First', 'Make first', reload)));
     });
     add(wrap, (room.photos || []).length ? grid : h('p', { class: 'muted' }, 'No photos of this room yet. Up to 10.'));
     return wrap;
@@ -935,24 +1152,14 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     btn.addEventListener('click', function () {
       var files = Array.prototype.slice.call(input.files || []);
       if (!files.length) { clear(out); add(out, msg('err', 'Choose one or more photos first.')); return; }
-      btn.disabled = true; clear(out);
-      var i = 0;
-      (function next() {
-        if (i >= files.length) { toast('Photos uploaded.'); reload(); return; }
-        var fd = new FormData(); fd.append('photo', files[i]);
-        add(out, h('div', { class: 'muted' }, 'Uploading ' + (i + 1) + ' of ' + files.length + '…'));
-        call('POST', '/partner/hotels/' + hotel.id + '/photos', fd).then(function () { i++; next(); },
-          function (err) { btn.disabled = false; clear(out); add(out, msg('err', files[i].name + ': ' + err.message)); });
-      })();
+      uploadPhotos(files, '/partner/hotels/' + hotel.id + '/photos', out, btn, reload);
     });
+    showUploadReport(out, '/partner/hotels/' + hotel.id + '/photos');
     add(wrap, h('div', { class: 'row' }, input, btn));
     add(wrap, out);
     var grid = h('div', { class: 'photos' });
     hotel.photos.forEach(function (p) {
-      add(grid, h('div', { class: 'photo' }, h('img', { src: p.thumb, alt: 'Hotel photo', loading: 'lazy' }),
-        h('div', { class: 'bar' },
-          p.cover ? h('span', { class: 'cover' }, '★ Cover') : h('button', { class: 'ghost', onclick: function () { call('POST', '/partner/hotels/' + hotel.id + '/photos/' + p.id + '/cover').then(saved('Cover photo changed.', reload), function (e) { alert(e.message); }); } }, 'Make cover'),
-          h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Delete this photo?')) call('DELETE', '/partner/hotels/' + hotel.id + '/photos/' + p.id).then(saved('Photo deleted.', reload), function (e) { alert(e.message); }); } }, 'Delete'))));
+      add(grid, h('div', { class: 'photo' }, h('img', { src: p.thumb, alt: 'Hotel photo', loading: 'lazy' }), photoBar(hotel, p, 'Cover', 'Make cover', reload)));
     });
     add(wrap, hotel.photos.length ? grid : h('p', { class: 'muted' }, 'No photos yet.'));
     return wrap;
@@ -970,10 +1177,11 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       var table = h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Person'), h('th', {}, 'Role'), h('th', {}, 'Status'), h('th', {}))));
       var body = h('tbody', {});
       hotel.staff.forEach(function (p) {
+        var note = errNote();
         var canRemove = isAdmin || p.role !== 'owner';
         add(body, h('tr', {}, h('td', {}, p.contact), h('td', {}, p.role === 'owner' ? 'Owner' : 'Receptionist'),
           h('td', {}, p.status === 'joined' ? h('span', { class: 'chip active' }, 'Joined ' + when(p.joined_at)) : h('span', { class: 'chip draft' }, 'Invited ' + when(p.invited_at))),
-          h('td', {}, canRemove ? h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Remove ' + p.contact + ' from this hotel?')) call('DELETE', '/partner/hotels/' + hotel.id + '/staff/' + p.user_id).then(saved('Person removed.', reload), function (e) { alert(e.message); }); } }, 'Remove') : null)));
+          h('td', {}, canRemove ? h('div', {}, h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Remove ' + p.contact + ' from this hotel?')) { note.show(''); call('DELETE', '/partner/hotels/' + hotel.id + '/staff/' + p.user_id).then(saved('Person removed.', reload), function (e) { note.show(e.message); }); } } }, 'Remove'), note.el) : null)));
       });
       add(table, body); add(wrap, h('div', { style: 'overflow-x:auto' }, table));
       add(wrap, h('p', { class: 'muted', style: 'font-size:13px' }, '"Invited" means they have not signed in yet. If they did not receive the email, check their address and spam folder, or remove and add them again.'));
@@ -1120,8 +1328,9 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
           add(box, h('div', { class: 'row between' }, h('div', {}, h('strong', {}, r.author), ' ', h('span', { class: 'muted' }, r.hotel + ' · ' + day(r.date))), h('span', { class: 'chip active' }, '★ ' + r.rating + '/5')));
           add(box, h('p', {}, r.text));
           if (r.reply) {
+            var delNote = errNote();
             add(box, h('div', { class: 'reply' }, h('div', { class: 'soft', style: 'font-size:13px' }, 'Your reply · ' + day(r.reply.date)), h('p', {}, r.reply.text),
-              h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Delete your reply?')) call('DELETE', '/partner/reviews/' + r.id + '/reply').then(saved('Reply deleted.', load), function (e) { alert(e.message); }); } }, 'Delete reply')));
+              h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: function () { if (confirm('Delete your reply?')) { delNote.show(''); call('DELETE', '/partner/reviews/' + r.id + '/reply').then(saved('Reply deleted.', load), function (e) { delNote.show(e.message); }); } } }, 'Delete reply'), delNote.el));
           } else {
             var text = h('textarea', { placeholder: 'Reply politely and briefly. Everyone can read it.', maxlength: '1000' }), out = h('div', {}), btn = h('button', {}, 'Post reply');
             btn.addEventListener('click', function () { btn.disabled = true; clear(out); call('PUT', '/partner/reviews/' + r.id + '/reply', { text: text.value }).then(saved('Saved.', load), function (err) { btn.disabled = false; add(out, msg('err', err.message)); }); });

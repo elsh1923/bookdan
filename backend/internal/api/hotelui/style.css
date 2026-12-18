@@ -247,3 +247,37 @@ button.pc-day:hover{border-color:var(--blue);background:var(--blue-soft);transfo
 .resend{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .resend button.ghost{padding:7px 9px}
 .resend button:disabled{opacity:.6;cursor:default}
+
+/* ---- bookings: search, front-desk check-in, dispute, guest ID, inline errors */
+.inline-err{color:var(--bad);font-size:13px;margin-top:6px;overflow-wrap:anywhere}
+.inline-err[hidden],tr[hidden]{display:none!important}
+.searchrow{margin-top:14px}
+.searchrow input{max-width:480px}
+.tabs.dim button.on{color:var(--soft);border-bottom-color:transparent}
+details.desktool{padding:0}
+details.desktool>summary{cursor:pointer;font-weight:650;padding:16px 24px;list-style:none}
+details.desktool>summary::-webkit-details-marker{display:none}
+details.desktool>summary::before{content:"▸";display:inline-block;margin-right:8px;transition:transform .15s var(--ease)}
+details.desktool[open]>summary::before{transform:rotate(90deg)}
+details.desktool>:not(summary){margin-left:24px;margin-right:24px}
+details.desktool>form{margin-bottom:22px}
+.grid.desk{grid-template-columns:repeat(auto-fit,minmax(200px,260px))}
+.deskcard{margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--fill,#f6f8fc)}
+.idline{font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:2px}
+.idline .idnum{color:var(--ink,#0b192c);font-size:13px;letter-spacing:.02em;user-select:all}
+.idline button.ghost{padding:2px 8px;font-size:12px}
+.idline .idnote{flex-basis:100%;font-size:12px}
+tr.subrow td{padding:0 0 16px}
+.dispute{padding:16px 18px;border:1.5px solid var(--warn);border-radius:12px;background:var(--warn-soft)}
+.dispute h3{margin:0 0 4px}
+.dmsg{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff}
+.dmsg.hotel{border-left:3px solid var(--blue)}
+.dmsg.guest{border-left:3px solid var(--warn)}
+.dmsg .dbody{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
+.dispute textarea{width:100%}
+ul.uploadfail{margin:6px 0 0 18px;padding:0}
+@media (max-width:760px){
+  details.desktool>summary{padding:14px 18px}
+  details.desktool>:not(summary){margin-left:18px;margin-right:18px}
+  main table:not(.chart):not(.sum) tr.subrow{border:0;padding:0;margin:0 0 12px}
+}
