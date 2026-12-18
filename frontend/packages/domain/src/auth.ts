@@ -33,6 +33,14 @@ export function resendWaitSeconds(sentAt: number | null, now: number, cooldownMs
   return left > 0 ? Math.ceil(left / 1000) : 0;
 }
 
+/**
+ * When a code counts as sent, given that the server says another may be asked for in retryAfter seconds: so a countdown that starts from
+ * the server's own wait (a code was sent moments ago, from another tap or device) ends exactly when the server will allow it.
+ */
+export function resendSentAt(retryAfter: number, now: number, cooldownMs = OTP_COOLDOWN_MS): number {
+  return now - cooldownMs + retryAfter * 1000;
+}
+
 /** The wait the server asked for in a TOO_MANY_REQUESTS answer (details.retry_after_seconds), or null when it gave none. */
 export function retryAfterSeconds(details: unknown): number | null {
   if (!details || typeof details !== 'object') return null;

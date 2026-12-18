@@ -7,6 +7,8 @@ export const MOCK_OTP = '123456';
 /** The mocks accept Google "ID tokens" of this form (the app uses one when no Google client id is configured). */
 export const MOCK_GOOGLE_PREFIX = 'mock-google:';
 export const mockGoogleToken = (email: string) => MOCK_GOOGLE_PREFIX + email;
+/** The Google account the hotel app's demo knows as hotel staff; any other Google account is refused with NOT_STAFF there. */
+export const MOCK_HOTEL_GOOGLE_EMAIL = 'hotel.demo@example.com';
 
 const ACCESS_TTL_MS = 15 * 60_000;
 const MAX_PASSWORD_FAILS = 5;
@@ -27,7 +29,17 @@ interface MockAccount {
  * Access tokens expire; a refresh token trades for a new pair until it is revoked.
  * Passwords, Google, the wait between two codes and "sign out other devices" follow the server's rules, kept in memory.
  */
-export function createMockAuth(opts: { accessTtlMs?: number; gate: () => Promise<void>; otpCooldownMs?: number; now?: () => number }) {
+export function createMockAuth(opts: {
+  accessTtlMs?: number;
+  gate: () => Promise<void>;
+  otpCooldownMs?: number;
+  now?: () => number;
+  /**
+   * The hotel app's rules: it never makes an account, so Continue with Google and a first password are for accounts that already exist
+   * (the demo's staff) and everyone else gets NOT_STAFF, as on the real server. googleEmails are the Google accounts the demo knows as staff.
+   */
+  hotelApp?: { googleEmails: string[] };
+}) {
   const accessTtl = opts.accessTtlMs ?? ACCESS_TTL_MS;
   const cooldown = opts.otpCooldownMs ?? OTP_COOLDOWN_MS;
   const now = opts.now ?? Date.now;
@@ -38,6 +50,7 @@ export function createMockAuth(opts: { accessTtlMs?: number; gate: () => Promise
   const lastCode = new Map<string, number>();
   /** Which account each Google account opens (its own email's, unless it was linked to another one). */
   const googleOwner = new Map<string, string>();
+  const notStaff = () => new ApiError('NOT_STAFF', 'This account is not registered with a hotel');
 
   const account = (value: string): MockAccount => {
     let a = accounts.get(value);
@@ -100,6 +113,7 @@ export function createMockAuth(opts: { accessTtlMs?: number; gate: () => Promise
       await opts.gate();
       const email = googleEmail(idToken);
       const owner = googleOwner.get(email) ?? email;
+      if (opts.hotelApp && !accounts.has(owner) && !opts.hotelApp.googleEmails.includes(email)) throw notStaff();
       googleOwner.set(email, owner);
       account(owner).google = true;
       return signIn(owner.includes('@') ? { type: 'email', value: owner } : { type: 'phone', value: owner });
@@ -123,6 +137,7 @@ export function createMockAuth(opts: { accessTtlMs?: number; gate: () => Promise
       await opts.gate();
       checkNew(password);
       checkCode(code);
+      if (opts.hotelApp && !accounts.has(identity.value)) throw notStaff();
       const a = account(identity.value);
       if (a.password !== null) throw new ApiError('PASSWORD_EXISTS', 'This account already has a password');
       a.password = password;

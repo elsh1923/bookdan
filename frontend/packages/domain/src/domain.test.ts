@@ -7,7 +7,7 @@ import { convertEtb, etb, formatMoney } from './money.ts';
 import { b64urlDecode, b64urlEncode, decodeVoucherPayload, encodeVoucherToken, newIdempotencyKey } from './voucher.ts';
 import { DateChangeQuoteSchema, MyIdentitiesSchema, QuoteSchema, VoucherSchema } from './schemas.ts';
 import { quoteLines } from './pricing.ts';
-import { OTP_COOLDOWN_MS, passwordProblem, resendWaitSeconds, retryAfterSeconds, safeNext } from './auth.ts';
+import { OTP_COOLDOWN_MS, passwordProblem, resendSentAt, resendWaitSeconds, retryAfterSeconds, safeNext } from './auth.ts';
 import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisplayCurrency } from './currencies.ts';
 import { normalizeEmail } from './identity.ts';
 import { isOlderVersion, parseVersion } from './version.ts';
@@ -754,6 +754,18 @@ test('passwords: 8 to 72 characters in UTF-8 (Amharic letters count three), not 
   assert.equal(passwordProblem('ሀ'.repeat(25)), 'too_long'); // 75 bytes
   assert.equal(passwordProblem('ሰላም'.repeat(3)), null); // 9 letters, 27 bytes
   assert.equal(passwordProblem('ሰላምሰላም'), 'too_short'); // 6 letters, though 18 bytes
+});
+
+test('a countdown started from the wait the server names ends exactly when the server allows another code', () => {
+  const now = 1_000_000;
+  // The server says 12 more seconds: the code counts as sent 18 s ago, so the screen counts down from 12 and reaches 0 together with it.
+  const sentAt = resendSentAt(12, now);
+  assert.equal(sentAt, now - 18_000);
+  assert.equal(resendWaitSeconds(sentAt, now), 12);
+  assert.equal(resendWaitSeconds(sentAt, now + 5_000), 7);
+  assert.equal(resendWaitSeconds(sentAt, now + 12_000), 0);
+  // A full wait is the normal 30-second countdown.
+  assert.equal(resendWaitSeconds(resendSentAt(30, now), now), 30);
 });
 
 test('the resend countdown: 30 seconds after a code, whole seconds, never negative', () => {

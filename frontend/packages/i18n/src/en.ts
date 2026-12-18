@@ -773,6 +773,8 @@ const en = {
     status_manual: 'Check yourself',
     login_title: 'Staff sign-in',
     login_subtitle: 'For hotel owners and reception. We send you a code.',
+    no_account: 'No hotel account uses this email or phone number. Hotels are added by BookDan: ask BookDan to add you, then try again.',
+    password_first_time: 'No password yet? Choose “Forgot password?” once: we send a code, then you set one.',
     tab_bookings: 'Bookings',
     tab_settings: 'Settings',
     waiting_title: 'Waiting for your answer',

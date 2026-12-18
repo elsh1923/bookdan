@@ -19,7 +19,7 @@ import {
   type SupportTicket,
 } from '@bookdan/domain';
 import type { MockStore } from './mock';
-import { createMockAuth } from './mockAuth';
+import { createMockAuth, MOCK_HOTEL_GOOGLE_EMAIL } from './mockAuth';
 import { ApiError, type PartnerApi, type PushRegistration } from './types';
 
 const HOTEL = { id: 'p-addis-1', name: 'Meskel Square Palace Hotel' };
@@ -148,7 +148,7 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
     if (opts.failWith === 'server') throw new ApiError('SERVER', 'Server error', 'req_mock');
   }
 
-  const auth = createMockAuth({ accessTtlMs: opts.accessTtlMs, gate });
+  const auth = createMockAuth({ accessTtlMs: opts.accessTtlMs, gate, hotelApp: { googleEmails: [MOCK_HOTEL_GOOGLE_EMAIL] } });
 
   // The deadline is enforced by the server clock: once it passes, the guest is refunded on its own.
   function view(r: Row): PartnerBooking {

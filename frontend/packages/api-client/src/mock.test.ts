@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMockApi } from './mock.ts';
-import { MOCK_OTP, mockGoogleToken } from './mockAuth.ts';
+import { MOCK_HOTEL_GOOGLE_EMAIL, MOCK_OTP, mockGoogleToken } from './mockAuth.ts';
+import { createMockPartnerApi } from './mockPartner.ts';
 import { ApiError } from './types.ts';
 
 const email = (name: string) => ({ type: 'email' as const, value: `${name}@example.com` });
@@ -161,4 +162,34 @@ test('mock: two unpaid holds at most, and releasing one frees its rooms at once'
   const { session } = await api.startPayment({ booking_id: second.id, method: 'chapa' });
   await api.demo!.completePayment(session!.id, 'success');
   await fails(api.releaseHold(second.id), 'INVALID_STATE'); // a paid booking is cancelled, not released
+});
+
+test('the hotel app mock: a code, then a password by reset, and Google only for known staff - it never makes an account', async () => {
+  const hotel = () => createMockPartnerApi({ latencyMs: 0 });
+  const owner = email('owner');
+
+  // Google: the demo's hotel account opens, a stranger's Google account is refused (NOT_STAFF), as on the real server.
+  const api = hotel();
+  assert.equal((await api.signInWithGoogle(mockGoogleToken(MOCK_HOTEL_GOOGLE_EMAIL))).identity.value, MOCK_HOTEL_GOOGLE_EMAIL);
+  await fails(api.signInWithGoogle(mockGoogleToken('stranger@example.com')), 'NOT_STAFF');
+  await fails(api.signInWithGoogle('not-a-google-token'), 'INVALID_GOOGLE_TOKEN');
+
+  // A first password is not made by signing up: an address nobody knows is refused, and a reset needs an existing account.
+  await fails(api.registerWithPassword(email('nobody'), MOCK_OTP, 'long enough pw'), 'NOT_STAFF');
+  await fails(api.resetPassword(email('nobody'), MOCK_OTP, 'long enough pw'), 'NO_ACCOUNT');
+
+  // Staff who already signed in once set a password with Forgot password, then sign in with it.
+  await api.requestOtp(owner);
+  await api.verifyOtp(owner, MOCK_OTP);
+  await fails(api.loginWithPassword(owner, 'long enough pw'), 'INVALID_CREDENTIALS'); // no password yet
+  await api.resetPassword(owner, MOCK_OTP, 'long enough pw');
+  assert.equal((await api.loginWithPassword(owner, 'long enough pw')).identity.value, owner.value);
+  await fails(api.loginWithPassword(owner, 'wrong password!'), 'INVALID_CREDENTIALS');
+});
+
+test('the hotel app mock tells the app how long to wait for another code, so its countdown can follow', async () => {
+  const api = createMockPartnerApi({ latencyMs: 0 });
+  const id = email('slow');
+  await api.requestOtp(id);
+  await assert.rejects(api.requestOtp(id), (e: unknown) => e instanceof ApiError && e.code === 'TOO_MANY_REQUESTS' && (e.details as { retry_after_seconds: number }).retry_after_seconds >= 29);
 });
