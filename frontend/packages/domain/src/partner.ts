@@ -106,6 +106,9 @@ export const HotelEarningsSchema = z.object({
   last_paid_at: z.string().nullable(),
   items: z.array(EarningLineSchema),
   payouts: z.array(PayoutLineSchema),
+  /** The server says when there is more than the lists hold. When it does not say (older servers), earningsHasMore compares the lists with the server's caps. */
+  items_has_more: z.boolean().optional(),
+  payouts_has_more: z.boolean().optional(),
 });
 
 export const EarningsSchema = z.object({ hotels: z.array(HotelEarningsSchema), server_time: z.string() });
@@ -412,4 +415,76 @@ export function chartChunks(from: string, nights: number, maxDays: number = MAX_
 /** The fewest free rooms on any of these nights (null with no nights): how many rooms can be taken for the whole stay. */
 export function minFreeRooms(nights: Pick<ChartNight, 'free'>[]): number | null {
   return nights.length === 0 ? null : Math.min(...nights.map((n) => n.free));
+}
+
+// ---- earnings and statements
+
+/** How many bookings and payouts a hotel's earnings list holds at most (the server's caps): a list this long may have more behind it. */
+export const EARNINGS_ITEMS_CAP = 60;
+export const EARNINGS_PAYOUTS_CAP = 20;
+
+/** Whether a hotel's earnings has older bookings or payouts than the lists show, so the screen can send the owner to the monthly statements. */
+export function earningsHasMore(h: Pick<HotelEarnings, 'items' | 'payouts' | 'items_has_more' | 'payouts_has_more'>): { items: boolean; payouts: boolean } {
+  return {
+    items: h.items_has_more ?? h.items.length >= EARNINGS_ITEMS_CAP,
+    payouts: h.payouts_has_more ?? h.payouts.length >= EARNINGS_PAYOUTS_CAP,
+  };
+}
+
+/** How many months back the statements can be chosen: two years, for tax and accounting. */
+export const STATEMENT_MONTHS = 24;
+
+/** The months to choose from, newest first: the month of `today` and the ones before it (YYYY-MM). */
+export function statementMonths(today: string, count: number = STATEMENT_MONTHS): string[] {
+  const [y, m] = today.slice(0, 7).split('-').map(Number);
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 - i, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  });
+}
+
+/** The name of an exported statement: bookdan-statement-2026-10.csv, with the hotel's name added when it is written in Latin letters. */
+export function statementFileName(month: string, hotel: string): string {
+  const slug = hotel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '');
+  return `bookdan-statement-${month}${slug ? `-${slug}` : ''}.csv`;
+}
+
+const STATUS_WORDS: Record<string, string> = {
+  CHECKED_IN: 'Checked in', COMPLETED: 'Completed', NO_SHOW: 'No-show', DISPUTED: 'Disputed', CONFIRMED: 'Confirmed',
+  CANCELLED_REFUNDED: 'Cancelled, refunded', DECLINED_REFUNDED: 'Declined', NEEDS_RELOCATION: 'Needs a new hotel',
+};
+
+function birr(santim: number): string {
+  const sign = santim < 0 ? '-' : '';
+  const a = Math.abs(santim);
+  return `${sign}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}`;
+}
+
+/** One cell of a CSV row. A cell that starts like a formula is prefixed with ' so a spreadsheet keeps it as text (a plain number such as -12.50 is left alone). */
+export function csvCell(v: string): string {
+  if (v !== '' && '=+-@'.includes(v[0]!) && !/^[+-]?\d+(\.\d+)?$/.test(v)) v = `'${v}`;
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+/** A statement as a spreadsheet, the same layout the server's ?format=csv gives: a header, one row per stay, then the totals. Amounts are in birr. */
+export function statementToCsv(s: Statement): string {
+  const rows: string[][] = [
+    ['BookDan statement', s.hotel, s.month],
+    ['Opening balance (ETB)', birr(s.opening_santim)],
+    [],
+    ['Check-out', 'Reference', 'Guest', 'Nights', 'How paid', 'Status', 'Price', 'Coupon discount', 'BookDan commission', 'VAT on commission', 'Added to your balance'],
+    ...s.lines.map((l) => [l.date, l.reference, l.guest_name, String(l.nights), l.method === 'pay_at_hotel' ? 'paid at the hotel' : 'paid online to BookDan', STATUS_WORDS[l.status] ?? l.status, birr(l.gross_santim), birr(l.discount_santim), birr(l.commission_santim), birr(l.vat_santim), birr(l.net_santim)]),
+    [],
+    ['Online bookings: the guests paid BookDan', birr(s.online_gross_santim)],
+    ['Online bookings: BookDan commission', birr(s.online_commission_santim)],
+    ['Online bookings: VAT on the commission', birr(s.online_vat_santim)],
+    ['Online bookings: your share', birr(s.online_hotel_share_santim)],
+    ['Pay at hotel: collected by the hotel', birr(s.pay_at_hotel_collected_santim)],
+    ['Pay at hotel: commission you owe BookDan', birr(s.pay_at_hotel_commission_santim)],
+    ['Pay at hotel: VAT on that commission', birr(s.pay_at_hotel_vat_santim)],
+    ...s.payouts.map((p) => [`Paid to you ${p.date}`, birr(p.amount_santim), p.reference]),
+    ...s.receipts.map((p) => [`Received from you ${p.date}`, birr(p.amount_santim), p.reference]),
+    ['Closing balance (ETB): positive is owed to you, negative is owed to BookDan', birr(s.closing_santim)],
+  ];
+  return rows.map((r) => r.map(csvCell).join(',') + '\r\n').join('');
 }

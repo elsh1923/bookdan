@@ -11,6 +11,7 @@ import {
   idLast4,
   priceStay,
   noShowOpensAtMs,
+  statementToCsv,
   todayAddis,
   type AlertKind,
   type CheckinState,
@@ -215,6 +216,16 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
       return RoomsChartSchema.parse({ hotels: [HOTEL], property: HOTEL, from, days, rooms, server_time: new Date().toISOString() });
   }
 
+  /** The demo hotel's statement: no stays yet, so every amount is 0. */
+  function demoStatement(month?: string) {
+    const m = month ?? todayAddis().slice(0, 7);
+    return {
+      property_id: 'demo', hotel: 'Demo hotel', month: m, from: m + '-01', to: m + '-28', currency: 'ETB' as const, opening_santim: 0, closing_santim: 0,
+      online_gross_santim: 0, online_commission_santim: 0, online_vat_santim: 0, online_hotel_share_santim: 0, pay_at_hotel_collected_santim: 0,
+      pay_at_hotel_commission_santim: 0, pay_at_hotel_vat_santim: 0, paid_santim: 0, received_santim: 0, lines: [], payouts: [], receipts: [],
+    };
+  }
+
   return {
     ...auth.api,
 
@@ -305,12 +316,13 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
     // Statements (simulated): an empty month.
     async getStatements(month) {
       await gate();
-      const m = month ?? todayAddis().slice(0, 7);
-      return [{
-        property_id: 'demo', hotel: 'Demo hotel', month: m, from: m + '-01', to: m + '-28', currency: 'ETB' as const, opening_santim: 0, closing_santim: 0,
-        online_gross_santim: 0, online_commission_santim: 0, online_vat_santim: 0, online_hotel_share_santim: 0, pay_at_hotel_collected_santim: 0,
-        pay_at_hotel_commission_santim: 0, pay_at_hotel_vat_santim: 0, paid_santim: 0, received_santim: 0, lines: [], payouts: [], receipts: [],
-      }];
+      return [demoStatement(month)];
+    },
+
+    async getStatementCsv(month, propertyId) {
+      await gate();
+      if (!/^\d{4}-\d{2}$/.test(month) || month > todayAddis().slice(0, 7)) throw new ApiError('INVALID_REQUEST', 'month must look like 2026-10, and not be in the future');
+      return statementToCsv(demoStatement(month));
     },
 
     // Alert choices (simulated, in memory): the demo person is an owner.

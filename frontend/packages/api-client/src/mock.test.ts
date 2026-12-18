@@ -204,3 +204,16 @@ test('the hotel app mock opens one booking by its id, and says NOT_FOUND for one
   assert.equal(one.reference, first.reference);
   await fails(api.getBooking('00000000-0000-0000-0000-000000000000'), 'NOT_FOUND');
 });
+
+test('the hotel app mock gives a statement as a CSV for one hotel and one month, like the server, and refuses a month that has not started', async () => {
+  const api = createMockPartnerApi({ latencyMs: 0 });
+  api.setToken((await api.verifyOtp(email('books'), MOCK_OTP)).token);
+  const csv = await api.getStatementCsv('2026-10', 'demo');
+  const rows = csv.split('\r\n');
+  assert.equal(rows[0], 'BookDan statement,Demo hotel,2026-10');
+  assert.ok(rows.includes('Opening balance (ETB),0.00'));
+  assert.ok(rows.some((r) => r.startsWith('"Closing balance (ETB): positive is owed to you, negative is owed to BookDan",')), 'the label has a comma, so it is quoted');
+  assert.ok(csv.endsWith('\r\n'), 'every row, the last one too, ends with a line break');
+  await fails(api.getStatementCsv('2999-01', 'demo'), 'INVALID_REQUEST');
+  await fails(api.getStatementCsv('last month', 'demo'), 'INVALID_REQUEST');
+});

@@ -70,14 +70,14 @@ function createCore(o: HttpOptions) {
   const doFetch = o.fetchImpl ?? fetch;
   const base = o.baseUrl.replace(/\/+$/, '') + '/v1';
 
-  async function request<S extends z.ZodTypeAny>(
+  /** Sends a request and returns the response as it is. A lost connection, a DNS failure and a timeout all become one NETWORK error. */
+  async function send(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
-    schema: S | null,
     body?: unknown,
     headers: Record<string, string> = {},
     timeoutMs?: number,
-  ): Promise<z.infer<S>> {
+  ): Promise<Response> {
     const deviceId = typeof o.deviceId === 'string' ? o.deviceId : await o.deviceId();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs ?? o.timeoutMs ?? 15_000);
@@ -102,25 +102,54 @@ function createCore(o: HttpOptions) {
     } finally {
       clearTimeout(timer);
     }
+    return res;
+  }
 
+  /** The error a failed response stands for: the server's own code and message when it sent them. */
+  function errorFrom(res: Response, json: unknown): ApiError {
+    const parsed = ErrorBody.safeParse(json);
+    if (parsed.success) {
+      const { code, message, request_id, details } = parsed.data.error;
+      return new ApiError(code === 'INTERNAL' ? 'SERVER' : code, message, request_id, details);
+    }
+    return new ApiError(res.status >= 500 ? 'SERVER' : 'INVALID_STATE', `Unexpected response (${res.status})`);
+  }
+
+  async function request<S extends z.ZodTypeAny>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    schema: S | null,
+    body?: unknown,
+    headers: Record<string, string> = {},
+    timeoutMs?: number,
+  ): Promise<z.infer<S>> {
+    const res = await send(method, path, body, headers, timeoutMs);
     let json: unknown = null;
     try {
       json = await res.json();
     } catch {
       // not JSON: handled below
     }
-    if (!res.ok) {
-      const parsed = ErrorBody.safeParse(json);
-      if (parsed.success) {
-        const { code, message, request_id, details } = parsed.data.error;
-        throw new ApiError(code === 'INTERNAL' ? 'SERVER' : code, message, request_id, details);
-      }
-      throw new ApiError(res.status >= 500 ? 'SERVER' : 'INVALID_STATE', `Unexpected response (${res.status})`);
-    }
+    if (!res.ok) throw errorFrom(res, json);
     if (!schema) return undefined as z.infer<S>;
     const ok = schema.safeParse(json);
     if (!ok.success) throw new ApiError('SERVER', 'The server answered in an unexpected shape');
     return ok.data;
+  }
+
+  /** A GET whose answer is text (a CSV file), not JSON. */
+  async function requestText(path: string, timeoutMs?: number): Promise<string> {
+    const res = await send('GET', path, undefined, {}, timeoutMs);
+    if (!res.ok) {
+      let json: unknown = null;
+      try {
+        json = await res.json();
+      } catch {
+        // not JSON: errorFrom says what it can
+      }
+      throw errorFrom(res, json);
+    }
+    return res.text();
   }
 
   const auth: AuthApi = {
@@ -164,7 +193,7 @@ function createCore(o: HttpOptions) {
       return request('GET', '/app-config?app=' + o.app, AppConfigSchema);
     },
   };
-  return { request, auth };
+  return { request, requestText, auth };
 }
 
 function searchQuery(p: SearchParams): string {
@@ -274,7 +303,7 @@ export function createHttpApi(options: HttpOptions): Api {
 }
 
 export function createHttpPartnerApi(options: HttpOptions): PartnerApi {
-  const { request, auth } = createCore({ ...options, app: 'partner' });
+  const { request, requestText, auth } = createCore({ ...options, app: 'partner' });
   return {
     ...auth,
     registerPushToken: async (r) => {
@@ -307,6 +336,7 @@ export function createHttpPartnerApi(options: HttpOptions): PartnerApi {
       if (propertyId) q.set('property_id', propertyId);
       return (await request('GET', `/partner/statements${q.size ? `?${q}` : ''}`, StatementListSchema)).statements;
     },
+    getStatementCsv: (month, propertyId) => requestText(`/partner/statements?${new URLSearchParams({ month, property_id: propertyId, format: 'csv' })}`, 30_000),
     getAlertPreferences: async () => (await request('GET', '/partner/alert-preferences', AlertPrefsSchema)).hotels,
     setAlertPreferences: async (id, muted) => {
       await request('PUT', `/partner/alert-preferences/${encodeURIComponent(id)}`, null, { muted_kinds: muted });

@@ -12,7 +12,7 @@ import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisp
 import { normalizeEmail } from './identity.ts';
 import { isOlderVersion, parseVersion } from './version.ts';
 import { mergeSaved } from './saved.ts';
-import { CHART_PAGE_DAYS, MAX_BLOCK_NIGHTS, MAX_CHART_DAYS, PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, INBOX_FILTERS, canMarkNoShow, canPageChart, chartChunks, chartPageFrom, minFreeRooms, nightsFromText, isAwaitingAnswer, noShowFromLabel, noShowOpensAtMs, matchesInboxFilter, matchesInboxSearch, needsAttention, sortInbox, statusBadge } from './partner.ts';
+import { CHART_PAGE_DAYS, EARNINGS_ITEMS_CAP, EARNINGS_PAYOUTS_CAP, STATEMENT_MONTHS, csvCell, earningsHasMore, statementFileName, statementMonths, statementToCsv, MAX_BLOCK_NIGHTS, MAX_CHART_DAYS, PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, INBOX_FILTERS, canMarkNoShow, canPageChart, chartChunks, chartPageFrom, minFreeRooms, nightsFromText, isAwaitingAnswer, noShowFromLabel, noShowOpensAtMs, matchesInboxFilter, matchesInboxSearch, needsAttention, sortInbox, statusBadge } from './partner.ts';
 import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
 import { BookingGuestSchema, dialLink, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
 import { bookingTabIndicator, heldTimeLeftMs, isPaymentInFlight, isStillChanging, pendingChangeLeftMs, shouldResumeOnLaunch } from './booking.ts';
@@ -1046,4 +1046,78 @@ test('the fewest free rooms across a range is what can be taken for every night'
   assert.equal(minFreeRooms([{ free: 0 }, { free: 3 }]), 0);
   assert.equal(minFreeRooms([{ free: 3 }]), 3);
   assert.equal(minFreeRooms([]), null);
+});
+
+test('statements can be chosen two years back, newest first, across a year end', () => {
+  assert.equal(STATEMENT_MONTHS, 24);
+  const months = statementMonths('2026-12-18');
+  assert.equal(months.length, 24);
+  assert.equal(months[0], '2026-12');
+  assert.equal(months[1], '2026-11');
+  assert.equal(months[11], '2026-01');
+  assert.equal(months[12], '2025-12', 'the list continues past January into last year');
+  assert.equal(months[23], '2025-01');
+  assert.equal(new Set(months).size, 24, 'no month twice');
+  assert.deepEqual(statementMonths('2027-01-05', 3), ['2027-01', '2026-12', '2026-11']);
+  assert.deepEqual(statementMonths('2026-03-31', 4), ['2026-03', '2026-02', '2026-01', '2025-12']);
+});
+
+test('the earnings list says when a hotel has more than it shows, from the server or from the caps', () => {
+  const some = (n: number) => Array.from({ length: n }, () => ({}) as never);
+  assert.deepEqual(earningsHasMore({ items: some(3), payouts: some(2) }), { items: false, payouts: false });
+  assert.deepEqual(earningsHasMore({ items: some(EARNINGS_ITEMS_CAP), payouts: some(EARNINGS_PAYOUTS_CAP) }), { items: true, payouts: true }, 'a full list may have more behind it');
+  assert.deepEqual(earningsHasMore({ items: some(EARNINGS_ITEMS_CAP - 1), payouts: some(EARNINGS_PAYOUTS_CAP - 1) }), { items: false, payouts: false });
+  // When the server says, it is believed over the length.
+  assert.deepEqual(earningsHasMore({ items: some(EARNINGS_ITEMS_CAP), payouts: some(EARNINGS_PAYOUTS_CAP), items_has_more: false, payouts_has_more: false }), { items: false, payouts: false });
+  assert.deepEqual(earningsHasMore({ items: some(1), payouts: some(1), items_has_more: true, payouts_has_more: true }), { items: true, payouts: true });
+});
+
+test('an exported statement has a safe file name', () => {
+  assert.equal(statementFileName('2026-10', 'Meskel Square Palace Hotel'), 'bookdan-statement-2026-10-meskel-square-palace-hotel.csv');
+  assert.equal(statementFileName('2026-10', 'ሆቴል ሜስቀል'), 'bookdan-statement-2026-10.csv', 'a name with no Latin letters is left out');
+  assert.equal(statementFileName('2026-10', '  ../Bole "Garden"/Inn  '), 'bookdan-statement-2026-10-bole-garden-inn.csv', 'nothing that could climb out of a folder');
+  assert.ok(statementFileName('2026-10', 'A'.repeat(200)).length <= 60, 'a very long name is cut short');
+});
+
+test('a CSV cell that starts like a formula stays text, and commas, quotes and line breaks are quoted', () => {
+  assert.equal(csvCell('=HYPERLINK("http://evil")'), '"\'=HYPERLINK(""http://evil"")"');
+  assert.equal(csvCell('+1+1'), "'+1+1");
+  assert.equal(csvCell('-2+3'), "'-2+3");
+  assert.equal(csvCell('@SUM(A1)'), "'@SUM(A1)");
+  assert.equal(csvCell('-12.50'), '-12.50', 'a plain negative number is left alone');
+  assert.equal(csvCell('12.00'), '12.00');
+  assert.equal(csvCell('Abebe, Kebede'), '"Abebe, Kebede"');
+  assert.equal(csvCell('He said "hi"'), '"He said ""hi"""');
+  assert.equal(csvCell('two\nlines'), '"two\nlines"');
+  assert.equal(csvCell(''), '');
+  assert.equal(csvCell('አበበ ከበደ'), 'አበበ ከበደ');
+});
+
+test('a statement becomes the same spreadsheet the server gives: header, one row per stay, totals, and the closing balance', () => {
+  const csv = statementToCsv({
+    property_id: 'p1', hotel: 'Bole Garden', month: '2026-10', from: '2026-10-01', to: '2026-10-31', currency: 'ETB',
+    opening_santim: 12_550, closing_santim: -3_005,
+    online_gross_santim: 100_000, online_commission_santim: 10_000, online_vat_santim: 1_500, online_hotel_share_santim: 88_500,
+    pay_at_hotel_collected_santim: 50_000, pay_at_hotel_commission_santim: 5_000, pay_at_hotel_vat_santim: 750, paid_santim: 80_000, received_santim: 2_000,
+    lines: [
+      { date: '2026-10-04', reference: 'BD-AAAAAA', guest_name: '=cmd|calc', nights: 2, method: 'online', status: 'COMPLETED', gross_santim: 100_000, discount_santim: 0, commission_santim: 10_000, vat_santim: 1_500, net_santim: 88_500 },
+      { date: '2026-10-09', reference: 'BD-BBBBBB', guest_name: 'አበበ, ከበደ', nights: 1, method: 'pay_at_hotel', status: 'NO_SHOW', gross_santim: 50_000, discount_santim: 0, commission_santim: 5_000, vat_santim: 750, net_santim: -5_750 },
+    ],
+    payouts: [{ date: '2026-10-15', amount_santim: 80_000, reference: 'TXN-1' }],
+    receipts: [{ date: '2026-10-20', amount_santim: 2_000, reference: 'RCPT-1' }],
+  });
+  const rows = csv.split('\r\n');
+  assert.equal(rows[0], 'BookDan statement,Bole Garden,2026-10');
+  assert.equal(rows[1], 'Opening balance (ETB),125.50');
+  assert.equal(rows[2], '');
+  assert.equal(rows[3].split(',')[0], 'Check-out');
+  assert.equal(rows[4], "2026-10-04,BD-AAAAAA,'=cmd|calc,2,paid online to BookDan,Completed,1000.00,0.00,100.00,15.00,885.00");
+  assert.equal(rows[5], '2026-10-09,BD-BBBBBB,"አበበ, ከበደ",1,paid at the hotel,No-show,500.00,0.00,50.00,7.50,-57.50');
+  assert.ok(rows.includes('Online bookings: your share,885.00'));
+  assert.ok(rows.includes('Pay at hotel: commission you owe BookDan,50.00'));
+  assert.ok(rows.includes('Paid to you 2026-10-15,800.00,TXN-1'));
+  assert.ok(rows.includes('Received from you 2026-10-20,20.00,RCPT-1'));
+  assert.equal(rows[rows.length - 2], '"Closing balance (ETB): positive is owed to you, negative is owed to BookDan",-30.05', 'the label has a comma, so it is quoted');
+  assert.equal(rows[rows.length - 1], '', 'the file ends with a line break');
+  assert.ok(!csv.startsWith('\uFEFF'), 'the byte-order mark is added when the file is written, not here');
 });

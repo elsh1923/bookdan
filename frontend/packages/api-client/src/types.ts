@@ -318,6 +318,8 @@ export interface PartnerApi extends AuthApi {
   sendDisputeStatement(bookingId: string, message: string): Promise<void>;
   /** The statement of one month (YYYY-MM; default last month) for each hotel the owner owns, or one hotel with propertyId. Owners only. */
   getStatements(month?: string, propertyId?: string): Promise<Statement[]>;
+  /** One hotel's statement for a month as a CSV file's text (the server's ?format=csv), for the owner to open in a spreadsheet. Owners only. */
+  getStatementCsv(month: string, propertyId: string): Promise<string>;
   /** The latest reviews of the owner's hotels, those without a reply first. Owners only (FORBIDDEN for others). */
   listReviews(): Promise<PartnerReview[]>;
   /** Writes (or replaces) the hotel's public reply to a review. Owners only. */

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
-import type { EarningLine, HotelEarnings } from '@bookdan/domain';
+import { earningsHasMore, type EarningLine, type HotelEarnings } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Badge, Button, EmptyState, Reveal, Skeleton, T, colors, radius, spacing } from '@bookdan/ui';
 import { HeaderBand } from '../../src/HeaderBand';
@@ -58,9 +58,22 @@ function Line({ l, months }: { l: EarningLine; months: string[] }) {
   );
 }
 
+/** Shown under a list that stops short: where the older ones are. */
+function MoreInStatements({ text, onPress }: { text: string; onPress: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <View style={{ marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.primarySoft }}>
+      <T variant="small" color={colors.inkSoft}>{text}</T>
+      <Button variant="secondary" icon="document-text-outline" title={t('partner.statements')} onPress={onPress} style={{ marginTop: spacing.sm }} />
+    </View>
+  );
+}
+
 function Hotel({ h, showName, months }: { h: HotelEarnings; showName: boolean; months: string[] }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const more = earningsHasMore(h);
+  const toStatements = () => router.push({ pathname: '/statements', params: { property: h.id } });
   return (
     <View style={{ marginTop: spacing.lg }}>
       {showName ? <T variant="h2" style={{ marginBottom: spacing.sm }}>{h.name}</T> : null}
@@ -72,11 +85,17 @@ function Hotel({ h, showName, months }: { h: HotelEarnings; showName: boolean; m
           <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{t('partner.owes_note')}</T>
         </View>
       ) : null}
-      <Button variant="secondary" icon="document-text-outline" title={t('partner.statements')} onPress={() => router.push({ pathname: '/statements', params: { property: h.id } })} style={{ marginTop: spacing.sm }} />
+      <Button variant="secondary" icon="document-text-outline" title={t('partner.statements')} onPress={toStatements} style={{ marginTop: spacing.sm }} />
       <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
         <Tile label={t('partner.earnings_upcoming')} value={price(h.upcoming_santim)} />
         <Tile label={t('partner.earnings_paid')} value={price(h.paid_santim)} />
       </View>
+      {h.received_santim > 0 ? (
+        <View style={{ marginTop: spacing.sm }}>
+          <Tile label={t('partner.earnings_received')} value={price(h.received_santim)} />
+          <T variant="small" color={colors.muted} style={{ marginTop: spacing.xs }}>{t('partner.earnings_received_note')}</T>
+        </View>
+      ) : null}
       {h.held_santim !== 0 ? (
         <View style={{ marginTop: spacing.sm }}>
           <Tile label={t('partner.earnings_held')} value={price(h.held_santim)} />
@@ -99,9 +118,11 @@ function Hotel({ h, showName, months }: { h: HotelEarnings; showName: boolean; m
           </View>
         ))
       )}
+      {more.payouts && h.payouts.length > 0 ? <MoreInStatements text={t('partner.earnings_more_payouts', { count: h.payouts.length })} onPress={toStatements} /> : null}
 
       <T variant="h3" style={{ marginTop: spacing.xl, marginBottom: spacing.sm }}>{t('partner.earnings_bookings')}</T>
       {h.items.length === 0 ? <T color={colors.inkSoft}>{t('partner.earnings_none')}</T> : h.items.map((l) => <Line key={l.booking_id} l={l} months={months} />)}
+      {more.items && h.items.length > 0 ? <MoreInStatements text={t('partner.earnings_more_items', { count: h.items.length })} onPress={toStatements} /> : null}
     </View>
   );
 }
