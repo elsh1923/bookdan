@@ -289,3 +289,56 @@ export const StatementSchema = z.object({
 export const StatementListSchema = z.object({ statements: z.array(StatementSchema) });
 export type Statement = z.infer<typeof StatementSchema>;
 export type StatementLine = z.infer<typeof StatementLineSchema>;
+
+/** The quick filters on the hotel's booking list. "Awaiting answer" is not one of them: it is always pinned above the list. */
+export const INBOX_FILTERS = ['all', 'arriving', 'inhouse', 'attention', 'past'] as const;
+export type InboxFilter = (typeof INBOX_FILTERS)[number];
+
+/** Statuses that need a person to act soon: a dispute freezes the payout, and a guest who needs a new hotel is stranded. */
+const ATTENTION_STATUSES = ['DISPUTED', 'NEEDS_RELOCATION'];
+/** Statuses of a booking that is over, one way or another. */
+const PAST_STATUSES = ['COMPLETED', 'CANCELLED_REFUNDED', 'DECLINED_REFUNDED', 'NO_SHOW', 'EXPIRED'];
+
+/** Whether a booking belongs under a quick filter. `today` is the Addis Ababa date. */
+export function matchesInboxFilter(b: Pick<PartnerBooking, 'status' | 'check_in'>, filter: InboxFilter, today: string): boolean {
+  switch (filter) {
+    case 'all': return true;
+    case 'arriving': return b.status === 'CONFIRMED' && b.check_in === today;
+    case 'inhouse': return b.status === 'CHECKED_IN';
+    case 'attention': return ATTENTION_STATUSES.includes(b.status);
+    case 'past': return PAST_STATUSES.includes(b.status);
+  }
+}
+
+const simple = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+const compact = (s: string) => simple(s).replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * Whether a booking matches what the hotel typed: part of the name of the person staying, of the guest who booked it, or of the
+ * booking reference (with or without "BD-" and the dash). Every word typed has to match somewhere; an empty search matches everything.
+ */
+export function matchesInboxSearch(b: Pick<PartnerBooking, 'guest_name' | 'reference' | 'guest'>, query: string): boolean {
+  const words = simple(query).split(' ').filter(Boolean);
+  if (words.length === 0) return true;
+  const names = simple(`${b.guest_name} ${b.guest.full_name}`);
+  const ref = compact(b.reference);
+  return words.every((w) => names.includes(w) || (compact(w) !== '' && ref.includes(compact(w))));
+}
+
+/** How loudly a booking's status badge should speak. A dispute freezes money, and a relocation is an emergency for a guest. */
+export function statusBadge(status: PartnerBooking['status']): { tone: 'success' | 'warning' | 'danger' | 'neutral'; icon: string } {
+  switch (status) {
+    case 'CONFIRMED':
+    case 'CHECKED_IN':
+    case 'COMPLETED': return { tone: 'success', icon: '✓' };
+    case 'NEEDS_RELOCATION': return { tone: 'danger', icon: '‼' };
+    case 'DISPUTED': return { tone: 'warning', icon: '⚠' };
+    case 'NO_SHOW': return { tone: 'warning', icon: '⊘' };
+    case 'DECLINED_REFUNDED':
+    case 'CANCELLED_REFUNDED': return { tone: 'neutral', icon: '↩' };
+    default: return { tone: 'neutral', icon: '✕' };
+  }
+}
+
+/** Whether a status needs the hotel's attention soon, so its row gets a coloured edge in the list. */
+export const needsAttention = (status: PartnerBooking['status']): boolean => ATTENTION_STATUSES.includes(status);

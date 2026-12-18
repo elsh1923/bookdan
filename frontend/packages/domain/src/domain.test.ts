@@ -12,7 +12,7 @@ import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisp
 import { normalizeEmail } from './identity.ts';
 import { isOlderVersion, parseVersion } from './version.ts';
 import { mergeSaved } from './saved.ts';
-import { PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, isAwaitingAnswer, sortInbox } from './partner.ts';
+import { PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, INBOX_FILTERS, isAwaitingAnswer, matchesInboxFilter, matchesInboxSearch, needsAttention, sortInbox, statusBadge } from './partner.ts';
 import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
 import { BookingGuestSchema, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
 import { bookingTabIndicator, heldTimeLeftMs, isPaymentInFlight, isStillChanging, pendingChangeLeftMs, shouldResumeOnLaunch } from './booking.ts';
@@ -901,4 +901,41 @@ test('a long stay lists its prices once each, with how many nights', () => {
   const nights = [100, 100, 150, 100, 150, 90].map((price_santim, i) => ({ night: '2027-01-0' + (i + 1), price_santim, source: 'base' as const }));
   assert.deepEqual(nightPriceTotals(nights), [{ price_santim: 90, nights: 1 }, { price_santim: 100, nights: 3 }, { price_santim: 150, nights: 2 }]);
   assert.deepEqual(nightPriceTotals([]), []);
+});
+
+test('inbox filters sort bookings into arriving, in-house, needs attention and past', () => {
+  const b = (status: string, check_in = '2026-12-20') => ({ status: status as never, check_in });
+  const today = '2026-12-20';
+  assert.ok(matchesInboxFilter(b('CONFIRMED'), 'arriving', today));
+  assert.ok(!matchesInboxFilter(b('CONFIRMED', '2026-12-21'), 'arriving', today));
+  assert.ok(!matchesInboxFilter(b('CHECKED_IN'), 'arriving', today));
+  assert.ok(matchesInboxFilter(b('CHECKED_IN', '2026-12-18'), 'inhouse', today));
+  for (const s of ['DISPUTED', 'NEEDS_RELOCATION']) assert.ok(matchesInboxFilter(b(s), 'attention', today) && !matchesInboxFilter(b(s), 'past', today));
+  for (const s of ['COMPLETED', 'CANCELLED_REFUNDED', 'DECLINED_REFUNDED', 'NO_SHOW', 'EXPIRED']) assert.ok(matchesInboxFilter(b(s), 'past', today) && !matchesInboxFilter(b(s), 'attention', today));
+  assert.ok(matchesInboxFilter(b('EXPIRED'), 'all', today) && matchesInboxFilter(b('CONFIRMED'), 'all', today));
+  assert.deepEqual([...INBOX_FILTERS], ['all', 'arriving', 'inhouse', 'attention', 'past']);
+});
+
+test('inbox search finds guests by name, the traveller, and the booking reference', () => {
+  const b = { guest_name: 'Tigist Alemu', reference: 'BD-7K3M9Q', guest: { full_name: 'Abebe Kebede' } } as never;
+  assert.ok(matchesInboxSearch(b, ''));
+  assert.ok(matchesInboxSearch(b, '  tigist '));
+  assert.ok(matchesInboxSearch(b, 'abebe'), 'the guest who booked for someone else');
+  assert.ok(matchesInboxSearch(b, 'alemu tigist'), 'every word, any order');
+  assert.ok(matchesInboxSearch(b, 'BD-7K3'));
+  assert.ok(matchesInboxSearch(b, 'bd7k3m'), 'no dash');
+  assert.ok(matchesInboxSearch(b, '7k3m9q'), 'without the prefix');
+  assert.ok(!matchesInboxSearch(b, 'tigist zzz'));
+  assert.ok(!matchesInboxSearch(b, 'BD-0000'));
+  assert.ok(matchesInboxSearch({ guest_name: 'ዳዊት ታደሰ', reference: 'BD-1', guest: { full_name: 'ዳዊት ታደሰ' } } as never, 'ታደሰ'));
+});
+
+test('status badges: disputes and relocations stand out, and no-show and refunds are not all the same grey cross', () => {
+  assert.deepEqual(statusBadge('NEEDS_RELOCATION'), { tone: 'danger', icon: '‼' });
+  assert.equal(statusBadge('DISPUTED').tone, 'warning');
+  assert.equal(statusBadge('NO_SHOW').tone, 'warning');
+  assert.equal(statusBadge('CONFIRMED').tone, 'success');
+  const icons = new Set(['DISPUTED', 'NEEDS_RELOCATION', 'NO_SHOW', 'DECLINED_REFUNDED'].map((s) => statusBadge(s as never).icon));
+  assert.equal(icons.size, 4);
+  assert.ok(needsAttention('DISPUTED') && needsAttention('NEEDS_RELOCATION') && !needsAttention('NO_SHOW'));
 });

@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { ApiError } from '@bookdan/api-client';
-import { isAwaitingAnswer, sortInbox, todayAddis, type DeclineReason, type PartnerBooking } from '@bookdan/domain';
+import { INBOX_FILTERS, isAwaitingAnswer, matchesInboxFilter, matchesInboxSearch, sortInbox, todayAddis, type DeclineReason, type InboxFilter, type PartnerBooking } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
-import { EmptyState, Skeleton, T, colors, radius, spacing } from '@bookdan/ui';
+import { Button, Chip, EmptyState, MIN_TOUCH, Skeleton, T, colors, fonts, radius, spacing } from '@bookdan/ui';
 import { api } from '../../src/api';
 import { AwaitingCard, BookingRow } from '../../src/BookingCards';
 import { DeclineSheet } from '../../src/DeclineSheet';
@@ -21,17 +22,25 @@ export default function Inbox() {
   const inbox = useInbox();
   const { busyId, errors, answer, refresh } = useAnswers();
   const [declining, setDeclining] = useState<PartnerBooking | null>(null);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<InboxFilter>('all');
 
   const items = useMemo(() => sortInbox(inbox.data?.items ?? []), [inbox.data]);
+  // Bookings waiting for an answer are always shown, whatever is typed or picked below: a missed one is refunded after the deadline.
   const waiting = items.filter(isAwaitingAnswer);
-  const others = items.filter((b) => !isAwaitingAnswer(b));
+  const answered = items.filter((b) => !isAwaitingAnswer(b));
   const today = todayAddis();
+  const searched = answered.filter((b) => matchesInboxSearch(b, query));
+  const others = searched.filter((b) => matchesInboxFilter(b, filter, today));
+  const countFor = (f: InboxFilter) => searched.filter((b) => matchesInboxFilter(b, f, today)).length;
+  const narrowed = query.trim() !== '' || filter !== 'all';
   const arriving = items.filter((b) => b.status === 'CONFIRMED' && b.check_in === today).length;
   const inHouse = items.filter((b) => b.status === 'CHECKED_IN').length;
 
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
         refreshControl={<RefreshControl refreshing={inbox.isRefetching && !busyId} onRefresh={refresh} tintColor={colors.primary} />}
       >
@@ -85,9 +94,40 @@ export default function Inbox() {
               </View>
             ) : null}
 
-            {others.length > 0 ? (
+            {answered.length > 0 ? (
               <View style={{ marginTop: spacing.lg }}>
                 <T variant="h3" style={{ marginBottom: spacing.sm }}>{t('partner.upcoming_title')}</T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: MIN_TOUCH, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface }}>
+                  <Ionicons name="search" size={18} color={colors.muted} />
+                  <TextInput
+                    value={query}
+                    onChangeText={setQuery}
+                    accessibilityLabel={t('partner.search_label')}
+                    placeholder={t('partner.search_placeholder')}
+                    placeholderTextColor={colors.muted}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    returnKeyType="search"
+                    style={{ flex: 1, minHeight: MIN_TOUCH, paddingHorizontal: spacing.sm, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
+                  />
+                  {query ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('partner.search_clear')} onPress={() => setQuery('')} hitSlop={12}>
+                      <Ionicons name="close-circle" size={20} color={colors.muted} />
+                    </Pressable>
+                  ) : null}
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.sm, paddingVertical: spacing.md }}>
+                  {INBOX_FILTERS.map((f) => (
+                    <Chip key={f} label={f === 'all' ? t('partner.filter_all') : `${t(`partner.filter_${f}`)} (${countFor(f)})`} selected={filter === f} onPress={() => setFilter(f)} />
+                  ))}
+                </ScrollView>
+                {others.length === 0 ? (
+                  <View style={{ alignItems: 'center', padding: spacing.lg, gap: spacing.sm }}>
+                    <T variant="h3">{t('partner.filter_empty_title')}</T>
+                    <T color={colors.inkSoft} style={{ textAlign: 'center' }}>{t('partner.filter_empty_body')}</T>
+                    {narrowed ? <Button variant="secondary" title={t('partner.filter_reset')} onPress={() => { setQuery(''); setFilter('all'); }} /> : null}
+                  </View>
+                ) : null}
                 {others.map((b, i) => (
                   <Animated.View key={b.id} layout={LinearTransition.duration(260)} entering={FadeInDown.delay(Math.min(i, 6) * 70).duration(380)}>
                     <BookingRow b={b} note={errors[b.id] || null} onOpen={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } })} />
