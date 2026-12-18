@@ -63,6 +63,32 @@ func TestTheSameProblemAlertsOncePerQuietPeriodAndCountsTheRest(t *testing.T) {
 	}
 }
 
+// On shutdown the process calls Wait before it exits: an alert raised a moment earlier, whose delivery is still under way, must be finished by then.
+func TestWaitHoldsUntilASlowAlertHasBeenDelivered(t *testing.T) {
+	reset()
+	var delivered sync.WaitGroup
+	delivered.Add(1)
+	var done bool
+	var mu sync.Mutex
+	Configure(func(_ context.Context, _, _ string) error {
+		time.Sleep(150 * time.Millisecond)
+		mu.Lock()
+		done = true
+		mu.Unlock()
+		delivered.Done()
+		return nil
+	})
+	defer Configure()
+	Report("shutdown-test", "a crash just before shutdown", "detail")
+	Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if !done {
+		t.Fatal("Wait returned before the alert was delivered")
+	}
+	delivered.Wait()
+}
+
 func TestNoMoreThanTheHourlyCapIsSent(t *testing.T) {
 	reset()
 	defer reset()

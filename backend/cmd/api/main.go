@@ -107,9 +107,14 @@ func main() {
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
 
+	// Stop the background jobs, then let in-flight requests finish.
+	stopWorkers()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
 		slog.Error("shutdown", "err", err)
 	}
+	// An alert raised by those last requests or jobs (a crash, a burst of 5xx, a failed job) is sent in the background: wait until it has been
+	// delivered to Slack, Discord or email, or the process would exit first and the alert would be lost. Each delivery gives up after 10 seconds.
+	ops.Wait()
 }
