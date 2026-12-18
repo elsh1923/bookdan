@@ -855,7 +855,7 @@ const am: Resources = {
     err_name: 'የእንግዳውን ስም ያስገቡ።',
     no_show_button: 'እንግዳው አልመጣም',
     no_show_title: 'እንዳልመጣ ይመዝገብ?',
-    no_show_body: 'የዚህ ቦታ ማስያዣ ድርሻዎን ያገኛሉ። የሚቀሩት ሌሊቶች እንደገና ለሽያጭ ይቀርባሉ።',
+    no_show_body: 'ይህ በመተግበሪያው ውስጥ ሊመለስ አይችልም። የሚቀሩት ሌሊቶች እንደገና ለሽያጭ ይቀርባሉ፣ የዚህ ቦታ ማስያዣ ድርሻዎንም ያገኛሉ።',
     no_show_done: 'እንዳልመጣ ተመዝግቧል',
     tab_earnings: 'ገቢ',
     earnings_title: 'ገቢ',

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
 import { canMarkNoShow, isAwaitingAnswer, todayAddis, type DeclineReason, type HotelProblemReason } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
@@ -10,6 +10,7 @@ import { HeaderBand } from '../../src/HeaderBand';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../src/api';
 import { checkinErrorKey } from '../../src/checkin';
+import { confirmAction } from '../../src/confirm';
 import { AwaitingCard, BookingRow } from '../../src/BookingCards';
 import { DeclineSheet } from '../../src/DeclineSheet';
 import { DisputePanel } from '../../src/DisputePanel';
@@ -59,28 +60,30 @@ export default function BookingScreen() {
     }
   }
 
-  // The guest never came: the hotel keeps its share and the nights still to come go back on sale.
+  // The guest never came: the hotel keeps its share and the nights still to come go back on sale. It asks first, because the app cannot undo it.
+  // confirmAction, not Alert.alert: on the web Alert shows nothing, so the tap would do nothing there.
+  async function markNoShow(bookingId: string) {
+    setMarkingNoShow(true);
+    setCheckinError(null);
+    try {
+      await api.markNoShow(bookingId);
+      await qc.invalidateQueries({ queryKey: ['inbox'] });
+      qc.invalidateQueries({ queryKey: ['rooms-chart'] });
+    } catch (e) {
+      setCheckinError(t(checkinErrorKey(e)));
+    } finally {
+      setMarkingNoShow(false);
+    }
+  }
   function noShow(bookingId: string) {
-    Alert.alert(t('partner.no_show_title'), t('partner.no_show_body'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('partner.no_show_button'),
-        style: 'destructive',
-        onPress: async () => {
-          setMarkingNoShow(true);
-          setCheckinError(null);
-          try {
-            await api.markNoShow(bookingId);
-            await qc.invalidateQueries({ queryKey: ['inbox'] });
-            qc.invalidateQueries({ queryKey: ['rooms-chart'] });
-          } catch (e) {
-            setCheckinError(t(checkinErrorKey(e)));
-          } finally {
-            setMarkingNoShow(false);
-          }
-        },
-      },
-    ]);
+    confirmAction({
+      title: t('partner.no_show_title'),
+      body: t('partner.no_show_body'),
+      confirm: t('partner.no_show_button'),
+      cancel: t('common.cancel'),
+      destructive: true,
+      onConfirm: () => void markNoShow(bookingId),
+    });
   }
 
   // For a guest who arrives without the voucher: the receptionist checks them in from the booking. The server decides if it is allowed.

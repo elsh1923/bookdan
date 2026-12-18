@@ -852,7 +852,7 @@ const en = {
     err_name: 'Give the guest\'s name.',
     no_show_button: 'Guest did not arrive',
     no_show_title: 'Mark as a no-show?',
-    no_show_body: 'You keep your share of this booking. The nights still to come go back on sale.',
+    no_show_body: 'This cannot be undone in the app. The nights still to come go back on sale, and you keep your share of this booking.',
     no_show_done: 'Marked as a no-show',
     tab_earnings: 'Earnings',
     earnings_title: 'Earnings',
