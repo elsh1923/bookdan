@@ -239,3 +239,11 @@ button.pc-day:hover{border-color:var(--blue);background:var(--blue-soft);transfo
 .pc-price{font-size:15px;font-weight:700}
 .pc-editor{margin-top:14px;padding:14px 16px;border:1.5px solid var(--blue);border-radius:12px;background:var(--blue-soft)}
 .pc-editor input{background:#fff}
+.small{font-size:13px;margin-top:16px}
+.modes{display:flex;gap:4px;padding:4px;margin:18px 0 0;background:var(--blue-soft);border-radius:12px}
+.modes button{flex:1;background:transparent;color:var(--blue-ink);box-shadow:none;padding:8px 10px;font-weight:600}
+.modes button:hover{transform:none;filter:none;box-shadow:none}
+.modes button[aria-pressed=true]{background:#fff;box-shadow:0 1px 3px rgba(11,25,44,.18)}
+.resend{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.resend button.ghost{padding:7px 9px}
+.resend button:disabled{opacity:.6;cursor:default}

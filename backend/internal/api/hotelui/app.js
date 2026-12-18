@@ -10,8 +10,17 @@
 
   // role is 'owner' when the signed-in person owns at least one hotel here, otherwise 'staff' (a receptionist: bookings and availability only).
   var state = { token: null, refresh: null, contact: '', role: 'staff', hotels: [], hotelId: '' };
-  function store(k, v) { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* private mode */ } }
-  function stored(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  // The session is kept in localStorage, so it survives closing the tab or the browser, until the person signs out or it is ended on the server.
+  function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+  function stored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  // A session an earlier version of this page kept for the tab only (sessionStorage) moves over once, so nobody is signed out by the update.
+  ['hp-token', 'hp-refresh', 'hp-contact', 'hp-hotel'].forEach(function (k) {
+    try {
+      var old = sessionStorage.getItem(k);
+      if (old !== null && localStorage.getItem(k) === null) localStorage.setItem(k, old);
+      sessionStorage.removeItem(k);
+    } catch (e) { /* private mode */ }
+  });
   state.token = stored('hp-token'); state.refresh = stored('hp-refresh'); state.contact = stored('hp-contact') || ''; state.hotelId = stored('hp-hotel') || '';
   var app = document.getElementById('app');
 
@@ -69,6 +78,9 @@
   // ---- server calls. The access token is short-lived: on a 401 it is traded once for a new one with the refresh token.
   var refreshing = null;
   function refreshTokens() {
+    // Another tab of this browser may have renewed the session already (the refresh token changes each time): use its tokens, do not spend the old one.
+    var st = stored('hp-token'), sr = stored('hp-refresh');
+    if (st && sr && sr !== state.refresh) { state.token = st; state.refresh = sr; return Promise.resolve(true); }
     if (!state.refresh) return Promise.resolve(false);
     refreshing = refreshing || fetch(API + '/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App': 'partner', 'X-Device-Id': deviceId() }, body: JSON.stringify({ refresh_token: state.refresh }) })
       .then(function (res) { return res.ok ? res.json() : null; }, function () { return null; })
@@ -105,6 +117,10 @@
       });
     }, function () { throw new Error('No connection to the server'); });
   }
+  // The Sign out button asks first: the session now lasts across visits, so signing out is a real step.
+  function askSignOut() {
+    if (confirm('Sign out of the BookDan Hotel Portal on this device? You will need a code or your password to come back.')) signOut();
+  }
   function signOut() {
     var rt = state.refresh;
     if (rt) fetch(API + '/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App': 'partner', 'X-Device-Id': deviceId() }, body: JSON.stringify({ refresh_token: rt }) }).catch(function () { /* best effort */ });
@@ -132,40 +148,104 @@
     else render();
   }
 
-  // ---- sign in: the same email or phone code as the hotel app
+  // ---- sign in: a code sent to the email or phone, or the password
+  var RESEND_SECONDS = 30; // the server asks for 30 seconds between two codes to the same address
   function loginView(banner) {
     banner = banner || endedNote;
     var box = h('div', { class: 'card login' });
-    var contact = h('input', { type: 'text', placeholder: 'name@example.com or +2519…', autocomplete: 'username' });
-    if (banner && state.contact) contact.value = state.contact;
-    var code = h('input', { type: 'text', inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code', autocomplete: 'one-time-code' });
-    var codeField = h('div', { class: 'field', style: 'display:none' }, h('label', {}, 'Code we sent you'), code);
-    var btn = h('button', { type: 'submit' }, 'Send me a code');
-    var note = h('div', {});
-    var stage = 1;
-    var form = h('form', { onsubmit: function (e) {
-      e.preventDefault(); clear(note); btn.disabled = true;
-      var c = contact.value.trim(), ident = { type: c.indexOf('@') >= 0 ? 'email' : 'phone', value: c };
-      if (stage === 1) {
-        call('POST', '/auth/otp/request', ident).then(function () {
-          stage = 2; btn.disabled = false; codeField.style.display = ''; btn.textContent = 'Sign in'; code.focus();
-          add(note, msg('ok', 'We sent a code to ' + c + '. It is valid for a few minutes.'));
-        }, function (err) { btn.disabled = false; add(note, msg('err', err.message)); });
-      } else {
-        call('POST', '/auth/otp/verify', { type: ident.type, value: ident.value, code: code.value.trim() }).then(function (res) {
-          var before = state.contact; endedNote = null;
-          state.token = res.token; state.refresh = res.refresh_token; state.contact = c;
-          store('hp-token', state.token); store('hp-refresh', state.refresh); store('hp-contact', c);
-          if (reauth) { reauthDone(before); return; }
-          go(location.hash || '#/');
-        }, function (err) { btn.disabled = false; add(note, msg('err', err.message)); });
+    var holder = h('div', {});
+    var mode = 'code', stage = 1, contactVal = (banner && state.contact) ? state.contact : '', sentTo = '', resendAt = 0, timer = null;
+    function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+    function identOf(c) { return { type: c.indexOf('@') >= 0 ? 'email' : 'phone', value: c }; }
+    // Signed in: keep the session, then either close the sign-in box that opened over the page, or go on to the page.
+    function finish(res, c) {
+      var before = state.contact; endedNote = null; stopTimer();
+      state.token = res.token; state.refresh = res.refresh_token; state.contact = c;
+      store('hp-token', state.token); store('hp-refresh', state.refresh); store('hp-contact', c);
+      if (reauth) { reauthDone(before); return; }
+      go(location.hash || '#/');
+    }
+    function modeSwitch() {
+      function tab(m, label) {
+        return h('button', { type: 'button', 'aria-pressed': mode === m ? 'true' : 'false', onclick: function () { if (mode === m) return; mode = m; stage = 1; draw(); } }, label);
       }
-    } }, h('div', { class: 'field' }, h('label', {}, 'Your email or phone'), contact), codeField, note, h('div', { class: 'field' }, btn));
+      return h('div', { class: 'modes', role: 'group', 'aria-label': 'How to sign in' }, tab('code', 'Sign-in code'), tab('password', 'Password'));
+    }
+    // draw builds the form for the current mode and step. first is a message to show at once (for example "We sent a code").
+    function draw(first) {
+      stopTimer(); clear(holder);
+      var note = h('div', {});
+      if (first) add(note, first);
+      var focus = null, form;
+      function fail(btn, err) { btn.disabled = false; clear(note); add(note, msg('err', err.message)); }
+      if (mode === 'password') {
+        var pc = h('input', { type: 'text', placeholder: 'name@example.com or +2519…', autocomplete: 'username', value: contactVal });
+        var pw = h('input', { type: 'password', placeholder: 'Your password', autocomplete: 'current-password' });
+        var pbtn = h('button', { type: 'submit' }, 'Sign in');
+        form = h('form', { onsubmit: function (e) {
+          e.preventDefault(); clear(note);
+          var c = pc.value.trim(); contactVal = c;
+          if (!c || !pw.value) { add(note, msg('err', 'Enter your email or phone, and your password.')); return; }
+          pbtn.disabled = true;
+          var id = identOf(c);
+          call('POST', '/auth/password/login', { type: id.type, value: id.value, password: pw.value }).then(function (res) { finish(res, c); }, function (err) { fail(pbtn, err); });
+        } }, h('div', { class: 'field' }, h('label', {}, 'Your email or phone'), pc), h('div', { class: 'field' }, h('label', {}, 'Password'), pw), note, h('div', { class: 'field' }, pbtn),
+          h('p', { class: 'muted small' }, 'No password yet, or forgotten it? Use a sign-in code instead.'));
+        add(holder, modeSwitch(), form);
+        focus = contactVal ? pw : pc;
+      } else if (stage === 1) {
+        var contact = h('input', { type: 'text', placeholder: 'name@example.com or +2519…', autocomplete: 'username', value: contactVal });
+        var btn = h('button', { type: 'submit' }, 'Send me a code');
+        form = h('form', { onsubmit: function (e) {
+          e.preventDefault(); clear(note);
+          var c = contact.value.trim(); contactVal = c;
+          if (!c) { add(note, msg('err', 'Enter your email or phone.')); return; }
+          btn.disabled = true;
+          call('POST', '/auth/otp/request', identOf(c)).then(function () {
+            stage = 2; sentTo = c; resendAt = Date.now() + RESEND_SECONDS * 1000;
+            draw(msg('ok', 'We sent a code to ' + c + '. It is valid for a few minutes.'));
+          }, function (err) { fail(btn, err); });
+        } }, h('div', { class: 'field' }, h('label', {}, 'Your email or phone'), contact), note, h('div', { class: 'field' }, btn));
+        add(holder, modeSwitch(), form);
+        focus = contact;
+      } else {
+        var code = h('input', { type: 'text', inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code', autocomplete: 'one-time-code' });
+        var vbtn = h('button', { type: 'submit' }, 'Sign in');
+        var resend = h('button', { type: 'button', class: 'ghost' }, 'Resend code');
+        var other = h('button', { type: 'button', class: 'ghost', onclick: function () { stage = 1; draw(); } }, 'Use a different email or phone');
+        function tick(checkAttached) {
+          if (checkAttached && !document.body.contains(box)) { stopTimer(); return; } // the box was replaced (a page change, or signing in): stop counting
+          var left = Math.ceil((resendAt - Date.now()) / 1000);
+          resend.disabled = left > 0;
+          resend.textContent = left > 0 ? 'Resend code in ' + left + 's' : 'Resend code';
+          if (left <= 0) stopTimer();
+        }
+        resend.addEventListener('click', function () {
+          resend.disabled = true; clear(note);
+          call('POST', '/auth/otp/request', identOf(sentTo)).then(function () {
+            resendAt = Date.now() + RESEND_SECONDS * 1000; tick(false); stopTimer(); timer = setInterval(function () { tick(true); }, 1000);
+            add(note, msg('ok', 'We sent a new code to ' + sentTo + '. Use the newest one.'));
+          }, function (err) { tick(false); add(note, msg('err', err.message)); });
+        });
+        form = h('form', { onsubmit: function (e) {
+          e.preventDefault(); clear(note);
+          if (!code.value.trim()) { add(note, msg('err', 'Enter the 6-digit code.')); return; }
+          vbtn.disabled = true;
+          var id = identOf(sentTo);
+          call('POST', '/auth/otp/verify', { type: id.type, value: id.value, code: code.value.trim() }).then(function (res) { finish(res, sentTo); }, function (err) { fail(vbtn, err); });
+        } }, h('div', { class: 'field' }, h('label', {}, 'Code we sent to ' + sentTo), code), note, h('div', { class: 'field' }, vbtn), h('div', { class: 'resend' }, resend, other));
+        add(holder, form);
+        tick(false); if (resendAt > Date.now()) timer = setInterval(function () { tick(true); }, 1000);
+        focus = code;
+      }
+      setTimeout(function () { if (focus && document.body.contains(box)) focus.focus(); }, 0);
+    }
     add(box, h('h1', {}, 'BookDan Hotel Portal'));
     add(box, h('p', { class: 'soft' }, 'Run your hotel: bookings, rooms and prices, availability, photos and your team. Sign in with the email or phone your hotel is registered with.'));
     if (banner) add(box, msg('warn', banner));
-    add(box, form);
-    add(box, h('p', { class: 'muted', style: 'font-size:13px;margin-top:16px' }, 'Not registered yet? Ask BookDan to add your hotel, or apply at /apply.'));
+    add(box, holder);
+    add(box, h('p', { class: 'muted small' }, 'Not registered yet? Ask BookDan to add your hotel, or apply at /apply.'));
+    draw();
     return h('div', {}, box);
   }
 
@@ -197,7 +277,7 @@
     return h('div', { class: 'layout' },
       h('aside', {}, h('div', { class: 'brand' }, h('b', {}, 'BookDan', h('span', {}, 'Hotel Portal'))), switcher, nav,
         h('div', { class: 'who' }, h('div', { class: 'soft' }, state.contact), h('div', {}, h('span', { class: 'chip' }, state.role === 'owner' ? 'Owner' : 'Reception')),
-          h('button', { class: 'ghost', onclick: signOut }, 'Sign out'))),
+          h('button', { class: 'ghost', onclick: askSignOut }, 'Sign out'))),
       h('main', {}, h('h1', {}, title), content));
   }
   function loading() { return h('p', { class: 'muted' }, 'Loading…'); }
@@ -496,7 +576,7 @@
           // A short link (maps.app.goo.gl) holds no position itself: the server opens it and reads where it leads.
           if (/^https:\/\/(maps\.app\.goo\.gl|goo\.gl|(www\.)?google\.[a-z.]+|maps\.google\.com)\//i.test(s)) {
             say('Looking up the link…');
-            call('POST', '/admin/geo/resolve', { url: s }).then(function (r) {
+            call('POST', '/partner/geo/resolve', { url: s }).then(function (r) {
               var found = L.latLng(r.lat, r.lng); set(found); put(found, true); lastPlaced = s; say('Pin placed from your link. Check it is on the right building, and drag it if not.');
             }, function (err) { say(err.message); });
             return;
@@ -1152,6 +1232,16 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
   }
   if (window.MutationObserver) new MutationObserver(labelCells).observe(app, { childList: true, subtree: true });
 
+  // The session is shared by every tab of this browser. Signing out in one tab signs the others out; signing in again in one carries the others on.
+  window.addEventListener('storage', function (e) {
+    if (e.key !== null && e.key !== 'hp-token' && e.key !== 'hp-refresh') return;
+    var t = stored('hp-token'), r = stored('hp-refresh');
+    if (t === state.token && r === state.refresh) return;
+    state.token = t; state.refresh = r; state.contact = stored('hp-contact') || state.contact;
+    if (t && reauth) { reauthDone(state.contact); return; }
+    if (!t && reauth) return;
+    state.hotels = []; render();
+  });
   window.addEventListener('hashchange', render);
   render();
 })();
