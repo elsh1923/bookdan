@@ -38,6 +38,24 @@ func decodeCursor(c string) (at *time.Time, id string, err error) {
 	return &t, parts[1], nil
 }
 
+// pageWindow reads a limit and an offset from the query (names like items_limit and items_offset). An absent limit means def; limit is 1 to max and
+// offset is 0 to maxOffset, anything else is a 400, so a typo is not mistaken for "the first page".
+func pageWindow(r *http.Request, limitName, offsetName string, def, max int) (limit, offset int, err error) {
+	const maxOffset = 100000
+	limit = def
+	if v := r.URL.Query().Get(limitName); v != "" {
+		if limit = atoiDefault(v, -1); limit < 1 || limit > max {
+			return 0, 0, fail(http.StatusBadRequest, httpx.CodeInvalidRequest, limitName+" must be a number from 1 to "+itoa(int64(max)))
+		}
+	}
+	if v := r.URL.Query().Get(offsetName); v != "" {
+		if offset = atoiDefault(v, -1); offset < 0 || offset > maxOffset {
+			return 0, 0, fail(http.StatusBadRequest, httpx.CodeInvalidRequest, offsetName+" must be a number from 0 to "+itoa(int64(maxOffset)))
+		}
+	}
+	return limit, offset, nil
+}
+
 // pageLimit reads ?limit= (1 to max; absent means max).
 func pageLimit(r *http.Request, max int) (int, error) {
 	v := r.URL.Query().Get("limit")

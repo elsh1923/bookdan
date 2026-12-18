@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -133,28 +134,58 @@ type payoutLine struct {
 }
 
 func (s *Server) payoutsOf(ctx context.Context, propertyID string, limit int) ([]payoutLine, error) {
+	out, _, err := s.payoutsPage(ctx, propertyID, limit, 0)
+	return out, err
+}
+
+// payoutsPage is one page of a hotel's payouts, newest first, from offset; more says whether older ones follow. The id breaks a tie between two
+// payouts recorded in the same instant, so a page boundary never repeats or skips one.
+func (s *Server) payoutsPage(ctx context.Context, propertyID string, limit, offset int) (out []payoutLine, more bool, err error) {
 	rows, err := s.pool.Query(ctx, `SELECT id, amount_santim, method, reference, coalesce(note, ''), paid_at FROM hotel_payouts
-		WHERE property_id = $1 ORDER BY paid_at DESC LIMIT $2`, propertyID, limit)
+		WHERE property_id = $1 ORDER BY paid_at DESC, id LIMIT $2 OFFSET $3`, propertyID, limit+1, offset)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
-	out := []payoutLine{}
+	out = []payoutLine{}
 	for rows.Next() {
 		var p payoutLine
 		var at time.Time
 		if err := rows.Scan(&p.ID, &p.Amount, &p.Method, &p.Reference, &p.Note, &at); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		p.PaidAt = at.UTC().Format(time.RFC3339)
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	if len(out) > limit {
+		out, more = out[:limit], true
+	}
+	return out, more, nil
 }
+
+// Earnings page sizes. Without parameters a response is what it always was: the latest 60 bookings and 20 payouts of each hotel (now with a flag that says
+// whether older ones exist). ?items_limit= and ?items_offset= page through the bookings, ?payouts_limit= and ?payouts_offset= through the payouts, and
+// ?property_id= (one of the owner's hotels) answers for that hotel only, so an app asking for the next page does not fetch every hotel again. The totals
+// (ready, upcoming, held, to pay, owes, received) never depend on the page: they are the hotel's whole position.
+const (
+	defaultEarningItems, maxEarningItems     = 60, 200
+	defaultEarningPayouts, maxEarningPayouts = 20, 100
+)
 
 // partnerEarnings shows owners what their hotels have earned and been paid. Receptionists do not see money.
 func (s *Server) partnerEarnings(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
+	itemsLimit, itemsOffset, err := pageWindow(r, "items_limit", "items_offset", defaultEarningItems, maxEarningItems)
+	if err != nil {
+		return err
+	}
+	payoutsLimit, payoutsOffset, err := pageWindow(r, "payouts_limit", "payouts_offset", defaultEarningPayouts, maxEarningPayouts)
+	if err != nil {
+		return err
+	}
 	rows, err := s.pool.Query(ctx, `SELECT property_id FROM property_staff WHERE user_id = $1 AND role = 'owner' ORDER BY created_at`, claimsFrom(r).Sub)
 	if err != nil {
 		return err
@@ -172,6 +203,13 @@ func (s *Server) partnerEarnings(w http.ResponseWriter, r *http.Request) error {
 	if len(ids) == 0 {
 		return fail(http.StatusForbidden, codeForbidden, "Only a hotel owner can see earnings")
 	}
+	// One hotel, when asked for: it must be one this person owns (anything else is simply not found, as for any hotel that is not theirs).
+	if only := r.URL.Query().Get("property_id"); only != "" {
+		if !slices.Contains(ids, only) {
+			return errNotFound
+		}
+		ids = []string{only}
+	}
 	bals, err := s.balances(ctx, s.pool, ids)
 	if err != nil {
 		return err
@@ -180,11 +218,14 @@ func (s *Server) partnerEarnings(w http.ResponseWriter, r *http.Request) error {
 		balance
 		Items   []earningLine `json:"items"`
 		Payouts []payoutLine  `json:"payouts"`
+		// ItemsHasMore and PayoutsHasMore: older bookings or payouts exist beyond this page.
+		ItemsHasMore   bool `json:"items_has_more"`
+		PayoutsHasMore bool `json:"payouts_has_more"`
 	}
 	out := make([]hotelEarnings, 0, len(bals))
 	for _, b := range bals {
 		lr, err := s.pool.Query(ctx, `WITH m AS (`+bookingMoneySQL+`) SELECT id, code, guest_name, check_in, check_out, status, gross, discount, commission, vat, net, ready, held, at_hotel, total_santim
-			FROM m WHERE property_id = $2 ORDER BY check_in DESC, code LIMIT 60`, []string{b.PropertyID}, b.PropertyID)
+			FROM m WHERE property_id = $2 ORDER BY check_in DESC, code, id LIMIT $3 OFFSET $4`, []string{b.PropertyID}, b.PropertyID, itemsLimit+1, itemsOffset)
 		if err != nil {
 			return err
 		}
@@ -204,12 +245,21 @@ func (s *Server) partnerEarnings(w http.ResponseWriter, r *http.Request) error {
 			}
 			items = append(items, l)
 		}
+		if err := lr.Err(); err != nil {
+			lr.Close()
+			return err
+		}
 		lr.Close()
-		pays, err := s.payoutsOf(ctx, b.PropertyID, 20)
+		// One more than the page was asked for, to know whether there is a next page.
+		itemsMore := len(items) > itemsLimit
+		if itemsMore {
+			items = items[:itemsLimit]
+		}
+		pays, paysMore, err := s.payoutsPage(ctx, b.PropertyID, payoutsLimit, payoutsOffset)
 		if err != nil {
 			return err
 		}
-		out = append(out, hotelEarnings{b, items, pays})
+		out = append(out, hotelEarnings{b, items, pays, itemsMore, paysMore})
 	}
 	respond(w, http.StatusOK, struct {
 		httpx.Meta
