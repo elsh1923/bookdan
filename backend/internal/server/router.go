@@ -36,6 +36,7 @@ func New(cfg config.Config, db Pinger, mount func(chi.Router), mountRoot ...func
 	}
 
 	mountLegal(r, cfg)
+	mountHome(r, cfg)
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/healthz", health(cfg))

@@ -138,3 +138,22 @@ func TestGoogleClientIDsAreOptionalButMustBeGoogleOnes(t *testing.T) {
 		t.Errorf("GOOGLE_CLIENT_IDS is split on commas, trimmed, case kept: %q", got)
 	}
 }
+
+// The Search Console token is optional, but a pasted whole tag (or anything else) is a mistake that would silently never verify the site.
+func TestGoogleSiteVerificationIsOptionalButMustBeOnlyTheToken(t *testing.T) {
+	good := safeProduction()
+	good.GoogleSiteVerification = "abcDEF123_-abcDEF123_-abcDEF123_-abcDEF1"
+	if err := good.Validate(); err != nil {
+		t.Fatalf("a token should start: %v", err)
+	}
+	if err := safeProduction().Validate(); err != nil {
+		t.Fatalf("no token is fine: %v", err)
+	}
+	for _, bad := range []string{`<meta name="google-site-verification" content="abcDEF123_-abcDEF123_-abcDEF123_-abcDEF1">`, "short", "has spaces in it abcDEF123_-abcDEF123"} {
+		c := safeProduction()
+		c.GoogleSiteVerification = bad
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "GOOGLE_SITE_VERIFICATION") {
+			t.Errorf("%q should be refused by name, got %v", bad, err)
+		}
+	}
+}

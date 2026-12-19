@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -76,6 +77,8 @@ type Config struct {
 	MinAppVersionGuest   string
 	MinAppVersionPartner string
 	GuestAppURL          string
+	// GoogleSiteVerification is the token Google Search Console gives for the "HTML tag" way of proving you own the website; the home page carries it.
+	GoogleSiteVerification string
 	// GoogleClientIDs are the OAuth client IDs (web, Android, iOS) whose Google ID tokens "Continue with Google" accepts: a token's audience must
 	// be one of them. Empty = Google sign-in is off (the endpoint answers that it is not available); never required, also not in production.
 	GoogleClientIDs []string
@@ -106,52 +109,53 @@ func Load() Config {
 	_ = godotenv.Load() // a missing .env is normal in production
 
 	return Config{
-		Env:                  get("APP_ENV", "development"),
-		HTTPAddr:             httpAddr(),
-		DatabaseURL:          get("DATABASE_URL", ""),
-		DemoMode:             get("DEMO_MODE", "false") == "true",
-		JWTSecret:            get("JWT_SECRET", ""),
-		IDKey:                get("ID_ENCRYPTION_KEY", ""),
-		VoucherSeedB64:       get("VOUCHER_SIGNING_SEED", ""),
-		PublicURL:            strings.TrimRight(get("PUBLIC_URL", "http://localhost:8080"), "/"),
-		OTPProvider:          get("OTP_PROVIDER", "log"),
-		SMSFrom:              get("SMS_FROM", ""),
-		ATUsername:           get("AT_USERNAME", ""),
-		ATAPIKey:             get("AT_API_KEY", ""),
-		ATSandbox:            get("AT_SANDBOX", "false") == "true",
-		TwilioSID:            get("TWILIO_ACCOUNT_SID", ""),
-		TwilioToken:          get("TWILIO_AUTH_TOKEN", ""),
-		EmailProvider:        get("EMAIL_PROVIDER", "log"),
-		BrevoAPIKey:          get("BREVO_API_KEY", ""),
-		SMTPHost:             get("SMTP_HOST", "smtp.gmail.com"),
-		SMTPPort:             get("SMTP_PORT", "587"),
-		SMTPUser:             get("SMTP_USER", ""),
-		SMTPPassword:         get("SMTP_PASSWORD", ""),
-		EmailFrom:            get("EMAIL_FROM", ""),
-		DemoAccountDomains:   splitListDefault(get("DEMO_ACCOUNT_DOMAINS", ""), []string{"bookdan.test", "example.com", "example.org"}),
-		PaymentProvider:      get("PAYMENT_PROVIDER", "dev"),
-		PushProvider:         get("PUSH_PROVIDER", "log"),
-		FCMServiceAccountB64: get("FCM_SERVICE_ACCOUNT_B64", ""),
-		AdminEmails:          splitList(get("ADMIN_EMAILS", "")),
-		SupportEmail:         get("SUPPORT_EMAIL", ""),
-		AlertWebhookURL:      get("ALERT_WEBHOOK_URL", ""),
-		AlertEmails:          splitList(get("ALERT_EMAIL", "")),
-		AdminPassword:        get("ADMIN_PASSWORD", ""),
-		AdminOwners:          get("ADMIN_OWNERS", "false") == "true",
-		PartnerAppURL:        get("PARTNER_APP_URL", ""),
-		AdminRequireMFA:      get("ADMIN_REQUIRE_MFA", "false") == "true",
-		MinAppVersionGuest:   get("MIN_APP_VERSION_GUEST", ""),
-		MinAppVersionPartner: get("MIN_APP_VERSION_PARTNER", ""),
-		GuestAppURL:          get("GUEST_APP_URL", ""),
-		GoogleClientIDs:      splitKeepCase(get("GOOGLE_CLIENT_IDS", "")),
-		IDRetentionDays:      atoi(get("ID_RETENTION_DAYS", "0")),
-		RateReadPerMin:       atoi(get("RATE_LIMIT_READ_PER_MIN", "0")),
-		OTPMaxPerIP:          atoi(get("OTP_MAX_PER_IP", "30")),
-		FXFeedURL:            get("FX_FEED_URL", "https://open.er-api.com/v6/latest/ETB"),
-		RateWritePerMin:      atoi(get("RATE_LIMIT_WRITE_PER_MIN", "0")),
-		PaymentWebhookSecret: get("PAYMENT_WEBHOOK_SECRET", ""),
-		ChapaSecretKey:       get("CHAPA_SECRET_KEY", ""),
-		ChapaWebhookSecret:   get("CHAPA_WEBHOOK_SECRET", ""),
+		Env:                    get("APP_ENV", "development"),
+		HTTPAddr:               httpAddr(),
+		DatabaseURL:            get("DATABASE_URL", ""),
+		DemoMode:               get("DEMO_MODE", "false") == "true",
+		JWTSecret:              get("JWT_SECRET", ""),
+		IDKey:                  get("ID_ENCRYPTION_KEY", ""),
+		VoucherSeedB64:         get("VOUCHER_SIGNING_SEED", ""),
+		PublicURL:              strings.TrimRight(get("PUBLIC_URL", "http://localhost:8080"), "/"),
+		OTPProvider:            get("OTP_PROVIDER", "log"),
+		SMSFrom:                get("SMS_FROM", ""),
+		ATUsername:             get("AT_USERNAME", ""),
+		ATAPIKey:               get("AT_API_KEY", ""),
+		ATSandbox:              get("AT_SANDBOX", "false") == "true",
+		TwilioSID:              get("TWILIO_ACCOUNT_SID", ""),
+		TwilioToken:            get("TWILIO_AUTH_TOKEN", ""),
+		EmailProvider:          get("EMAIL_PROVIDER", "log"),
+		BrevoAPIKey:            get("BREVO_API_KEY", ""),
+		SMTPHost:               get("SMTP_HOST", "smtp.gmail.com"),
+		SMTPPort:               get("SMTP_PORT", "587"),
+		SMTPUser:               get("SMTP_USER", ""),
+		SMTPPassword:           get("SMTP_PASSWORD", ""),
+		EmailFrom:              get("EMAIL_FROM", ""),
+		DemoAccountDomains:     splitListDefault(get("DEMO_ACCOUNT_DOMAINS", ""), []string{"bookdan.test", "example.com", "example.org"}),
+		PaymentProvider:        get("PAYMENT_PROVIDER", "dev"),
+		PushProvider:           get("PUSH_PROVIDER", "log"),
+		FCMServiceAccountB64:   get("FCM_SERVICE_ACCOUNT_B64", ""),
+		AdminEmails:            splitList(get("ADMIN_EMAILS", "")),
+		SupportEmail:           get("SUPPORT_EMAIL", ""),
+		AlertWebhookURL:        get("ALERT_WEBHOOK_URL", ""),
+		AlertEmails:            splitList(get("ALERT_EMAIL", "")),
+		AdminPassword:          get("ADMIN_PASSWORD", ""),
+		AdminOwners:            get("ADMIN_OWNERS", "false") == "true",
+		PartnerAppURL:          get("PARTNER_APP_URL", ""),
+		AdminRequireMFA:        get("ADMIN_REQUIRE_MFA", "false") == "true",
+		MinAppVersionGuest:     get("MIN_APP_VERSION_GUEST", ""),
+		MinAppVersionPartner:   get("MIN_APP_VERSION_PARTNER", ""),
+		GuestAppURL:            get("GUEST_APP_URL", ""),
+		GoogleSiteVerification: get("GOOGLE_SITE_VERIFICATION", ""),
+		GoogleClientIDs:        splitKeepCase(get("GOOGLE_CLIENT_IDS", "")),
+		IDRetentionDays:        atoi(get("ID_RETENTION_DAYS", "0")),
+		RateReadPerMin:         atoi(get("RATE_LIMIT_READ_PER_MIN", "0")),
+		OTPMaxPerIP:            atoi(get("OTP_MAX_PER_IP", "30")),
+		FXFeedURL:              get("FX_FEED_URL", "https://open.er-api.com/v6/latest/ETB"),
+		RateWritePerMin:        atoi(get("RATE_LIMIT_WRITE_PER_MIN", "0")),
+		PaymentWebhookSecret:   get("PAYMENT_WEBHOOK_SECRET", ""),
+		ChapaSecretKey:         get("CHAPA_SECRET_KEY", ""),
+		ChapaWebhookSecret:     get("CHAPA_WEBHOOK_SECRET", ""),
 	}
 }
 
@@ -251,6 +255,9 @@ func (c Config) Validate() error {
 	}
 	if c.PushProvider == "fcm" && c.FCMServiceAccountB64 == "" {
 		problems = append(problems, "FCM_SERVICE_ACCOUNT_B64 is required when PUSH_PROVIDER=fcm")
+	}
+	if t := strings.TrimSpace(c.GoogleSiteVerification); t != "" && !regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`).MatchString(t) {
+		problems = append(problems, "GOOGLE_SITE_VERIFICATION must be only the token from Google Search Console (letters, digits, - and _), not the whole tag")
 	}
 	// A minimum app version blocks older builds behind an update screen, so it needs a working download link, or people are locked out with nowhere to go.
 	if c.MinAppVersionGuest != "" && !isHTTPSURL(c.GuestAppURL) {
