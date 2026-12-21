@@ -1,12 +1,13 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
+import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 import { mockGoogleToken } from '@bookdan/api-client';
 import { isMockApi } from './api';
 
-// Continue with Google, with no extra native module: Google's own sign-in page opens in the in-app browser (expo-web-browser, already in
-// every build) and hands back an ID token, which the server checks with Google. Nothing Google says is trusted on the phone.
+// Continue with Google, with no Google SDK: Google's own sign-in page opens in the in-app browser (expo-web-browser) and hands back an ID
+// token, which the server checks with Google. Nothing Google says is trusted on the phone. The one native part it needs is expo-crypto.
 //
 //   - Web: the ID-token flow, back to this site's /google-auth page (a "Web application" client id).
 //   - Android and iOS: the code flow with PKCE, back to the client's reversed id (com.googleusercontent.apps.…:/oauth2redirect). That scheme
@@ -25,7 +26,18 @@ const clientId =
   : undefined;
 
 type RandomSource = { getRandomValues?: (a: Uint8Array) => Uint8Array };
-const secureRandom = (globalThis as { crypto?: RandomSource }).crypto?.getRandomValues ? (globalThis as { crypto: Required<RandomSource> }).crypto : null;
+
+// A browser has crypto.getRandomValues; a phone does not, so expo-crypto supplies it. It is loaded only when the installed app contains it: an
+// app built before it was added can receive this code in an update, and must hide the button rather than crash on start.
+function findSecureRandom(): ((a: Uint8Array) => void) | null {
+  const web = (globalThis as { crypto?: RandomSource }).crypto;
+  if (web?.getRandomValues) return (a) => void web.getRandomValues!(a);
+  if (!requireOptionalNativeModule('ExpoCrypto')) return null;
+  const Crypto = require('expo-crypto') as typeof import('expo-crypto');
+  return (a) => void Crypto.getRandomValues(a);
+}
+
+const secureRandom = findSecureRandom();
 
 /** Whether this build can offer Continue with Google: always in the demo; otherwise only with a client id and a secure random source. */
 export const googleSignInAvailable = isMockApi || (!!clientId && /\.apps\.googleusercontent\.com$/.test(clientId) && !!secureRandom);
@@ -40,7 +52,7 @@ const b64url = (bytes: Uint8Array) => {
 
 function randomString(bytes = 32): string {
   const a = new Uint8Array(bytes);
-  secureRandom!.getRandomValues!(a);
+  secureRandom!(a);
   return b64url(a);
 }
 
