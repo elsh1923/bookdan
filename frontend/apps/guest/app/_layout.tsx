@@ -10,7 +10,7 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { getLocales } from 'expo-localization';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { i18next, initI18n, pickLanguage } from '@bookdan/i18n';
@@ -22,8 +22,11 @@ import { DisplaySync } from '../src/DisplaySync';
 import { SavedSync } from '../src/SavedSync';
 import { UpdateBanner } from '../src/UpdateBanner';
 import { UpgradeGate } from '../src/UpgradeGate';
-import { LaunchScreen } from '../src/LaunchScreen';
+import { OpeningAnimation } from '../src/OpeningAnimation';
 import { usePrefs } from '../src/store';
+
+// The opening animation plays once per start of the app, not again if this layout is mounted anew.
+let openingPlayed = false;
 
 // A screen that throws while drawing shows this (translated) instead of a blank app, and the error is reported.
 export { CrashScreen as ErrorBoundary } from '../src/CrashScreen';
@@ -50,11 +53,17 @@ function RootLayout() {
     initI18n(effective);
   }, [effective]);
 
-  if (!fontsLoaded || !hydrated) {
-    return <LaunchScreen />;
-  }
+  const [opening, setOpening] = useState(!openingPlayed);
+  const endOpening = useCallback(() => {
+    openingPlayed = true;
+    setOpening(false);
+  }, []);
+  const ready = fontsLoaded && hydrated;
 
+  // The app is drawn underneath as soon as it is ready; the opening animation lies on top until it has played.
   return (
+    <View style={{ flex: 1 }}>
+    {ready && (
     <SafeAreaProvider>
       <DisplayFontContext.Provider value={effective === 'am' ? fonts.bold : fonts.display}>
       <PersistQueryClientProvider
@@ -101,6 +110,9 @@ function RootLayout() {
       </PersistQueryClientProvider>
       </DisplayFontContext.Provider>
     </SafeAreaProvider>
+    )}
+    {opening && <OpeningAnimation ready={ready} onDone={endOpening} />}
+    </View>
   );
 }
 
