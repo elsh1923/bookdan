@@ -125,8 +125,8 @@ export default function Welcome() {
 
           <SafeAreaView edges={['top']} style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <Image source={require('../assets/icon.png')} accessibilityLabel="BookDan" style={{ width: 34, height: 34, borderRadius: 10 }} />
-              <T style={{ fontFamily: fonts.display, fontSize: 23, lineHeight: 28, color: dark.text, letterSpacing: 0.4 }}>BookDan</T>
+              <Image source={require('../assets/icon.png')} accessibilityLabel="BOOKADDIS" style={{ width: 34, height: 34, borderRadius: 10 }} />
+              <T style={{ fontFamily: fonts.display, fontSize: 23, lineHeight: 28, color: dark.text, letterSpacing: 0.4 }}>BOOKADDIS</T>
             </View>
 
             <View style={{ width: 28, height: 2, borderRadius: 1, backgroundColor: colors.primary, marginTop: spacing.lg }} />

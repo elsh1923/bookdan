@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "BookDan",
+    "name": "BOOKADDIS",
     "slug": "bookdan",
     "scheme": "hotelapp",
     "version": "0.3.0",
@@ -42,7 +42,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "BookDan uses your location to show hotels near you."
+          "locationWhenInUsePermission": "BOOKADDIS uses your location to show hotels near you."
         }
       ],
       "@sentry/react-native"

@@ -180,8 +180,8 @@ export default function Home() {
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                <Image source={require('../../assets/icon.png')} accessibilityLabel="BookDan" style={{ width: 36, height: 36, borderRadius: 11 }} />
-                <T variant="h2" color="#FFFFFF">BookDan</T>
+                <Image source={require('../../assets/icon.png')} accessibilityLabel="BOOKADDIS" style={{ width: 36, height: 36, borderRadius: 11 }} />
+                <T variant="h2" color="#FFFFFF">BOOKADDIS</T>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                 <CurrencyChip onDark />
@@ -308,7 +308,7 @@ export default function Home() {
               </ScrollView>
             </View>
 
-            {/* Why BookDan: three short reasons to book here. */}
+            {/* Why BOOKADDIS: three short reasons to book here. */}
             <View style={{ marginTop: spacing.xl }}>
               <SectionHeader title={t('home.why_title')} />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
