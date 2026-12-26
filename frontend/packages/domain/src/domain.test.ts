@@ -237,6 +237,12 @@ test('a cancellation alert opens the booking like a new request does', () => {
   assert.equal(parseBookingAlert({ type: 'booking_cancelled' }), null);
 });
 
+test('every booking message the server sends opens its booking when tapped', () => {
+  for (const status of ['confirmed', 'declined', 'no_response', 'hotel_cancelled', 'needs_relocation', 'arrival_reminder', 'review_request']) {
+    assert.deepEqual(parseBookingUpdate({ type: 'booking_update', booking_id: 'b1', status }), { type: 'booking_update', booking_id: 'b1', status }, status);
+  }
+});
+
 test('only a well-formed booking-update push is accepted', () => {
   assert.deepEqual(parseBookingUpdate({ type: 'booking_update', booking_id: 'b1', status: 'confirmed' }), { type: 'booking_update', booking_id: 'b1', status: 'confirmed' });
   for (const bad of [null, {}, { type: 'booking_update', booking_id: 'b1' }, { type: 'booking_update', booking_id: 'b1', status: 'paid' }, { type: 'new_booking', booking_id: 'b1', status: 'confirmed' }, { type: 'booking_update', booking_id: '', status: 'declined' }]) {

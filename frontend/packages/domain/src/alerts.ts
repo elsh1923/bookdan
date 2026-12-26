@@ -60,16 +60,20 @@ export interface BookingAlertData {
 export interface BookingUpdateData {
   type: 'booking_update';
   booking_id: string;
-  status: 'confirmed' | 'declined' | 'no_response';
+  status: BookingUpdateStatus;
 }
+
+/** What the server says happened. Each opens the booking when the message is tapped (guestMessages in the server). */
+const BOOKING_UPDATE_STATUSES = ['confirmed', 'declined', 'no_response', 'hotel_cancelled', 'needs_relocation', 'arrival_reminder', 'review_request'] as const;
+export type BookingUpdateStatus = (typeof BOOKING_UPDATE_STATUSES)[number];
 
 export function parseBookingUpdate(data: unknown): BookingUpdateData | null {
   const d = data as { type?: unknown; booking_id?: unknown; status?: unknown } | null;
   if (
     d && d.type === 'booking_update' && typeof d.booking_id === 'string' && d.booking_id.length > 0 &&
-    (d.status === 'confirmed' || d.status === 'declined' || d.status === 'no_response')
+    BOOKING_UPDATE_STATUSES.includes(d.status as BookingUpdateStatus)
   ) {
-    return { type: 'booking_update', booking_id: d.booking_id, status: d.status };
+    return { type: 'booking_update', booking_id: d.booking_id, status: d.status as BookingUpdateStatus };
   }
   return null;
 }

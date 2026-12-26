@@ -462,6 +462,8 @@ var guestMessages = map[string][2]string{
 	"no_response":      {"The hotel did not answer in time", "%s did not answer in time. You will get a full refund."},
 	"hotel_cancelled":  {"The hotel cancelled your booking", "%s had to cancel your booking. You are refunded in full."},
 	"needs_relocation": {"Your hotel cannot host you", "%s cannot host you. BOOKADDIS support is finding you another place, or you can cancel for a full refund."},
+	"arrival_reminder": {"You arrive tomorrow", "%s is expecting you tomorrow. Your voucher is in the app."},
+	"review_request":   {"How was your stay?", "Tell other travellers about %s. A short review takes a minute."},
 }
 
 // withoutRefund rewrites the refund promises of an alert for a pay-at-hotel booking, which took no money.
@@ -473,7 +475,7 @@ func withoutRefund(text string) string {
 	).Replace(text)
 }
 
-// notifyGuest tells the guest what the hotel decided. kind is confirmed, declined or no_response.
+// notifyGuest messages the guest about a booking: kind is one of guestMessages.
 func (s *Server) notifyGuest(ctx context.Context, bookingID, kind string) {
 	msg, ok := guestMessages[kind]
 	if !ok {

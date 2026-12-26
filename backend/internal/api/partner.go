@@ -499,6 +499,7 @@ func (s *Server) RunWorkers(ctx context.Context) {
 	for {
 		if s.HoldLease(ctx, "sweeper", leaseTTL) {
 			s.sweep(ctx)
+			s.SendGuestReminders(ctx, s.now())
 			// The daily jobs run when the Addis Ababa date changes, and once when the first server starts that day: whichever server claims the day runs them.
 			if today := s.addisToday(); today != lastDay {
 				lastDay = today

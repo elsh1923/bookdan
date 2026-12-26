@@ -87,7 +87,7 @@ func (g *guestBooking) summary() (text, html string) {
 	return text, `<table style="border-collapse:collapse;font-size:14px">` + html + `</table>`
 }
 
-// emailGuest sends the booking email for kind: requested, confirmed, declined, no_response or cancelled.
+// emailGuest sends the booking email for kind (see the cases below).
 func (s *Server) emailGuest(ctx context.Context, bookingID, kind string) {
 	g, err := s.loadGuestBooking(ctx, bookingID)
 	if err != nil {
@@ -141,6 +141,16 @@ func (s *Server) emailGuest(ctx context.Context, bookingID, kind string) {
 		default:
 			intro = "Your booking was cancelled. It was too late for a refund."
 		}
+	case "arrival_reminder":
+		subject, title = "You arrive at "+g.hotel+" tomorrow", "Your stay starts tomorrow"
+		intro = "Your stay at " + g.hotel + " starts tomorrow. Show your voucher from the BOOKADDIS app at the desk: it also works with no internet."
+		if g.method == "pay_at_hotel" {
+			intro += " You pay " + formatETB(g.total) + " at the hotel."
+		}
+	case "review_request":
+		subject, title = "How was your stay at "+g.hotel+"?", "How was your stay?"
+		intro = "Thank you for staying at " + g.hotel + ". Open the booking " + g.code + " in the BOOKADDIS app to leave a short review: it helps the next traveller choose."
+		text, table = "", "" // the stay is over: the address and the cancellation rule are of no use now
 	default:
 		return
 	}
