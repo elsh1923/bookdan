@@ -734,7 +734,8 @@ func (s *Server) property(w http.ResponseWriter, r *http.Request) error {
 		// Verified: every review comes from a guest whose stay was booked and finished on BOOKADDIS.
 		Verified bool `json:"verified"`
 		// Reply is the hotel's public answer, if it wrote one.
-		Reply *replyOut `json:"reply"`
+		Reply  *replyOut         `json:"reply"`
+		Photos []reviewPhotoLink `json:"photos"`
 	}
 	revRows, err := s.pool.Query(ctx, `SELECT r.id, coalesce(nullif(split_part(gp.full_name, ' ', 1), ''), nullif(u.display_name, ''), 'Guest'), r.rating, r.text, r.created_at, r.hotel_reply, r.hotel_reply_at
 		FROM reviews r JOIN users u ON u.id = r.user_id LEFT JOIN guest_profiles gp ON gp.user_id = r.user_id WHERE r.property_id = $1 AND r.hidden_at IS NULL ORDER BY r.created_at DESC LIMIT 20`, id)
@@ -756,6 +757,20 @@ func (s *Server) property(w http.ResponseWriter, r *http.Request) error {
 			rv.Reply = &replyOut{*reply, pgDate(*replyAt)}
 		}
 		reviews = append(reviews, rv)
+	}
+	if err := revRows.Err(); err != nil {
+		return err
+	}
+	reviewIDs := make([]string, len(reviews))
+	for i := range reviews {
+		reviewIDs[i] = reviews[i].ID
+	}
+	reviewPhotos, err := s.approvedPhotos(ctx, reviewIDs)
+	if err != nil {
+		return err
+	}
+	for i := range reviews {
+		reviews[i].Photos = append([]reviewPhotoLink{}, reviewPhotos[reviews[i].ID]...)
 	}
 
 	summary, err := s.ratingSummary(ctx, id)

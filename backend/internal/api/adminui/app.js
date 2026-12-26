@@ -1737,8 +1737,50 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
   }
 
   // ---- reviews (platform admin): take down an abusive review, bring it back
+  // A guest's review photo. It is fetched with the admin's session, since nobody else may see it before it is approved. A click makes it large.
+  function reviewPicture(id) {
+    var img = h('img', { alt: 'Photo from the guest', class: 'rphoto', title: 'Click to enlarge' });
+    function show(size) {
+      fetch(API + '/admin/review-photos/' + id + '/' + size, { headers: { Authorization: 'Bearer ' + state.token } }).then(function (res) {
+        if (!res.ok) throw new Error();
+        return res.blob();
+      }).then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        img.onload = function () { URL.revokeObjectURL(url); };
+        img.src = url;
+      }).catch(function () { img.alt = 'The photo could not be loaded'; });
+    }
+    img.onclick = function () { show(img.classList.toggle('big') ? 'main' : 'thumb'); };
+    show('thumb');
+    return img;
+  }
+  function decidePhoto(id, approve, next) {
+    return function (ev) {
+      var b = ev.currentTarget; inlineError(b, '');
+      if (!approve && !confirm('Refuse this photo? It is deleted and cannot be brought back.')) return;
+      b.disabled = true;
+      call('POST', '/admin/review-photos/' + id + '/' + (approve ? 'approve' : 'reject')).then(saved(approve ? 'Photo is now shown.' : 'Photo removed.', next), function (e) { b.disabled = false; inlineError(b, e.message); });
+    };
+  }
+
   function reviewsView() {
     var holder = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
+    var waiting = h('div', {});
+    function loadWaiting() {
+      call('GET', '/admin/review-photos').then(function (res) {
+        clear(waiting);
+        if (!res.total) return;
+        var both = function () { loadWaiting(); load(); };
+        var card = h('div', { class: 'card' }, h('h2', {}, 'Photos waiting for your check (' + res.total + ')'),
+          h('p', { class: 'soft' }, 'Approve a photo to show it to everyone. Refuse it if it shows other people’s faces or ID documents, is abusive, or is not about the stay.'));
+        res.photos.forEach(function (p) {
+          add(card, h('div', { class: 'rwait' }, reviewPicture(p.id), h('div', {},
+            h('strong', {}, p.hotel), h('div', { class: 'muted' }, '★'.repeat(p.rating) + ' · ' + p.author + ' · ' + p.booking_code + ' · ' + p.date), h('p', {}, p.text || '(no comment)'),
+            h('div', { class: 'row' }, h('button', { onclick: decidePhoto(p.id, true, both) }, 'Approve'), h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: decidePhoto(p.id, false, both) }, 'Refuse')))));
+        });
+        add(waiting, card);
+      }, function (err) { clear(waiting); add(waiting, msg('err', err.message)); });
+    }
     var status = h('select', {}, h('option', { value: 'visible' }, 'Shown to guests'), h('option', { value: 'hidden' }, 'Hidden'), h('option', { value: 'all' }, 'All'));
     var sort = h('select', {}, h('option', { value: 'latest' }, 'Newest first'), h('option', { value: 'lowest' }, 'Lowest rating first'));
     var words = h('input', { type: 'search', placeholder: 'Words or booking code' });
@@ -1758,6 +1800,10 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
           add(holder, h('div', { class: 'card' },
             h('div', { class: 'row' }, h('strong', {}, v.hotel), ' ', h('span', { class: 'muted' }, '★'.repeat(v.rating) + ' · ' + v.author + ' · ' + v.booking_code + ' · ' + v.date), v.hidden ? h('span', { class: 'chip', style: 'color:var(--bad)' }, 'Hidden') : null),
             h('p', {}, v.text || '(no comment)'),
+            v.photos.length ? h('div', { class: 'rphotos' }, v.photos.map(function (p) {
+              return h('div', {}, reviewPicture(p.id), h('div', { class: 'muted' }, p.status === 'approved' ? 'Shown' : 'Waiting'),
+                p.status === 'approved' ? h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: decidePhoto(p.id, false, load) }, 'Remove photo') : null);
+            })) : null,
             v.reply ? h('p', { class: 'soft' }, 'Hotel reply: ' + v.reply) : null,
             v.hidden ? h('p', { class: 'soft' }, 'Hidden' + (v.hidden_by ? ' by ' + v.hidden_by : '') + ': ' + v.hidden_reason) : null,
             actions));
@@ -1766,8 +1812,9 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     }
     status.onchange = load; sort.onchange = load;
     words.onkeydown = function (e) { if (e.key === 'Enter') load(); };
+    loadWaiting();
     load();
-    return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Reviews'),
+    return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Reviews'), waiting,
       h('p', { class: 'soft' }, 'Hide a review that is abusive, spam or shows private details. A hidden review disappears from the hotel page and its rating, and the hotel can no longer answer it; the guest who wrote it still sees it. Every change is recorded with your reason, and you can show it again.'),
       h('div', { class: 'field' }, status, ' ', sort, ' ', words), holder));
   }

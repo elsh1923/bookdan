@@ -5,7 +5,7 @@ import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Share, View, us
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addDays, cheapestFitting, nightsBetween, roomAmenityKey, roomTooSmall, searchInitial, stickyAction, todayAddis, type Amenity, type RoomOption, type RoomType } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
-import { Animated, Badge, Button, Chip, EmptyState, Reveal, T, colors, radius, spacing, useBounce } from '@bookdan/ui';
+import { Animated, Badge, Button, Chip, EmptyState, PhotoStrip, Reveal, T, colors, radius, spacing, useBounce } from '@bookdan/ui';
 import { Extrapolation, interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { Photo } from '../../src/Photo';
 import { SectionTabs } from '../../src/SectionTabs';
@@ -442,6 +442,7 @@ export default function PropertyScreen() {
                   {rv.verified ? <T variant="label" color={colors.success}>✓ {t('property.verified_stay')}</T> : null}
                 </View>
                 {rv.text ? <T color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{rv.text}</T> : null}
+                <PhotoStrip photos={rv.photos} openLabel={t('review.photo_open')} closeLabel={t('review.photo_close')} />
                 {rv.reply ? (
                   <View style={{ marginTop: spacing.sm, marginLeft: spacing.md, paddingLeft: spacing.md, borderLeftWidth: 3, borderLeftColor: colors.line }}>
                     <T variant="label" color={colors.muted}>{t('review.hotel_reply')} · {rv.reply.date}</T>

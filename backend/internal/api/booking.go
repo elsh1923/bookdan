@@ -429,7 +429,8 @@ const bookingSelect = `
 	       COALESCE((SELECT sum(lp.amount_santim) FROM payments lp WHERE lp.booking_id = b.id AND lp.kind <> 'date_change' AND lp.status IN ('succeeded', 'refunded')), 0)::bigint,
 	       coalesce(b.decline_reason, '') = 'no_response', b.status = 'CANCELLED_REFUNDED' AND b.cancelled_by IS NOT DISTINCT FROM 'hotel',
 	       b.status = 'EXPIRED' AND b.cancelled_at IS NOT NULL,
-	       (SELECT count(*)::int FROM booking_messages m WHERE m.booking_id = b.id AND m.from_hotel AND m.read_at IS NULL)
+	       (SELECT count(*)::int FROM booking_messages m WHERE m.booking_id = b.id AND m.from_hotel AND m.read_at IS NULL),
+	       (SELECT json_agg(json_build_object('id', rp.id, 'status', rp.status) ORDER BY rp.created_at, rp.id) FROM review_photos rp WHERE rp.review_id = rv.id)::text
 	FROM bookings b JOIN properties p ON p.id = b.property_id JOIN room_types rt ON rt.id = b.room_type_id
 	LEFT JOIN reviews rv ON rv.booking_id = b.id LEFT JOIN coupons cp ON cp.id = b.coupon_id`
 
@@ -442,12 +443,13 @@ func (s *Server) scanBooking(row pgx.Row) (bookingOut, error) {
 	var reviewText *string
 	var replyText *string
 	var replyAt *time.Time
+	var reviewPhotos []byte
 	var changes int
 	var origIn, origOut *time.Time
 	if err := row.Scan(&b.ID, &b.Reference, &b.Status, &b.PropertyID, &b.PropertyName, &b.PropertyPhone, &b.Address, &b.RoomName,
 		&in, &out, &b.Guests, &b.Rooms, &b.GuestName, &b.Total, &b.Currency, &b.PaymentMethod, &b.PayAtHotel, &hold, &b.Payment,
 		&paid, &b.RefundSantim, &reviewRating, &reviewText, &replyText, &replyAt, &b.CheckInTime, &b.CheckOutTime,
-		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded, &onlinePaid, &b.NoAnswer, &b.CancelledByHotel, &b.Released, &b.UnreadMessages); err != nil {
+		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded, &onlinePaid, &b.NoAnswer, &b.CancelledByHotel, &b.Released, &b.UnreadMessages, &reviewPhotos); err != nil {
 		return b, err
 	}
 	if !phoneVisible(b.Status) {
@@ -502,7 +504,11 @@ func (s *Server) scanBooking(row pgx.Row) (bookingOut, error) {
 		if reviewText != nil {
 			text = *reviewText
 		}
-		b.Review = &reviewOut{Rating: *reviewRating, Text: text}
+		photos, err := s.ownReviewPhotos(reviewPhotos)
+		if err != nil {
+			return b, err
+		}
+		b.Review = &reviewOut{Rating: *reviewRating, Text: text, Photos: photos}
 		if replyText != nil && replyAt != nil {
 			b.Review.Reply = &replyOut{*replyText, pgDate(*replyAt)}
 		}

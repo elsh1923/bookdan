@@ -257,6 +257,8 @@ export const PartnerReviewSchema = z.object({
   date: z.string(),
   booking_code: z.string(),
   reply: z.object({ text: z.string(), date: z.string() }).nullable(),
+  /** Guests' photos that support has approved. */
+  photos: z.array(z.object({ url: z.string(), thumb: z.string() })).default([]),
 });
 export const PartnerReviewListSchema = z.object({ reviews: z.array(PartnerReviewSchema) });
 export type PartnerReview = z.infer<typeof PartnerReviewSchema>;

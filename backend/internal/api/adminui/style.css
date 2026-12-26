@@ -50,6 +50,10 @@ main>h1,.pagehead h1{margin-bottom:4px}
 .card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:24px;margin-top:18px;box-shadow:var(--shadow)}
 .card>h2:first-child,.card>.row:first-child>h2{margin-bottom:2px}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.rphotos{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0}
+.rphoto{display:block;width:140px;height:140px;object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
+.rphoto.big{width:100%;max-width:640px;height:auto;cursor:zoom-out}
+.rwait{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 .row.between{justify-content:space-between}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
 .tiles{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:18px}

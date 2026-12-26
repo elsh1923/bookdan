@@ -3,7 +3,7 @@
     "name": "BOOKADDIS",
     "slug": "bookdan",
     "scheme": "hotelapp",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -43,6 +43,14 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "BOOKADDIS uses your location to show hotels near you."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "BOOKADDIS needs your photos so you can add them to a review.",
+          "cameraPermission": false,
+          "microphonePermission": false
         }
       ],
       "@sentry/react-native"

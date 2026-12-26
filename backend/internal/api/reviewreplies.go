@@ -28,6 +28,8 @@ type partnerReview struct {
 	Date     string    `json:"date"`
 	Reply    *replyOut `json:"reply"`
 	BookCode string    `json:"booking_code"`
+	// Photos are the ones support approved.
+	Photos []reviewPhotoLink `json:"photos"`
 }
 
 // partnerReviews lists the latest reviews of the owner's hotels, those without a reply first.
@@ -63,6 +65,20 @@ func (s *Server) partnerReviews(w http.ResponseWriter, r *http.Request) error {
 			v.Reply = &replyOut{*reply, pgDate(*replyAt)}
 		}
 		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	ids := make([]string, len(out))
+	for i := range out {
+		ids[i] = out[i].ID
+	}
+	photos, err := s.approvedPhotos(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range out {
+		out[i].Photos = append([]reviewPhotoLink{}, photos[out[i].ID]...)
 	}
 	respond(w, http.StatusOK, struct {
 		httpx.Meta

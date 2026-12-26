@@ -203,6 +203,8 @@ type reviewOut struct {
 	Text   string `json:"text"`
 	// Reply is what the hotel answered, if it did.
 	Reply *replyOut `json:"hotel_reply"`
+	// Photos are the guest's own, with whether each is waiting, shown or not accepted.
+	Photos []myReviewPhoto `json:"photos"`
 }
 
 // submitReview saves a guest's review of a finished stay: only the guest of that booking, only once the check-out date has come,

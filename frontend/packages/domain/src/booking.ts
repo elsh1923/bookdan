@@ -68,6 +68,7 @@ export function pendingChangeLeftMs(b: Pick<Booking, 'server_time'> & { pending_
   return holdRemainingMs(b.pending_date_change.expires_at, b.server_time, elapsedSinceResponseMs);
 }
 
+export const REVIEW_PHOTO_MAX = 3;
 export const CHAT_MAX_LENGTH = 500;
 /** The states after the hotel said yes: the chat with it can be opened (the server says whether it can still be written in). */
 const CHAT_STATUSES = ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NEEDS_RELOCATION', 'DISPUTED'];

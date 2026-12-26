@@ -30,6 +30,7 @@ import {
   type SearchResponse,
   type SupportTicket,
   type Voucher,
+  REVIEW_PHOTO_MAX,
 } from '@bookdan/domain';
 import { createMockAuth, MOCK_OTP } from './mockAuth';
 import { createMockChats } from './mockChat';
@@ -175,6 +176,7 @@ interface SessionInfo {
 export function createMockApi(opts: MockOptions = {}): Api {
   const latency = opts.latencyMs ?? 450;
   const holdLength = opts.holdMs ?? HOLD_MS;
+  const sentPhotos = new Set<string>(); // the pictures themselves are not kept: nobody approves them in the demo
 
   let seq = 0;
   const quotes = new Map<string, Quote & { expires: number }>();
@@ -508,8 +510,23 @@ export function createMockApi(opts: MockOptions = {}): Api {
       await gate();
       const r = owned(id);
       if (!view(r).can_review) throw new ApiError(r.b.review ? 'ALREADY_REVIEWED' : 'REVIEW_NOT_READY', 'This stay cannot be reviewed now');
-      r.b = { ...r.b, review: { rating: review.rating, text: review.text, hotel_reply: null } };
+      r.b = { ...r.b, review: { rating: review.rating, text: review.text, hotel_reply: null, photos: [] } };
       await persist();
+      return view(r);
+    },
+
+    async addReviewPhoto(id, image) {
+      await gate();
+      const r = owned(id);
+      const review = r.b.review;
+      if (!review) throw new ApiError('REVIEW_NOT_READY', 'Write your review first');
+      const key = id + ':' + image;
+      if (!sentPhotos.has(key)) {
+        if (review.photos.length >= REVIEW_PHOTO_MAX) throw new ApiError('PHOTO_LIMIT', 'A review can have at most 3 photos');
+        sentPhotos.add(key);
+        r.b = { ...r.b, review: { ...review, photos: [...review.photos, { id: `rp${sentPhotos.size}`, status: 'pending', url: null, thumb: null }] } };
+        await persist();
+      }
       return view(r);
     },
 

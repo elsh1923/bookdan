@@ -1455,6 +1455,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
           var box = h('div', { class: 'card' });
           add(box, h('div', { class: 'row between' }, h('div', {}, h('strong', {}, r.author), ' ', h('span', { class: 'muted' }, r.hotel + ' · ' + day(r.date))), h('span', { class: 'chip active' }, '★ ' + r.rating + '/5')));
           add(box, h('p', {}, r.text));
+          if (r.photos && r.photos.length) add(box, h('div', { class: 'rphotos' }, r.photos.map(function (p) { return h('a', { href: p.url, target: '_blank', rel: 'noopener' }, h('img', { src: p.thumb, alt: 'Photo from the guest', loading: 'lazy' })); })));
           if (r.reply) {
             var delNote = errNote();
             add(box, h('div', { class: 'reply' }, h('div', { class: 'soft', style: 'font-size:13px' }, 'Your reply · ' + day(r.reply.date)), h('p', {}, r.reply.text),

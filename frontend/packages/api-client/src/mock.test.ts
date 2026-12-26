@@ -291,3 +291,22 @@ test('mock: a guest writes to the hotel only once it has confirmed, and the hote
   const waiting = (await hotel.listBookings()).items.find((x) => x.status === 'PAID_AWAITING_HOTEL')!;
   await fails(hotel.sendChatMessage(waiting.id, 'Hello'), 'CHAT_CLOSED');
 });
+
+test('mock: review photos wait for a check, three at most, the same one once', async (t) => {
+  const api = await signedInGuest('photos');
+  const q = await api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-02', guests: 1, rooms: 1 });
+  const b = await api.createHold({ quote_id: q.id, guest_name: 'Hanna Tesfaye', idempotency_key: 'photo-hold-0001' });
+  await fails(api.addReviewPhoto(b.id, 'one'), 'REVIEW_NOT_READY');
+
+  const { session } = await api.startPayment({ booking_id: b.id, method: 'telebirr' });
+  await api.demo!.completePayment(session!.id, 'success');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 10 * 60_000 }); // the hotel has answered by now
+  await api.submitReview(b.id, { rating: 5, text: 'Lovely' });
+
+  await api.addReviewPhoto(b.id, 'one');
+  assert.equal((await api.addReviewPhoto(b.id, 'one')).review!.photos.length, 1);
+  await api.addReviewPhoto(b.id, 'two');
+  const full = await api.addReviewPhoto(b.id, 'three');
+  assert.deepEqual(full.review!.photos.map((p) => [p.status, p.url]), [['pending', null], ['pending', null], ['pending', null]]);
+  await fails(api.addReviewPhoto(b.id, 'four'), 'PHOTO_LIMIT');
+});

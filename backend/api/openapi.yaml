@@ -180,6 +180,36 @@ paths:
       description: |
         Body: { rating 1-5, text up to 1000 characters }. Errors: REVIEW_NOT_READY (before check-out), ALREADY_REVIEWED. Returns the booking with review.
       responses: { "200": { description: Booking (with the review) } }
+  /bookings/{id}/review/photos:
+    post:
+      summary: Add a photo to your review (at most 3)
+      description: |
+        Body: { image: base64 of a JPEG, PNG or WebP up to 10 MB }. The server stores new JPEG copies (no location data). The photo waits until
+        platform support approves it. Sending the same file again keeps one. Errors: REVIEW_NOT_READY (no review yet), PHOTO_LIMIT, 413 too big.
+        Returns the booking; booking.review.photos is [{ id, status: pending | approved | rejected, url, thumb }] (url and thumb when approved).
+        The hotel page's reviews and /partner/reviews carry photos: [{ url, thumb }], approved only.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses: { "200": { description: Booking (with the review) } }
+  /review-photos/{id}/{size}:
+    get:
+      summary: An approved review photo (public). size is main or thumb
+      responses: { "200": { description: JPEG } }
+  /admin/review-photos:
+    get:
+      summary: Review photos waiting for a decision (super and support admins)
+      responses: { "200": { description: "{ total, photos: [{ id, hotel, author, booking_code, rating, text, date }] }" } }
+  /admin/review-photos/{id}/{size}:
+    get:
+      summary: The picture of a waiting or approved review photo (super and support admins)
+      responses: { "200": { description: JPEG } }
+  /admin/review-photos/{id}/approve:
+    post:
+      summary: Show a waiting review photo to everyone
+      responses: { "200": { description: OK } }
+  /admin/review-photos/{id}/reject:
+    post:
+      summary: Refuse or take down a review photo and delete its picture
+      responses: { "200": { description: OK } }
   /bookings/{id}/voucher:
     get:
       summary: Signed voucher token and PIN (PIN shown once)

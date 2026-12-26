@@ -134,6 +134,8 @@ export const ReviewSchema = z.object({
   date: z.string(),
   /** The review comes from a guest whose stay was booked and finished on BOOKADDIS. */
   verified: z.boolean().default(true),
+  /** Guests' own photos that support has approved. */
+  photos: z.array(z.object({ url: z.string(), thumb: z.string() })).default([]),
   /** The hotel's public answer, if it wrote one. */
   reply: z.object({ text: z.string(), date: z.string() }).nullable().default(null),
 });
@@ -297,7 +299,13 @@ export const BookingSchema = z.object({
   refund_santim: z.number().int().nullable().default(null),
   /** Whether the guest may review this stay now (after check-out), and the review they wrote. */
   can_review: z.boolean().default(false),
-  review: z.object({ rating: z.number().int(), text: z.string(), hotel_reply: z.object({ text: z.string(), date: z.string() }).nullable().default(null) }).nullable().default(null),
+  review: z.object({
+    rating: z.number().int(),
+    text: z.string(),
+    hotel_reply: z.object({ text: z.string(), date: z.string() }).nullable().default(null),
+    /** The guest's own photos: waiting for a check, shown (then with addresses) or not accepted. */
+    photos: z.array(z.object({ id: z.string(), status: z.enum(['pending', 'approved', 'rejected']), url: z.string().nullable(), thumb: z.string().nullable() })).default([]),
+  }).nullable().default(null),
   /** Whether the guest may open a dispute now (once per booking; from the start of the stay to 14 days after check-out), and their dispute, if any. */
   can_dispute: z.boolean().default(false),
   dispute_ticket_id: z.string().nullable().default(null),

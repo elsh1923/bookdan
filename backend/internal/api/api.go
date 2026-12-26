@@ -140,6 +140,7 @@ func (s *Server) Routes(root chi.Router) {
 			r.Post("/bookings/{id}/cancel", s.h(s.cancelBooking))
 			r.Post("/bookings/{id}/release", s.h(s.releaseHold))
 			r.Post("/bookings/{id}/review", s.h(s.submitReview))
+			r.Post("/bookings/{id}/review/photos", s.h(s.addReviewPhoto))
 			r.Post("/bookings/{id}/dispute", s.h(s.raiseDispute))
 			r.Post("/bookings/{id}/change-dates", s.h(s.changeDates))
 			r.Post("/bookings/{id}/change-dates/quote", s.h(s.changeDatesQuote))

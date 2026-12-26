@@ -264,6 +264,11 @@ export interface Api extends AuthApi {
   releaseHold(id: string): Promise<Booking>;
   /** Reviews a finished stay (1 to 5 stars, optional text). Fails with REVIEW_NOT_READY before check-out and ALREADY_REVIEWED. */
   submitReview(id: string, review: ReviewInput): Promise<Booking>;
+  /**
+   * Adds a photo (base64 JPEG, PNG or WebP, up to 10 MB) to the guest's review. It is shown only after support approves it. At most
+   * REVIEW_PHOTO_MAX per review (PHOTO_LIMIT); REVIEW_NOT_READY before the review is written. The same picture twice is kept once.
+   */
+  addReviewPhoto(id: string, image: string): Promise<Booking>;
   /** Signed voucher for a confirmed booking. Fails with VOUCHER_NOT_READY before confirmation. */
   getVoucher(bookingId: string): Promise<Voucher>;
 

@@ -56,7 +56,7 @@ func mountLegal(r chi.Router, cfg config.Config) {
 <li><b>Booking details:</b> your name, nationality and ID or passport number. Hotels in Ethiopia must record this for each guest.</li>
 <li><b>Booking and payment records:</b> which hotel, dates, price and payment status. Card and mobile-money details are handled by our payment partner (Chapa); BOOKADDIS does not see or store them.</li>
 <li><b>Location (only if you allow it):</b> to show hotels near you. We do not track you in the background.</li>
-<li><b>Reviews and messages</b> you write, such as reviews, help requests and messages to a hotel about your booking.</li>
+<li><b>Reviews and messages</b> you write, such as reviews and the photos you add to them, help requests and messages to a hotel about your booking.</li>
 <li><b>Device information:</b> a device identifier and a notification token, so we can keep your sign-in safe and send booking alerts.</li>
 </ul>
 <h2>How we use it</h2>
@@ -100,7 +100,7 @@ func mountLegal(r chi.Router, cfg config.Config) {
 <h2>Your responsibilities</h2>
 <p>Give true details, bring the ID you booked with, follow the hotel's house rules, and do not misuse the app. We may suspend accounts that commit fraud or abuse the service.</p>
 <h2>Reviews</h2>
-<p>Reviews must be honest and about a stay you actually had. We may hide reviews that are abusive or false.</p>
+<p>Reviews must be honest and about a stay you actually had. We may hide reviews that are abusive or false. Photos you add to a review are checked first and then shown to everyone. Only send photos you took yourself, without other people’s faces or identity documents. We may refuse or remove a photo.</p>
 <h2>Our responsibility</h2>
 <p>We work to keep hotel information accurate, but hotels provide the rooms and services. To the extent the law allows, BOOKADDIS is not responsible for what happens during a stay, beyond refunds and help as described above.</p>
 <h2>Changes</h2>
@@ -116,7 +116,7 @@ func mountLegal(r chi.Router, cfg config.Config) {
 <p>Contact ` + contact + ` from the email address or phone number on your account, and ask us to delete it. We will confirm the request and complete it.</p>
 <h2>What is deleted, and what is kept</h2>
 <ul>
-<li><b>Deleted:</b> your saved details, ID number, phone numbers attached to bookings, and the text of your reviews.</li>
+<li><b>Deleted:</b> your saved details, ID number, phone numbers attached to bookings, and the text and photos of your reviews.</li>
 <li><b>Kept:</b> records of past bookings and payments, as the law and the hotels require, for accounting and disputes.</li>
 </ul>
 <p>An account with an unfinished booking can be deleted after that booking is cancelled or the stay is over.</p>

@@ -5,7 +5,7 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
 import type { PartnerReview } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
-import { Button, EmptyState, T, colors, radius, spacing } from '@bookdan/ui';
+import { Button, EmptyState, PhotoStrip, T, colors, radius, spacing } from '@bookdan/ui';
 import { api } from '../src/api';
 import { confirmAction } from '../src/confirm';
 import { HeaderBand } from '../src/HeaderBand';
@@ -70,6 +70,7 @@ function ReviewRow({ review }: { review: PartnerReview }) {
       </View>
       <T variant="label" color={colors.muted}>{review.hotel} · {review.booking_code}</T>
       {review.text ? <T color={colors.inkSoft} style={{ marginTop: spacing.xs }}>{review.text}</T> : null}
+      <PhotoStrip photos={review.photos} openLabel={t('review.photo_open')} closeLabel={t('review.photo_close')} />
       {review.reply && !editing ? (
         <View style={{ marginTop: spacing.md, paddingLeft: spacing.md, borderLeftWidth: 3, borderLeftColor: colors.line }}>
           <T variant="label" color={colors.muted}>{t('partner.reply_yours')} · {shortDate(review.reply.date, months)}</T>

@@ -102,3 +102,14 @@ test('each side reads and writes the chat of a booking on its own route, and a c
   const closed = client(() => json({ error: { code: 'CHAT_CLOSED', message: 'Closed' } }, 409));
   await assert.rejects(closed.sendChatMessage('b1', 'x'), (e: unknown) => e instanceof ApiError && e.code === 'CHAT_CLOSED');
 });
+
+test('a review photo is sent as base64 to the booking’s review', async () => {
+  const sent: { url: string; body: string }[] = [];
+  const answer = (async (url: string, init?: RequestInit) => {
+    sent.push({ url, body: String(init?.body ?? '') });
+    return json({ error: { code: 'PHOTO_LIMIT', message: 'Three at most' } }, 409);
+  }) as unknown as typeof fetch;
+  const api = createHttpApi({ baseUrl: 'https://api.example.test', app: 'guest', deviceId: 'device-12345678', platform: 'web', fetchImpl: answer });
+  await assert.rejects(api.addReviewPhoto('b1', 'aGVsbG8='), (e: unknown) => e instanceof ApiError && e.code === 'PHOTO_LIMIT');
+  assert.deepEqual(sent.map((s) => [new URL(s.url).pathname, s.body]), [['/v1/bookings/b1/review/photos', '{"image":"aGVsbG8="}']]);
+});

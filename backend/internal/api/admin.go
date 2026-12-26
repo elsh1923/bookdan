@@ -296,6 +296,10 @@ func (s *Server) adminRoutes(r chi.Router) {
 		r.With(support).Get("/admin/reviews", s.h(s.adminReviews))
 		r.With(support).Post("/admin/reviews/{id}/hide", s.h(s.adminHideReview))
 		r.With(support).Post("/admin/reviews/{id}/restore", s.h(s.adminRestoreReview))
+		r.With(support).Get("/admin/review-photos", s.h(s.adminReviewPhotos))
+		r.With(support).Get("/admin/review-photos/{id}/{size}", s.h(s.adminReviewPhoto))
+		r.With(support).Post("/admin/review-photos/{id}/approve", s.h(s.adminApproveReviewPhoto))
+		r.With(support).Post("/admin/review-photos/{id}/reject", s.h(s.adminRejectReviewPhoto))
 
 		r.With(finance).Post("/admin/hotels/{id}/business/payout/reveal", s.h(s.adminRevealPayout))
 		r.With(finance).Get("/admin/payouts", s.h(s.adminPayouts))
@@ -309,4 +313,5 @@ func (s *Server) adminRoutes(r chi.Router) {
 		r.With(finance).Post("/admin/rates/refresh", s.h(s.adminRefreshRates))
 	})
 	r.Get("/photos/{id}/{size}", s.h(s.servePhoto))
+	r.Get("/review-photos/{id}/{size}", s.h(s.serveReviewPhoto))
 }

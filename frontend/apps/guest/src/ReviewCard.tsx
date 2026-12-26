@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
-import type { Booking } from '@bookdan/domain';
+import { REVIEW_PHOTO_MAX, type Booking } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
-import { Button, T, colors, radius, spacing } from '@bookdan/ui';
+import { Button, PhotoStrip, T, colors, radius, spacing } from '@bookdan/ui';
 import { api } from './api';
 import { Field } from './Field';
 
@@ -31,8 +33,33 @@ function Stars({ value, onChange }: { value: number; onChange?: (n: number) => v
   );
 }
 
+type Picked = { uri: string; base64: string };
+
+/** The phone's own photo chooser. It gives the pictures as compressed copies, which the server resizes again. */
+async function choosePhotos(room: number): Promise<Picked[]> {
+  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: room > 1, selectionLimit: room, quality: 0.7, base64: true });
+  if (result.canceled) return [];
+  return result.assets.slice(0, room).flatMap((a) => (a.base64 ? [{ uri: a.uri, base64: a.base64 }] : []));
+}
+
+/** Sends the pictures one by one. Whatever fails is reported; the ones that arrived stay. */
+async function sendPhotos(booking: Booking, photos: Picked[]): Promise<{ booking: Booking; failed: boolean }> {
+  let latest = booking;
+  let failed = false;
+  for (const photo of photos) {
+    try {
+      latest = await api.addReviewPhoto(booking.id, photo.base64);
+    } catch {
+      failed = true;
+    }
+  }
+  return { booking: latest, failed };
+}
+
+const TILE = { width: 84, height: 84, borderRadius: radius.md, backgroundColor: colors.line } as const;
+
 /**
- * After the stay: stars and an optional comment, once per booking. The server decides when a review is allowed
+ * After the stay: stars, an optional comment and up to three photos, once per booking. The server decides when a review is allowed
  * (booking.can_review) and keeps the guest's review (booking.review), shown with the first name only.
  */
 const ASPECTS = ['cleanliness', 'location', 'staff', 'value'] as const;
@@ -61,13 +88,49 @@ export function ReviewCard({ booking, onChanged }: { booking: Booking; onChanged
   const [aspects, setAspects] = useState<Record<Aspect, number>>({ cleanliness: 0, location: 0, staff: 0, value: 0 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Picked[]>([]);
+
+  /** Before posting, chosen photos wait here; afterwards they are sent as soon as they are chosen. */
+  async function addPhotos() {
+    const room = REVIEW_PHOTO_MAX - (booking.review?.photos.length ?? picked.length);
+    setError(null);
+    try {
+      const chosen = await choosePhotos(room);
+      if (chosen.length === 0) return;
+      if (!booking.review) {
+        setPicked((now) => [...now, ...chosen].slice(0, REVIEW_PHOTO_MAX));
+        return;
+      }
+      setBusy(true);
+      const sent = await sendPhotos(booking, chosen);
+      onChanged(sent.booking);
+      if (sent.failed) setError(t('review.photos_not_sent'));
+    } catch {
+      setError(t('review.photos_not_sent'));
+    }
+    setBusy(false);
+  }
 
   if (booking.review) {
+    const photos = booking.review.photos;
     return (
       <View style={{ marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface }}>
         <T variant="h3">{t('review.yours')}</T>
         <Stars value={booking.review.rating} />
         {booking.review.text ? <T color={colors.inkSoft}>{booking.review.text}</T> : null}
+        <PhotoStrip photos={photos.flatMap((p) => (p.url && p.thumb ? [{ url: p.url, thumb: p.thumb }] : []))} openLabel={t('review.photo_open')} closeLabel={t('review.photo_close')} />
+        {photos.map((p, i) => (
+          <T key={p.id} variant="small" color={p.status === 'rejected' ? colors.danger : colors.muted} style={{ marginTop: spacing.xs }}>
+            {t('review.photo_label', { number: i + 1 })}: {t(`review.photo_${p.status}`)}
+          </T>
+        ))}
+        {photos.length < REVIEW_PHOTO_MAX ? (
+          <>
+            <T variant="small" color={colors.inkSoft} style={{ marginTop: spacing.md }}>{t('review.photos_public')}</T>
+            <Button variant="secondary" icon="camera-outline" title={t('review.add_photos')} onPress={addPhotos} loading={busy} style={{ marginTop: spacing.sm }} />
+          </>
+        ) : null}
+        {error ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.sm }}>✕ {error}</T> : null}
         {booking.review.hotel_reply ? (
           <View style={{ marginTop: spacing.sm, paddingLeft: spacing.md, borderLeftWidth: 3, borderLeftColor: colors.line }}>
             <T variant="label" color={colors.muted}>{t('review.hotel_reply')}</T>
@@ -83,7 +146,12 @@ export function ReviewCard({ booking, onChanged }: { booking: Booking; onChanged
     setBusy(true);
     setError(null);
     try {
-      onChanged(await api.submitReview(booking.id, { rating, text: text.trim(), ...Object.fromEntries(ASPECTS.filter((a) => aspects[a] > 0).map((a) => [a, aspects[a]])) }));
+      const saved = await api.submitReview(booking.id, { rating, text: text.trim(), ...Object.fromEntries(ASPECTS.filter((a) => aspects[a] > 0).map((a) => [a, aspects[a]])) });
+      const sent = await sendPhotos(saved, picked);
+      setPicked([]);
+      setBusy(false);
+      if (sent.failed) setError(t('review.photos_not_sent'));
+      onChanged(sent.booking);
     } catch (e) {
       setError(
         e instanceof ApiError && e.code === 'NETWORK' ? t('results.offline_body')
@@ -110,6 +178,19 @@ export function ReviewCard({ booking, onChanged }: { booking: Booking; onChanged
         placeholder={t('review.placeholder')}
         style={{ minHeight: 96, textAlignVertical: 'top', paddingTop: spacing.md }}
       />
+      <T variant="small" color={colors.inkSoft}>{t('review.photos_title')}</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm }}>
+        {picked.map((p, i) => (
+          <View key={p.uri}>
+            <Image source={{ uri: p.uri }} style={TILE} contentFit="cover" />
+            <Pressable accessibilityRole="button" accessibilityLabel={t('review.photo_remove')} onPress={() => setPicked((now) => now.filter((_, j) => j !== i))} hitSlop={8} style={{ position: 'absolute', top: 2, right: 2, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.65)' }}>
+              <Ionicons name="close" size={18} color="#fff" />
+            </Pressable>
+          </View>
+        ))}
+      </View>
+      {picked.length < REVIEW_PHOTO_MAX ? <Button variant="secondary" icon="camera-outline" title={t('review.add_photos')} onPress={addPhotos} disabled={busy} style={{ marginTop: spacing.sm }} /> : null}
+      <T variant="label" color={colors.muted} style={{ marginTop: spacing.sm }}>{t('review.photos_public')}</T>
       {error ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.sm }}>✕ {error}</T> : null}
       <Button title={t('review.submit')} icon="send" onPress={submit} loading={busy} disabled={rating === 0} style={{ marginTop: spacing.md }} />
     </View>

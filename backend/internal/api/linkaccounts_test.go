@@ -202,7 +202,7 @@ func TestEveryColumnThatPointsAtAUserIsKnownToTheMerge(t *testing.T) {
 		"saved_properties.user_id", "guest_profiles.user_id", "guest_id_photos.user_id", "idempotency_keys.user_id", "devices.user_id", "refresh_tokens.user_id",
 		// hotel staff and admins: a guest account has none of these, and such accounts are refused
 		"admin_accounts.created_by", "admin_accounts.disabled_by", "admin_accounts.user_id", "admin_recovery_codes.user_id", "audit_log.user_id", "bookings.checked_in_by", "hotel_payouts.paid_by",
-		"hotel_receipts.received_by", "property_photos.uploaded_by", "property_staff.user_id", "reviews.hidden_by", "reviews.hotel_reply_by", "room_blocks.created_by",
+		"hotel_receipts.received_by", "property_photos.uploaded_by", "property_staff.user_id", "review_photos.decided_by", "reviews.hidden_by", "reviews.hotel_reply_by", "room_blocks.created_by",
 		"room_blocks.released_by", "users.suspended_by",
 	} {
 		known[c] = true

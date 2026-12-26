@@ -120,6 +120,10 @@ td strong{font-weight:650}
 .hotel .go{color:var(--muted);font-size:20px;transition:transform .25s var(--ease),color .2s}
 .hotel:hover .go{transform:translateX(5px);color:var(--blue)}
 
+/* ---- guests' review photos */
+.rphotos{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
+.rphotos img{display:block;width:96px;height:96px;object-fit:cover;border-radius:10px;background:var(--fill)}
+
 /* ---- photos */
 .photos{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin-top:14px}
 .photo{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;transition:transform .25s var(--ease),box-shadow .25s var(--ease)}

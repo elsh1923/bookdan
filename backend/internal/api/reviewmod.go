@@ -29,6 +29,8 @@ type adminReview struct {
 	HiddenAt *string `json:"hidden_at"`
 	Reason   *string `json:"hidden_reason"`
 	HiddenBy *string `json:"hidden_by"`
+	// Photos still waiting or approved; a rejected one has no picture left.
+	Photos []myReviewPhoto `json:"photos"`
 }
 
 // adminReviews lists reviews for moderation: ?status=visible (default) | hidden | all, ?hotel=<id>, ?q=<words in the review>, ?sort=latest (default) | lowest.
@@ -51,7 +53,8 @@ func (s *Server) adminReviews(w http.ResponseWriter, r *http.Request) error {
 	}
 	hotel := q.Get("hotel")
 	rows, err := s.pool.Query(r.Context(), `SELECT v.id, p.id, p.name, coalesce(nullif(split_part(gp.full_name, ' ', 1), ''), nullif(u.display_name, ''), 'Guest'), b.code, v.rating, v.text,
-			v.created_at, v.hotel_reply, v.hidden_at, v.hidden_reason, coalesce(a.email, '')
+			v.created_at, v.hotel_reply, v.hidden_at, v.hidden_reason, coalesce(a.email, ''),
+			(SELECT json_agg(json_build_object('id', rp.id, 'status', rp.status) ORDER BY rp.created_at, rp.id) FROM review_photos rp WHERE rp.review_id = v.id AND rp.status <> 'rejected')::text
 		FROM reviews v JOIN properties p ON p.id = v.property_id JOIN users u ON u.id = v.user_id JOIN bookings b ON b.id = v.booking_id
 		LEFT JOIN guest_profiles gp ON gp.user_id = v.user_id LEFT JOIN users a ON a.id = v.hidden_by
 		WHERE ($1 = 'all' OR ($1 = 'hidden') = (v.hidden_at IS NOT NULL))
@@ -68,7 +71,11 @@ func (s *Server) adminReviews(w http.ResponseWriter, r *http.Request) error {
 		var at time.Time
 		var hiddenAt *time.Time
 		var by string
-		if err := rows.Scan(&v.ID, &v.HotelID, &v.Hotel, &v.Author, &v.BookCode, &v.Rating, &v.Text, &at, &v.Reply, &hiddenAt, &v.Reason, &by); err != nil {
+		var photos []byte
+		if err := rows.Scan(&v.ID, &v.HotelID, &v.Hotel, &v.Author, &v.BookCode, &v.Rating, &v.Text, &at, &v.Reply, &hiddenAt, &v.Reason, &by, &photos); err != nil {
+			return err
+		}
+		if v.Photos, err = s.ownReviewPhotos(photos); err != nil {
 			return err
 		}
 		v.Date = pgDate(at)

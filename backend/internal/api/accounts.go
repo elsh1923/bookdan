@@ -53,6 +53,7 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 			{`DELETE FROM saved_properties WHERE user_id = $1`, []any{uid}},
 			{`UPDATE booking_guests g SET id_number_enc = NULL, purged_at = now() FROM bookings b WHERE b.id = g.booking_id AND b.user_id = $1 AND g.purged_at IS NULL`, []any{uid}},
 			{`UPDATE bookings SET guest_phone = NULL, special_requests = NULL WHERE user_id = $1`, []any{uid}},
+			{`DELETE FROM review_photos WHERE review_id IN (SELECT id FROM reviews WHERE user_id = $1)`, []any{uid}},
 			{`UPDATE reviews SET text = '' WHERE user_id = $1`, []any{uid}},
 			// Devices are revoked, not deleted: the append-only audit log refers to them. No phone can be alerted and no session continues.
 			{`UPDATE devices SET revoked_at = coalesce(revoked_at, now()), push_token = NULL WHERE user_id = $1`, []any{uid}},
@@ -111,6 +112,8 @@ type exportReview struct {
 	Rating      int    `json:"rating"`
 	Text        string `json:"text"`
 	CreatedAt   string `json:"created_at"`
+	// Photos the guest added to this review, with the address of the approved ones.
+	Photos []myReviewPhoto `json:"photos"`
 }
 
 // exportAccount returns everything the app holds about the guest, as one JSON document. The full ID number is never included (it is stored
@@ -148,7 +151,9 @@ func (s *Server) exportAccount(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	reviews := []exportReview{}
-	rr, err := s.pool.Query(ctx, `SELECT b.code, v.rating, v.text, v.created_at FROM reviews v JOIN bookings b ON b.id = v.booking_id WHERE v.user_id = $1 ORDER BY v.created_at`, uid)
+	rr, err := s.pool.Query(ctx, `SELECT b.code, v.rating, v.text, v.created_at,
+			(SELECT json_agg(json_build_object('id', rp.id, 'status', rp.status) ORDER BY rp.created_at, rp.id) FROM review_photos rp WHERE rp.review_id = v.id)::text
+		FROM reviews v JOIN bookings b ON b.id = v.booking_id WHERE v.user_id = $1 ORDER BY v.created_at`, uid)
 	if err != nil {
 		return err
 	}
@@ -156,7 +161,11 @@ func (s *Server) exportAccount(w http.ResponseWriter, r *http.Request) error {
 	for rr.Next() {
 		var v exportReview
 		var created time.Time
-		if err := rr.Scan(&v.BookingCode, &v.Rating, &v.Text, &created); err != nil {
+		var photos []byte
+		if err := rr.Scan(&v.BookingCode, &v.Rating, &v.Text, &created, &photos); err != nil {
+			return err
+		}
+		if v.Photos, err = s.ownReviewPhotos(photos); err != nil {
 			return err
 		}
 		v.CreatedAt = created.UTC().Format(time.RFC3339)
