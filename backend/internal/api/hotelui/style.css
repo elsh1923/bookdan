@@ -284,3 +284,10 @@ ul.uploadfail{margin:6px 0 0 18px;padding:0}
   details.desktool>:not(summary){margin-left:18px;margin-right:18px}
   main table:not(.chart):not(.sum) tr.subrow{border:0;padding:0;margin:0 0 12px}
 }
+
+/* The chat with a guest, under its booking's row. */
+.chat{padding:16px 18px;border:1.5px solid var(--line);border-radius:12px;background:#fff;text-align:left}
+.chat h3{margin:0 0 4px}
+.chat .dbody{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
+main .chat textarea{width:100%;max-width:100%;min-height:60px;margin-top:8px}
+main table:not(.chart):not(.sum) td .chat textarea{max-width:100%}

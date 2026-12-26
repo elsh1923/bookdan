@@ -71,6 +71,7 @@ function RootLayout() {
                 <Stack.Protected guard={!!token}>
                   <Stack.Screen name="(tabs)" />
                   <Stack.Screen name="booking/[id]" />
+                  <Stack.Screen name="chat/[id]" />
                   <Stack.Screen name="reviews" />
                   <Stack.Screen name="statements" />
                   <Stack.Screen name="support/index" />

@@ -38,6 +38,7 @@ type adminBookingOut struct {
 	PaidAt       *string `json:"paid_at"`
 	CheckedInAt  *string `json:"checked_in_at"`
 	CreatedAt    string  `json:"created_at"`
+	Messages     int     `json:"messages"` // how many the guest and the hotel wrote
 }
 
 func (s *Server) adminBookings(w http.ResponseWriter, r *http.Request) error {
@@ -82,7 +83,8 @@ func (s *Server) adminBookings(w http.ResponseWriter, r *http.Request) error {
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT b.id, b.code, b.status, p.id, p.name, rt.name, coalesce(nullif(b.guest_name, ''), g.full_name), g.contact, coalesce(b.guest_phone, ''),
 		       g.id_type, g.id_last4, g.purged_at IS NOT NULL, b.check_in, b.check_out, b.guests, b.rooms, b.total_santim, b.currency,
-		       b.payment_method, b.paid_at, b.checked_in_at, b.created_at
+		       b.payment_method, b.paid_at, b.checked_in_at, b.created_at,
+		       (SELECT count(*)::int FROM booking_messages m WHERE m.booking_id = b.id)
 		FROM bookings b JOIN booking_guests g ON g.booking_id = b.id JOIN room_types rt ON rt.id = b.room_type_id JOIN properties p ON p.id = b.property_id
 		WHERE b.status <> 'HELD'
 		  AND ($1::uuid IS NULL OR b.property_id = $1::uuid)
@@ -103,7 +105,7 @@ func (s *Server) adminBookings(w http.ResponseWriter, r *http.Request) error {
 		var in, out, at time.Time
 		var paid, checkedIn *time.Time
 		if err := rows.Scan(&b.ID, &b.Reference, &b.Status, &b.PropertyID, &b.PropertyName, &b.RoomName, &b.GuestName, &b.Contact, &b.GuestPhone,
-			&b.IDType, &b.IDLast4, &b.IDPurged, &in, &out, &b.Guests, &b.Rooms, &b.Total, &b.Currency, &b.PayMethod, &paid, &checkedIn, &at); err != nil {
+			&b.IDType, &b.IDLast4, &b.IDPurged, &in, &out, &b.Guests, &b.Rooms, &b.Total, &b.Currency, &b.PayMethod, &paid, &checkedIn, &at, &b.Messages); err != nil {
 			return err
 		}
 		b.CheckIn, b.CheckOut = pgDate(in), pgDate(out)

@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { useRootNavigationState, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { isReviewAlert, parseBookingAlert, parseSupportAnswer, type AlertFacts } from '@bookdan/domain';
+import { isReviewAlert, parseBookingAlert, parseBookingMessage, parseSupportAnswer, type AlertFacts } from '@bookdan/domain';
 import { api } from './api';
 import { useAuth } from './auth';
 import { getDeviceId } from './device';
@@ -43,6 +43,13 @@ export async function ensureAlertChannel(): Promise<void> {
     lightColor: '#E05A47', // BOOKADDIS terracotta, as in app.json
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
     enableVibrate: true,
+  });
+  // Guests' messages ring like any other message: the loud alarm stays for requests that must be answered.
+  await Notifications.setNotificationChannelAsync('booking_messages', {
+    name: 'Guest messages',
+    description: 'A guest wrote to the hotel about a booking',
+    importance: Notifications.AndroidImportance.HIGH,
+    lightColor: '#E05A47',
   });
 }
 
@@ -151,6 +158,12 @@ export function usePushAlerts(): void {
     if (isReviewAlert(content)) {
       opened.current = id;
       router.push('/reviews');
+      return;
+    }
+    const note = parseBookingMessage(content);
+    if (note) {
+      opened.current = id;
+      router.push({ pathname: '/chat/[id]', params: { id: note.booking_id } });
       return;
     }
     const alert = parseBookingAlert(content);

@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { useRootNavigationState, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { parseBookingUpdate, parseSupportAnswer } from '@bookdan/domain';
+import { parseBookingMessage, parseBookingUpdate, parseSupportAnswer } from '@bookdan/domain';
 import { api } from './api';
 import { useAuth } from './auth';
 import { getDeviceId } from './device';
@@ -36,7 +36,7 @@ async function ensureChannel(): Promise<void> {
   if (!updatesSupported) return;
   await Notifications.setNotificationChannelAsync(UPDATES_CHANNEL, {
     name: 'Booking updates',
-    description: 'When a hotel confirms or declines your room',
+    description: 'When a hotel answers your request or writes to you',
     importance: Notifications.AndroidImportance.HIGH,
     lightColor: '#E3AE3C', // the brand's gold (colors.primary). Android keeps a channel's light colour once created: new installs get this.
   });
@@ -111,6 +111,12 @@ export function usePushUpdates(): void {
     if (answer) {
       opened.current = id;
       router.push({ pathname: '/support/[id]', params: { id: answer.ticket_id } });
+      return;
+    }
+    const note = parseBookingMessage(content);
+    if (note) {
+      opened.current = id;
+      router.push({ pathname: '/chat/[id]', params: { id: note.booking_id } });
       return;
     }
     const update = parseBookingUpdate(content);

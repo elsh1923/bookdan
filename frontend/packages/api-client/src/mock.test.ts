@@ -269,3 +269,25 @@ test('mock: search filters by neighbourhood and by distance from the city centre
   assert.deepEqual(names(near), ['Meskel Square Palace Hotel']);
   assert.equal(all.facets.center['1'], near.items.length);
 });
+
+test('mock: a guest writes to the hotel only once it has confirmed, and the hotel app can answer', async () => {
+  const api = fresh();
+  const me = email('chat');
+  await api.requestOtp(me);
+  api.setToken((await api.verifyOtp(me, MOCK_OTP)).token);
+  await api.saveProfile({ full_name: 'Hanna Tesfaye', nationality: 'ET', id_type: 'national_id', id_number: 'AB1234567' });
+  const q = await api.createQuote({ ...adama, check_in: '2027-03-01', check_out: '2027-03-02', guests: 1, rooms: 1 });
+  const b = await api.createHold({ quote_id: q.id, guest_name: 'Hanna Tesfaye', idempotency_key: 'chat-hold-0001' });
+  await fails(api.sendChatMessage(b.id, 'Hello'), 'CHAT_CLOSED');
+  assert.deepEqual((await api.getChat(b.id)).messages, []);
+
+  const hotel = createMockPartnerApi({ latencyMs: 0 });
+  hotel.setToken((await hotel.verifyOtp(email('owner'), MOCK_OTP)).token);
+  const confirmed = (await hotel.listBookings()).items.find((x) => x.status === 'CONFIRMED')!;
+  await hotel.sendChatMessage(confirmed.id, 'We are expecting you');
+  const chat = await hotel.getChat(confirmed.id);
+  assert.equal(chat.can_send, true);
+  assert.deepEqual(chat.messages.map((m) => [m.from_hotel, m.body]), [[true, 'We are expecting you']]);
+  const waiting = (await hotel.listBookings()).items.find((x) => x.status === 'PAID_AWAITING_HOTEL')!;
+  await fails(hotel.sendChatMessage(waiting.id, 'Hello'), 'CHAT_CLOSED');
+});

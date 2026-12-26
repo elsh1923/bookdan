@@ -4,6 +4,7 @@
   'use strict';
   function createWatch() {
     var known = null; // the ids waiting at the last look; null until the first one
+    var spoke = {}; // unread guest messages per booking at the last look
     return function look(bookings) {
       var waiting = bookings.filter(function (b) { return b.status === 'PAID_AWAITING_HOTEL'; });
       var ids = waiting.map(function (b) { return b.id; });
@@ -11,7 +12,16 @@
       known = ids;
       var fresh = before === null ? [] : waiting.filter(function (b) { return before.indexOf(b.id) < 0; });
       var changed = fresh.length > 0 || (before !== null && before.some(function (id) { return ids.indexOf(id) < 0; }));
-      return { waiting: waiting, fresh: fresh, changed: changed };
+      // Guests' messages: what is unread now, and which bookings have more than at the last look.
+      var unread = 0, messaged = [], now = {};
+      bookings.forEach(function (b) {
+        var n = b.unread_messages || 0;
+        unread += n;
+        now[b.id] = n;
+        if (before !== null && n > (spoke[b.id] || 0)) messaged.push(b);
+      });
+      spoke = now;
+      return { waiting: waiting, fresh: fresh, changed: changed || messaged.length > 0, messaged: messaged, unread: unread };
     };
   }
   // Renews the signed-in session. A refresh token works once, and the server signs everything out when it sees one twice, so the tabs of

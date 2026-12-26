@@ -32,6 +32,7 @@ import {
   type Voucher,
 } from '@bookdan/domain';
 import { createMockAuth, MOCK_OTP } from './mockAuth';
+import { createMockChats } from './mockChat';
 import { SEED } from './seed';
 import { ApiError, type Api, type CreateQuoteParams, type GetPropertyParams, type SearchParams } from './types';
 
@@ -178,6 +179,7 @@ export function createMockApi(opts: MockOptions = {}): Api {
   let seq = 0;
   const quotes = new Map<string, Quote & { expires: number }>();
   const rows = new Map<string, Row>();
+  const chats = createMockChats(false);
   // idempotency: owner + key -> what the first request asked for and the booking it created
   const holdKeys = new Map<string, { quote_id: string; guest_name: string; booking_id: string }>();
   const sessions = new Map<string, SessionInfo>();
@@ -469,6 +471,16 @@ export function createMockApi(opts: MockOptions = {}): Api {
     async cancelDateChange() {
       await gate();
       throw new ApiError('NO_PENDING_CHANGE', 'There is no change of dates waiting for a payment');
+    },
+
+    async getChat(id) {
+      await gate();
+      return chats.read(id, view(owned(id)).status);
+    },
+
+    async sendChatMessage(id, message) {
+      await gate();
+      chats.send(id, view(owned(id)).status, message);
     },
 
     async logHotelCall() {

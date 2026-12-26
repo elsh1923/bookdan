@@ -96,6 +96,7 @@ function RootLayout() {
           <Stack.Screen name="checkout" />
           <Stack.Screen name="booking/[id]" />
           <Stack.Screen name="voucher/[id]" />
+          <Stack.Screen name="chat/[id]" />
           <Stack.Screen name="guest-details" options={{ presentation: 'modal' }} />
           <Stack.Screen name="mock-gateway/[session]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="payment-return" />

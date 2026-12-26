@@ -5,7 +5,7 @@ import { addDays, nightsBetween, holdRemainingMs } from './dates.ts';
 import { isoToEthiopian } from './ethiopianCalendar.ts';
 import { convertEtb, etb, formatMoney } from './money.ts';
 import { b64urlDecode, b64urlEncode, decodeVoucherPayload, encodeVoucherToken, newIdempotencyKey } from './voucher.ts';
-import { DateChangeQuoteSchema, MyIdentitiesSchema, QuoteSchema, SearchResponseSchema, VoucherSchema } from './schemas.ts';
+import { ChatSchema, DateChangeQuoteSchema, MyIdentitiesSchema, QuoteSchema, SearchResponseSchema, VoucherSchema } from './schemas.ts';
 import { quoteLines } from './pricing.ts';
 import { OTP_COOLDOWN_MS, passwordProblem, resendSentAt, resendWaitSeconds, retryAfterSeconds, safeNext } from './auth.ts';
 import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisplayCurrency } from './currencies.ts';
@@ -13,9 +13,9 @@ import { normalizeEmail } from './identity.ts';
 import { isOlderVersion, parseVersion } from './version.ts';
 import { mergeSaved } from './saved.ts';
 import { CHART_PAGE_DAYS, EARNINGS_ITEMS_CAP, EARNINGS_PAYOUTS_CAP, STATEMENT_MONTHS, csvCell, earningsHasMore, statementFileName, statementMonths, statementToCsv, MAX_BLOCK_NIGHTS, MAX_CHART_DAYS, PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, INBOX_FILTERS, canMarkNoShow, canPageChart, chartChunks, chartPageFrom, minFreeRooms, nightsFromText, isAwaitingAnswer, noShowFromLabel, noShowOpensAtMs, matchesInboxFilter, matchesInboxSearch, needsAttention, sortInbox, statusBadge } from './partner.ts';
-import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
+import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingMessage, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
 import { BookingGuestSchema, dialLink, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
-import { bookingTabIndicator, heldTimeLeftMs, isPaymentInFlight, isStillChanging, pendingChangeLeftMs, shouldResumeOnLaunch } from './booking.ts';
+import { bookingTabIndicator, hasChat, heldTimeLeftMs, isPaymentInFlight, isStillChanging, pendingChangeLeftMs, shouldResumeOnLaunch } from './booking.ts';
 import { formatCountdown, nightRuns, normalizeEthiopianPhone, priceStay, quoteNightPrices, roomCharge } from './pricing.ts';
 import { enqueueCheckin, judgeVoucher, settleQueue, verifyVoucherToken } from './offlineCheckin.ts';
 import { amenitiesFromParam, rankForHome } from './homeRank.ts';
@@ -1139,4 +1139,23 @@ test('search results with an unknown property type or facility are still read', 
   assert.deepEqual(r.items[0]!.amenities, ['wifi']);
   assert.equal(typeof en.type.other, 'string');
   assert.equal(typeof am.type.other, 'string');
+});
+
+// ---- the chat between a guest and a hotel
+
+test('a chat from the server is read, and a message push opens it', () => {
+  const chat = ChatSchema.parse({ server_time: '2026-12-26T00:00:00Z', can_send: true, messages: [{ from_hotel: false, body: 'ሰላም', created_at: '2026-12-26T00:00:00Z' }] });
+  assert.equal(chat.messages[0]!.body, 'ሰላም');
+  assert.equal(chat.can_send, true);
+
+  assert.deepEqual(parseBookingMessage({ type: 'booking_message', booking_id: 'b1', channel: 'booking_updates' }), { type: 'booking_message', booking_id: 'b1' });
+  for (const bad of [null, {}, { type: 'booking_message' }, { type: 'booking_message', booking_id: '' }, { type: 'booking_update', booking_id: 'b1' }]) {
+    assert.equal(parseBookingMessage(bad), null, JSON.stringify(bad));
+  }
+});
+
+test('the chat button shows once a hotel has accepted, and whenever something is unread', () => {
+  for (const status of ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NEEDS_RELOCATION', 'DISPUTED']) assert.equal(hasChat({ status, unread_messages: 0 }), true, status);
+  for (const status of ['HELD', 'PAID_AWAITING_HOTEL', 'DECLINED_REFUNDED', 'EXPIRED', 'CANCELLED_REFUNDED']) assert.equal(hasChat({ status, unread_messages: 0 }), false, status);
+  assert.equal(hasChat({ status: 'CANCELLED_REFUNDED', unread_messages: 2 }), true);
 });

@@ -333,8 +333,19 @@ export const BookingSchema = z.object({
   special_requests: z.string().nullable().default(null),
   booked_for_other: z.boolean().default(false),
   guest_phone: z.string().nullable().default(null),
+  /** Messages from the hotel that the guest has not opened. */
+  unread_messages: z.number().int().default(0),
   server_time: z.string(),
 });
+
+/** The chat of one booking between the guest and the hotel, oldest first. can_send is false before the hotel accepts and after it closes. */
+export const ChatSchema = z.object({
+  can_send: z.boolean(),
+  messages: z.array(z.object({ from_hotel: z.boolean(), body: z.string(), created_at: z.string() })),
+  server_time: z.string(),
+});
+export type Chat = z.infer<typeof ChatSchema>;
+export type ChatMessage = Chat['messages'][number];
 
 /** The optional sub-ratings a guest can give with their stars. */
 export interface ReviewInput {

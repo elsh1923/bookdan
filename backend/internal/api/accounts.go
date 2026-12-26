@@ -60,6 +60,8 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 			// Support conversations: the words are the guest's own, so they go; the emptied tickets stay, closed.
 			{`UPDATE support_messages SET body = '' WHERE ticket_id IN (SELECT id FROM support_tickets WHERE user_id = $1) AND NOT from_staff`, []any{uid}},
 			{`UPDATE support_tickets SET subject = '[deleted]', status = 'closed', closed_at = coalesce(closed_at, now()), closed_by = coalesce(closed_by, 'account deleted') WHERE user_id = $1`, []any{uid}},
+			// The guest's side of their chats with hotels; what the hotel wrote stays.
+			{`UPDATE booking_messages SET body = $2 WHERE NOT from_hotel AND booking_id IN (SELECT id FROM bookings WHERE user_id = $1)`, []any{uid, deletedWords}},
 			{`DELETE FROM otp_challenges WHERE identifier IN (coalesce($1, ''), coalesce($2, ''))`, []any{email, phone}},
 			{`DELETE FROM idempotency_keys WHERE user_id = $1`, []any{uid}},
 			// Closed, and the address freed. The placeholder keeps the row valid (an account needs an email or a phone).
@@ -95,6 +97,13 @@ type exportBooking struct {
 	PaymentMethod   *string `json:"payment_method"`
 	SpecialRequests *string `json:"special_requests"`
 	CreatedAt       string  `json:"created_at"`
+}
+
+type exportMessage struct {
+	BookingCode string `json:"booking_code"`
+	FromHotel   bool   `json:"from_hotel"`
+	Body        string `json:"body"`
+	CreatedAt   string `json:"created_at"`
 }
 
 type exportReview struct {
@@ -153,6 +162,25 @@ func (s *Server) exportAccount(w http.ResponseWriter, r *http.Request) error {
 		v.CreatedAt = created.UTC().Format(time.RFC3339)
 		reviews = append(reviews, v)
 	}
+	chats := []exportMessage{}
+	mr, err := s.pool.Query(ctx, `SELECT b.code, m.from_hotel, m.body, m.created_at FROM booking_messages m JOIN bookings b ON b.id = m.booking_id
+		WHERE b.user_id = $1 ORDER BY m.id`, uid)
+	if err != nil {
+		return err
+	}
+	defer mr.Close()
+	for mr.Next() {
+		var m exportMessage
+		var created time.Time
+		if err := mr.Scan(&m.BookingCode, &m.FromHotel, &m.Body, &created); err != nil {
+			return err
+		}
+		m.CreatedAt = created.UTC().Format(time.RFC3339)
+		chats = append(chats, m)
+	}
+	if err := mr.Err(); err != nil {
+		return err
+	}
 	saved, err := s.savedList(r, uid, nil)
 	if err != nil {
 		return err
@@ -166,6 +194,7 @@ func (s *Server) exportAccount(w http.ResponseWriter, r *http.Request) error {
 		Bookings   []exportBooking `json:"bookings"`
 		Reviews    []exportReview  `json:"reviews"`
 		Saved      []savedOut      `json:"saved_hotels"`
-	}{httpx.NowMeta(), time.Now().UTC().Format(time.RFC3339), email, phone, profile, bookings, reviews, saved})
+		Messages   []exportMessage `json:"hotel_messages"`
+	}{httpx.NowMeta(), time.Now().UTC().Format(time.RFC3339), email, phone, profile, bookings, reviews, saved, chats})
 	return rr.Err()
 }

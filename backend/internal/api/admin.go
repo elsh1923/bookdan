@@ -241,6 +241,7 @@ func (s *Server) adminRoutes(r chi.Router) {
 		r.Get("/admin/hotels/{id}", s.h(s.adminGetHotel))
 		r.Post("/admin/geo/resolve", s.h(s.adminResolveMapLink))
 		r.With(s.allow("support", "finance")).Get("/admin/bookings", s.h(s.adminBookings))
+		r.With(s.allow("support")).Get("/admin/bookings/{id}/messages", s.h(s.adminChat))
 		r.Get("/admin/coupons", s.h(s.adminCoupons))
 		r.Get("/admin/analytics", s.h(s.adminAnalytics))
 		r.Get("/admin/calls", s.h(s.adminCalls))

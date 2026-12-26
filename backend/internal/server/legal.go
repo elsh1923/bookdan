@@ -56,14 +56,14 @@ func mountLegal(r chi.Router, cfg config.Config) {
 <li><b>Booking details:</b> your name, nationality and ID or passport number. Hotels in Ethiopia must record this for each guest.</li>
 <li><b>Booking and payment records:</b> which hotel, dates, price and payment status. Card and mobile-money details are handled by our payment partner (Chapa); BOOKADDIS does not see or store them.</li>
 <li><b>Location (only if you allow it):</b> to show hotels near you. We do not track you in the background.</li>
-<li><b>Reviews and messages</b> you write, such as reviews and help requests.</li>
+<li><b>Reviews and messages</b> you write, such as reviews, help requests and messages to a hotel about your booking.</li>
 <li><b>Device information:</b> a device identifier and a notification token, so we can keep your sign-in safe and send booking alerts.</li>
 </ul>
 <h2>How we use it</h2>
 <p>To make and manage your bookings, take payment and refunds, send booking messages, keep the service safe, prevent fraud, and answer help requests. We do not sell your personal data and we do not show advertising.</p>
 <h2>Who sees it</h2>
 <ul>
-<li><b>The hotel you book</b> sees your name, contact details and ID, only after you request a room there.</li>
+<li><b>The hotel you book</b> sees your name, contact details and ID, only after you request a room there, and the messages you send it. Our support team can read those messages if there is a complaint.</li>
 <li><b>Our payment partner</b> (Chapa) processes your payment.</li>
 <li><b>Service providers</b> that send our messages and host our systems.</li>
 <li><b>Authorities</b>, when the law requires it.</li>

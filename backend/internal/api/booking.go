@@ -400,6 +400,8 @@ type bookingOut struct {
 	CheckOutTime string `json:"check_out_time"`
 	// Timeline lists what happened to the booking and when (only on the single-booking view).
 	Timeline []timelineEvent `json:"timeline,omitempty"`
+	// UnreadMessages is how many messages from the hotel the guest has not opened.
+	UnreadMessages int `json:"unread_messages"`
 	// The room option booked (meal room_only or breakfast; refundable false = no refund once confirmed) and the coupon, if any.
 	Meal           string  `json:"meal"`
 	Refundable     bool    `json:"refundable"`
@@ -426,7 +428,8 @@ const bookingSelect = `
 	       COALESCE((SELECT sum(r.amount_santim) FROM partial_refunds r WHERE r.booking_id = b.id), 0)::bigint,
 	       COALESCE((SELECT sum(lp.amount_santim) FROM payments lp WHERE lp.booking_id = b.id AND lp.kind <> 'date_change' AND lp.status IN ('succeeded', 'refunded')), 0)::bigint,
 	       coalesce(b.decline_reason, '') = 'no_response', b.status = 'CANCELLED_REFUNDED' AND b.cancelled_by IS NOT DISTINCT FROM 'hotel',
-	       b.status = 'EXPIRED' AND b.cancelled_at IS NOT NULL
+	       b.status = 'EXPIRED' AND b.cancelled_at IS NOT NULL,
+	       (SELECT count(*)::int FROM booking_messages m WHERE m.booking_id = b.id AND m.from_hotel AND m.read_at IS NULL)
 	FROM bookings b JOIN properties p ON p.id = b.property_id JOIN room_types rt ON rt.id = b.room_type_id
 	LEFT JOIN reviews rv ON rv.booking_id = b.id LEFT JOIN coupons cp ON cp.id = b.coupon_id`
 
@@ -444,7 +447,7 @@ func (s *Server) scanBooking(row pgx.Row) (bookingOut, error) {
 	if err := row.Scan(&b.ID, &b.Reference, &b.Status, &b.PropertyID, &b.PropertyName, &b.PropertyPhone, &b.Address, &b.RoomName,
 		&in, &out, &b.Guests, &b.Rooms, &b.GuestName, &b.Total, &b.Currency, &b.PaymentMethod, &b.PayAtHotel, &hold, &b.Payment,
 		&paid, &b.RefundSantim, &reviewRating, &reviewText, &replyText, &replyAt, &b.CheckInTime, &b.CheckOutTime,
-		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded, &onlinePaid, &b.NoAnswer, &b.CancelledByHotel, &b.Released); err != nil {
+		&b.Meal, &b.Refundable, &b.CouponCode, &b.DiscountSantim, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &b.DisputeTicketID, &changes, &origIn, &origOut, &b.PartiallyRefunded, &onlinePaid, &b.NoAnswer, &b.CancelledByHotel, &b.Released, &b.UnreadMessages); err != nil {
 		return b, err
 	}
 	if !phoneVisible(b.Status) {

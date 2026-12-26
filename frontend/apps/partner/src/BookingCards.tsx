@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
-import { formatCountdown, maskId, needsAttention, statusBadge, type PartnerBooking } from '@bookdan/domain';
+import { formatCountdown, hasChat, maskId, needsAttention, statusBadge, type PartnerBooking } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Badge, Button, Pop, PressableScale, Pulse, T, colors, fonts, radius, shadow, spacing } from '@bookdan/ui';
 import { URGENT_MS, useRemaining } from './Countdown';
@@ -138,6 +139,7 @@ export function AwaitingCard({ b, receivedAt, busy, error, onAccept, onDecline, 
 /** A booking that is already answered (or answered for us when the time ran out). */
 export function BookingRow({ b, onOpen, note }: { b: PartnerBooking; onOpen?: () => void; /** Why the last answer from this phone did not count. */ note?: string | null }) {
   const { t } = useTranslation();
+  const router = useRouter();
   const badge = statusBadge(b.status);
   const urgent = b.status === 'NEEDS_RELOCATION';
   const loud = needsAttention(b.status); // a dispute or a guest who needs a new hotel: coloured edge and a line saying what to do
@@ -156,6 +158,15 @@ export function BookingRow({ b, onOpen, note }: { b: PartnerBooking; onOpen?: ()
       {unpaid && b.status === 'CONFIRMED' ? <T variant="h3" color={colors.primaryInk} style={{ marginTop: spacing.xs }}>{t('partner.pay_at_hotel_collect', { amount: price(b.balance_due_santim, b.currency) })}</T> : null}
       {note ? <T variant="small" color={colors.danger} style={{ marginTop: spacing.xs }}>✕ {note}</T> : null}
       <GuestLine b={b} onOpen={onOpen} />
+      {hasChat(b) ? (
+        <Button
+          variant="secondary"
+          icon="chatbubble-ellipses-outline"
+          title={b.unread_messages > 0 ? `${t('chat.message_guest')} · ${t('chat.new_count', { count: b.unread_messages })}` : t('chat.message_guest')}
+          onPress={() => router.push({ pathname: '/chat/[id]', params: { id: b.id } })}
+          style={{ marginTop: spacing.sm }}
+        />
+      ) : null}
     </View>
   );
 }

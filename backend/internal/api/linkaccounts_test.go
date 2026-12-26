@@ -198,7 +198,7 @@ func TestEveryColumnThatPointsAtAUserIsKnownToTheMerge(t *testing.T) {
 	known := map[string]bool{}
 	for _, c := range []string{
 		// moved or merged for a guest
-		"bookings.user_id", "quotes.user_id", "coupon_redemptions.user_id", "hotel_calls.user_id", "reviews.user_id", "support_tickets.user_id",
+		"booking_messages.sender_id", "bookings.user_id", "quotes.user_id", "coupon_redemptions.user_id", "hotel_calls.user_id", "reviews.user_id", "support_tickets.user_id",
 		"saved_properties.user_id", "guest_profiles.user_id", "guest_id_photos.user_id", "idempotency_keys.user_id", "devices.user_id", "refresh_tokens.user_id",
 		// hotel staff and admins: a guest account has none of these, and such accounts are refused
 		"admin_accounts.created_by", "admin_accounts.disabled_by", "admin_accounts.user_id", "admin_recovery_codes.user_id", "audit_log.user_id", "bookings.checked_in_by", "hotel_payouts.paid_by",

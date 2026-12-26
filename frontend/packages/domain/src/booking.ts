@@ -67,3 +67,11 @@ export function pendingChangeLeftMs(b: Pick<Booking, 'server_time'> & { pending_
   if (!b.pending_date_change) return null;
   return holdRemainingMs(b.pending_date_change.expires_at, b.server_time, elapsedSinceResponseMs);
 }
+
+export const CHAT_MAX_LENGTH = 500;
+/** The states after the hotel said yes: the chat with it can be opened (the server says whether it can still be written in). */
+const CHAT_STATUSES = ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NEEDS_RELOCATION', 'DISPUTED'];
+
+export function hasChat(b: { status: string; unread_messages: number }): boolean {
+  return CHAT_STATUSES.includes(b.status) || b.unread_messages > 0;
+}

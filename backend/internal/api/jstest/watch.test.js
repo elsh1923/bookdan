@@ -66,3 +66,17 @@ test('a renewal the server refuses says so, and the next one asks again', async 
   assert.equal(await renew(), false);
   assert.equal(asked, 2);
 });
+
+test('a guest\'s new message is noticed once, and the unread ones are counted', () => {
+  const look = createWatch();
+  const first = look([{ id: 'a', status: 'CONFIRMED', unread_messages: 1 }]);
+  assert.deepEqual(first.messaged, []); // already there when the page opened: the count says so, nothing rings
+  assert.equal(first.unread, 1);
+  const more = look([{ id: 'a', status: 'CONFIRMED', unread_messages: 2 }, { id: 'b', status: 'CHECKED_IN', unread_messages: 1 }]);
+  assert.deepEqual(ids(more.messaged), ['a', 'b']);
+  assert.equal(more.unread, 3);
+  assert.equal(more.changed, true);
+  const read = look([{ id: 'a', status: 'CONFIRMED', unread_messages: 0 }, { id: 'b', status: 'CHECKED_IN', unread_messages: 1 }]);
+  assert.deepEqual(read.messaged, []);
+  assert.equal(read.unread, 1);
+});

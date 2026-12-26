@@ -463,6 +463,58 @@
     return box;
   }
 
+  // ---- the chat with a guest about a booking. It opens under the booking's row and asks for new messages while it is open. Sentences
+  // are only ever set as text (never as HTML), so what a guest types cannot run on this page.
+  var CHAT_STATES = ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NEEDS_RELOCATION', 'DISPUTED'];
+  function hasChat(b) { return CHAT_STATES.indexOf(b.status) >= 0 || b.unread_messages > 0; }
+  var QUICK_REPLIES = ['We are expecting you.', 'What time will you arrive?', 'Please call the hotel.'];
+  function chatPanel(b) {
+    var path = '/partner/bookings/' + b.id + '/messages';
+    var lines = h('div', {}), form = h('div', {}), problem = h('div', {});
+    var box = h('div', { class: 'chat' }, h('h3', {}, 'Messages with ' + (b.guest_name || 'the guest')),
+      h('p', { class: 'soft' }, 'BOOKADDIS can read this chat if there is a complaint. Never write a password or card number.'), lines, problem, form);
+    var shown = -1, open = null;
+    function paint(res) {
+      clear(problem);
+      if (res.messages.length !== shown) {
+        shown = res.messages.length;
+        clear(lines);
+        if (!shown) add(lines, h('p', { class: 'muted' }, 'No messages yet.'));
+        res.messages.forEach(function (m) {
+          add(lines, h('div', { class: 'bubble ' + (m.from_hotel ? 'me' : 'them') },
+            h('div', { class: 'muted', style: 'font-size:12px' }, (m.from_hotel ? 'Hotel' : 'Guest') + ' · ' + new Date(m.created_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })),
+            h('div', { class: 'dbody' }, m.body)));
+        });
+      }
+      // The box to write in is built only when the chat opens or closes, so a half-written message is never wiped.
+      if (open !== res.can_send) { open = res.can_send; paintForm(); }
+    }
+    function paintForm() {
+      clear(form);
+      if (!open) { add(form, h('p', { class: 'muted' }, 'Messages can no longer be sent for this booking.')); return; }
+      var text = h('textarea', { maxlength: '500', rows: '2', placeholder: 'Write to the guest', 'aria-label': 'Your message' });
+      var out = h('div', {}), send = h('button', { type: 'button' }, 'Send');
+      send.addEventListener('click', function () {
+        var message = text.value.trim();
+        if (!message) return;
+        clear(out); send.disabled = true;
+        call('POST', path, { message: message }).then(function () { text.value = ''; send.disabled = false; load(); }, function (err) { send.disabled = false; add(out, msg('err', err.message)); });
+      });
+      add(form, h('div', { class: 'actions' }, QUICK_REPLIES.map(function (q) {
+        return h('button', { type: 'button', class: 'secondary', onclick: function () { text.value = q; text.focus(); } }, q);
+      })), text, h('div', { class: 'row', style: 'margin-top:8px' }, send), out);
+    }
+    function load() {
+      call('GET', path).then(paint, function (err) { clear(problem); add(problem, msg('err', 'Could not load the messages: ' + err.message)); });
+    }
+    load();
+    var timer = setInterval(function () {
+      if (!box.isConnected) { clearInterval(timer); return; }
+      if (box.offsetParent !== null && !document.hidden) load();
+    }, 10000);
+    return box;
+  }
+
   // The guest's ID: only its last characters are shown. "Show ID" asks the server for the whole number, which is written to the audit log
   // each time (the same as in the hotel app). It hides again by itself, and the number is wiped from the page when it does.
   var ID_SHOW_MS = 60000;
@@ -496,6 +548,16 @@
     return wrap;
   }
 
+  function chatButton(b, row, cell) {
+    var button = h('button', { type: 'button', class: b.unread_messages > 0 ? '' : 'secondary' }, b.unread_messages > 0 ? 'Messages (' + b.unread_messages + ' new)' : 'Messages');
+    button.addEventListener('click', function () {
+      row.hidden = !row.hidden;
+      if (row.hidden) return;
+      button.textContent = 'Messages'; button.className = 'secondary';
+      if (!cell.firstChild) add(cell, chatPanel(b));
+    });
+    return button;
+  }
   function bookingTable(list, reload) {
     var multi = state.hotels.length > 1;
     var heads = ['Guest', multi ? 'Hotel' : null, 'Room', 'Stay', 'Total', 'Status', ''].filter(function (t) { return t !== null; });
@@ -520,6 +582,12 @@
           if (open && !subCell.firstChild) add(subCell, disputePanel(b));
         } };
       }
+      var actions = bookingActions(b, reload, opts), chatRow = null;
+      if (hasChat(b)) {
+        var chatCell = h('td', { colspan: String(heads.length), 'data-label': '' });
+        chatRow = h('tr', { class: 'subrow' }, chatCell); chatRow.hidden = true;
+        add(actions, chatButton(b, chatRow, chatCell));
+      }
       add(body, h('tr', {},
         h('td', {}, h('div', {}, h('strong', {}, b.guest_name || g.full_name || 'Guest'), h('div', { class: 'muted', style: 'font-size:12px' }, b.reference), h('div', { class: 'muted', style: 'font-size:12px' }, detail.join(' · ')), g.id_last4 ? idReveal(b) : null)),
         multi ? h('td', {}, b.property_name || '') : null,
@@ -527,8 +595,9 @@
         h('td', {}, day(b.check_in) + ' → ' + day(b.check_out), h('div', { class: 'muted', style: 'font-size:12px' }, b.nights + ' night' + (b.nights === 1 ? '' : 's'))),
         h('td', {}, etb(b.total_santim)),
         h('td', {}, statusChip(b.status), b.decline_reason ? h('div', { class: 'muted', style: 'font-size:12px' }, b.decline_reason) : null, timeLeft(b)),
-        h('td', {}, bookingActions(b, reload, opts))));
+        h('td', {}, actions)));
       if (sub) add(body, sub);
+      if (chatRow) add(body, chatRow);
     });
     add(table, body);
     return h('div', { style: 'overflow-x:auto' }, table);
@@ -605,7 +674,7 @@
     var listBox = h('div', {}, loading());
     function pick(b) {
       var today = todayISO();
-      if (filter === 'now') return b.status === 'PAID_AWAITING_HOTEL' || b.status === 'NEEDS_RELOCATION' || b.status === 'DISPUTED' || (b.status === 'CONFIRMED' && b.check_in <= today);
+      if (filter === 'now') return b.unread_messages > 0 || b.status === 'PAID_AWAITING_HOTEL' || b.status === 'NEEDS_RELOCATION' || b.status === 'DISPUTED' || (b.status === 'CONFIRMED' && b.check_in <= today);
       if (filter === 'upcoming') return b.status === 'CONFIRMED' || b.status === 'PAID_AWAITING_HOTEL';
       if (filter === 'house') return b.status === 'CHECKED_IN';
       if (filter === 'past') return ['COMPLETED', 'EXPIRED', 'DECLINED_REFUNDED', 'CANCELLED_REFUNDED', 'NO_SHOW'].indexOf(b.status) >= 0;
@@ -1490,7 +1559,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
   // ---- new booking requests appear by themselves, with a sound: a hotel has only minutes to answer. While someone is signed in the page
   // looks every 20 seconds, shows a notice above every page and chimes once for each new request.
   var WATCH_MS = 20000;
-  var watch = null, watchFor = '', watchBusy = false, watchMisses = 0, waitingNow = 0, refreshView = null;
+  var watch = null, watchFor = '', watchBusy = false, watchMisses = 0, waitingNow = 0, unreadNow = 0, refreshView = null;
   var PAGE_TITLE = document.title;
   var notice = h('div', { class: 'watch', role: 'status' });
   notice.hidden = true;
@@ -1515,9 +1584,10 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     if (audio.state === 'suspended') audio.resume().then(paintNotice);
     else paintNotice();
   }
-  function chime() {
+  // A booking request rings four notes; a guest's message one soft note.
+  function chime(notes) {
     if (!soundOn()) return;
-    [880, 1175, 880, 1175].forEach(function (hz, i) {
+    (notes || [880, 1175, 880, 1175]).forEach(function (hz, i) {
       var tone = audio.createOscillator(), volume = audio.createGain(), at = audio.currentTime + i * 0.3;
       tone.frequency.value = hz;
       volume.gain.setValueAtTime(0.0001, at);
@@ -1532,12 +1602,14 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     clear(notice);
     var lost = watchMisses >= 3, signedIn = !!state.token && !!watch;
     document.title = signedIn && waitingNow ? '(' + waitingNow + ') ' + PAGE_TITLE : PAGE_TITLE;
-    notice.hidden = !signedIn || (!lost && !waitingNow && soundOn());
+    notice.hidden = !signedIn || (!lost && !waitingNow && !unreadNow && soundOn());
     if (notice.hidden) return;
     notice.classList.toggle('urgent', lost || waitingNow > 0);
     if (lost) { add(notice, h('strong', {}, 'No connection: new booking requests will not appear until it is back.')); return; }
     if (waitingNow) add(notice, h('strong', {}, waitingNow === 1 ? '1 booking request is waiting for your reply.' : waitingNow + ' booking requests are waiting for your reply.'),
       h('button', { type: 'button', onclick: function () { go('#/bookings'); } }, 'Show'));
+    if (unreadNow) add(notice, h('strong', {}, unreadNow === 1 ? '1 new message from a guest.' : unreadNow + ' new messages from guests.'),
+      h('button', { type: 'button', onclick: function () { go('#/bookings'); } }, 'Read'));
     if (!soundOn()) add(notice, h('span', {}, 'Click anywhere once to turn on the sound for new booking requests.'));
   }
 
@@ -1553,8 +1625,10 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       noteServerTime(res.server_time);
       var seen = mine(res.items || []);
       waitingNow = seen.waiting.length;
+      unreadNow = seen.unread;
       paintNotice();
       if (seen.fresh.length) chime();
+      else if (seen.messaged.length) chime([660]);
       if (seen.changed && refreshView) refreshView();
     }, function (err) {
       watchBusy = false;

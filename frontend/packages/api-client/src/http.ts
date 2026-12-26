@@ -3,6 +3,7 @@ import {
   AlertPrefsSchema,
   AppConfigSchema,
   BookingSchema,
+  ChatSchema,
   DateChangeQuoteSchema,
   CheckinLookupSchema,
   SuggestResponseSchema,
@@ -292,6 +293,10 @@ export function createHttpApi(options: HttpOptions): Api {
     changeBookingDates: (id, d) => request('POST', `/bookings/${encodeURIComponent(id)}/change-dates`, BookingSchema, d),
     payDateChange: (id, method) => request('POST', `/bookings/${encodeURIComponent(id)}/change-dates/pay`, BookingSchema, { method: method ?? 'chapa' }),
     cancelDateChange: (id) => request('POST', `/bookings/${encodeURIComponent(id)}/change-dates/cancel`, BookingSchema),
+    getChat: (id) => request('GET', `/bookings/${encodeURIComponent(id)}/messages`, ChatSchema),
+    sendChatMessage: async (id, message) => {
+      await request('POST', `/bookings/${encodeURIComponent(id)}/messages`, null, { message });
+    },
     logHotelCall: async (id) => {
       await request('POST', `/bookings/${encodeURIComponent(id)}/call`, null);
     },
@@ -349,6 +354,10 @@ export function createHttpPartnerApi(options: HttpOptions): PartnerApi {
     },
     removeReviewReply: async (id) => {
       await request('DELETE', `/partner/reviews/${encodeURIComponent(id)}/reply`, null);
+    },
+    getChat: (id) => request('GET', `/partner/bookings/${encodeURIComponent(id)}/messages`, ChatSchema),
+    sendChatMessage: async (id, message) => {
+      await request('POST', `/partner/bookings/${encodeURIComponent(id)}/messages`, null, { message });
     },
     listSupportTickets: async () => (await request('GET', '/partner/support/tickets', SupportTicketListSchema)).tickets,
     getSupportTicket: async (id) => (await request('GET', `/partner/support/tickets/${encodeURIComponent(id)}`, SupportTicketDetailSchema)).ticket,

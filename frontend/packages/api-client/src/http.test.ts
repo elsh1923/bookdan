@@ -74,3 +74,31 @@ test('search sends one area= for each neighbourhood, so a comma inside one stays
   assert.deepEqual(r.facets.areas, {});
   assert.deepEqual(r.facets.center, {});
 });
+
+test('each side reads and writes the chat of a booking on its own route, and a closed chat says so', async () => {
+  const chat = { server_time: '2026-12-26T00:00:00Z', can_send: true, messages: [{ from_hotel: true, body: 'Welcome', created_at: '2026-12-26T00:00:00Z' }] };
+  const sent: { url: string; body: string }[] = [];
+  const answer = (async (url: string, init?: RequestInit) => {
+    sent.push({ url, body: String(init?.body ?? '') });
+    return json(init?.method === 'POST' ? { server_time: chat.server_time } : chat);
+  }) as unknown as typeof fetch;
+  const options = { baseUrl: 'https://api.example.test', deviceId: 'device-12345678', platform: 'web' as const, fetchImpl: answer };
+  const guest = createHttpApi({ ...options, app: 'guest' });
+  const hotel = createHttpPartnerApi({ ...options, app: 'partner' });
+  guest.setToken('t');
+  hotel.setToken('t');
+
+  assert.equal((await guest.getChat('b1')).messages[0]!.body, 'Welcome');
+  await guest.sendChatMessage('b1', 'Hello');
+  assert.equal((await hotel.getChat('b1')).can_send, true);
+  await hotel.sendChatMessage('b1', 'Hi');
+  assert.deepEqual(sent.map((s) => [new URL(s.url).pathname, s.body]), [
+    ['/v1/bookings/b1/messages', ''],
+    ['/v1/bookings/b1/messages', '{"message":"Hello"}'],
+    ['/v1/partner/bookings/b1/messages', ''],
+    ['/v1/partner/bookings/b1/messages', '{"message":"Hi"}'],
+  ]);
+
+  const closed = client(() => json({ error: { code: 'CHAT_CLOSED', message: 'Closed' } }, 409));
+  await assert.rejects(closed.sendChatMessage('b1', 'x'), (e: unknown) => e instanceof ApiError && e.code === 'CHAT_CLOSED');
+});

@@ -42,3 +42,10 @@ export function ethiopianLine(iso: string, lang: Language): string | null {
   if (lang !== 'am') return null;
   return formatEthiopian(isoToEthiopian(iso), 'am');
 }
+
+/** The date and time on the phone's clock, with the month named in the app's language (not the phone's). */
+export function shortDateTime(iso: string, months: string[]): string {
+  const d = new Date(iso);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${shortDate(`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, months)}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}

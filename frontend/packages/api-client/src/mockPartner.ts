@@ -22,6 +22,7 @@ import {
 } from '@bookdan/domain';
 import type { MockStore } from './mock';
 import { createMockAuth, MOCK_HOTEL_GOOGLE_EMAIL } from './mockAuth';
+import { createMockChats } from './mockChat';
 import { ApiError, type PartnerApi, type PushRegistration } from './types';
 
 const HOTEL = { id: 'p-addis-1', name: 'Meskel Square Palace Hotel' };
@@ -85,6 +86,7 @@ const guestNamed = (name: string): DemoGuest => GUESTS.find((g) => g.name === na
 export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi {
   const latency = opts.latencyMs ?? 450;
   const rows = new Map<string, Row>();
+  const chats = createMockChats(true);
   const tickets: SupportTicket[] = [];
   const blocks = new Map<string, Block>(); // walk-ins and blocks the hotel recorded (kept for the session)
   const pushTokens = new Map<string, PushRegistration>(); // by device id
@@ -255,6 +257,16 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
       const r = find(bookingId);
       if (r.guest.purged) throw new ApiError('GONE', 'The ID number was erased after the retention period');
       return { id_number: r.guest.id_number };
+    },
+
+    async getChat(id) {
+      await gate();
+      return chats.read(id, view(find(id)).status);
+    },
+
+    async sendChatMessage(id, message) {
+      await gate();
+      chats.send(id, view(find(id)).status, message);
     },
 
     async acceptBooking(id) {

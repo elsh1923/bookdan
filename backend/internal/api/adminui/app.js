@@ -958,7 +958,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       var idLine = b.id_purged ? 'ID details erased' : b.id_last4 ? (b.id_type ? b.id_type.charAt(0).toUpperCase() + b.id_type.slice(1).replace(/_/g, ' ').replace(/\bid\b/gi, 'ID') : 'ID') + ' ending ' + b.id_last4 : '';
       var pay = [PAY_METHOD[b.payment_method], b.paid_at ? 'paid ' + when(b.paid_at) : '', b.checked_in_at ? 'checked in ' + when(b.checked_in_at) : ''].filter(Boolean).join(' · ');
       var small = function (t) { return t ? h('div', { class: 'muted', style: 'font-size:12px' }, t) : null; };
-      return h('tr', {},
+      var tr = h('tr', {},
         h('td', {}, h('strong', {}, b.reference), small('Booked ' + when(b.created_at))),
         h('td', {}, b.guest_name, small(b.contact), small(b.guest_phone), small(idLine)),
         hotelId ? null : h('td', {}, h('a', { href: '#/hotel/' + b.property_id }, b.property_name)),
@@ -966,6 +966,28 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         h('td', { class: 'nw' }, day(b.check_in) + ' → ' + day(b.check_out), small(b.nights + ' night' + (b.nights === 1 ? '' : 's'))),
         h('td', { class: 'nw' }, money(b.total_santim, b.currency), small(pay)),
         h('td', { class: 'nw' }, bookingChip(b.status)));
+      if (!b.messages || !state.can.support) return [tr];
+      // The chat between the guest and the hotel, for settling a complaint. It is read only, and each time it is opened is recorded.
+      var cell = h('td', { colspan: String(hotelId ? 6 : 7) });
+      var sub = h('tr', { class: 'subrow' }, cell); sub.hidden = true;
+      var button = h('button', { type: 'button', class: 'secondary', style: 'margin-top:6px' }, 'Read chat (' + b.messages + ')');
+      button.addEventListener('click', function () {
+        sub.hidden = !sub.hidden;
+        button.textContent = sub.hidden ? 'Read chat (' + b.messages + ')' : 'Hide chat';
+        if (sub.hidden) return;
+        clear(cell); add(cell, h('p', { class: 'muted' }, 'Loading…'));
+        call('GET', '/admin/bookings/' + b.id + '/messages').then(function (res) {
+          clear(cell);
+          add(cell, h('p', { class: 'soft' }, 'Messages between the guest and the hotel. Opening them was recorded in the activity log.'));
+          res.messages.forEach(function (m) {
+            add(cell, h('div', { class: 'bubble ' + (m.from_hotel ? 'me' : 'them') },
+              h('div', { class: 'muted', style: 'font-size:12px' }, (m.from_hotel ? 'Hotel' : 'Guest') + ' · ' + when(m.created_at)),
+              h('div', { class: 'chatline' }, m.body)));
+          });
+        }, function (err) { clear(cell); add(cell, msg('err', err.message)); });
+      });
+      add(tr.lastChild, h('div', {}, button));
+      return [tr, sub];
     }
     function load(more_) {
       var mine = ++seq;

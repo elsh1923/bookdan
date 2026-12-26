@@ -32,6 +32,8 @@ export const PartnerBookingSchema = z.object({
   decline_reason: z.string().nullable(), // a DeclineReason, or 'no_response' when the deadline was missed
   /** When the guest arrived (set by check-in). */
   checked_in_at: z.string().nullable().default(null),
+  /** Messages from the guest that nobody at the hotel has opened. */
+  unread_messages: z.number().int().default(0),
   /** What the guest still pays at the hotel: the whole total for a pay-at-hotel booking, otherwise 0. */
   balance_due_santim: z.number().int().default(0),
   /** The room option the guest booked: serve breakfast when it is 'breakfast'; a non-refundable booking is not refunded on cancelling. */

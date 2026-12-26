@@ -128,6 +128,10 @@ func (s *Server) mergeGuests(r *http.Request, tx pgx.Tx, keep, drop string, id i
 			return err
 		}
 	}
+	// The person's side of their chats with hotels moves with their bookings.
+	if _, err := tx.Exec(ctx, `UPDATE booking_messages SET sender_id = $1 WHERE sender_id = $2`, keep, drop); err != nil {
+		return err
+	}
 	steps := []struct {
 		sql  string
 		args []any

@@ -7,7 +7,7 @@ import type { Booking } from '@bookdan/domain';
 import { formatCountdown, heldTimeLeftMs, todayAddis } from '@bookdan/domain';
 import { splitBookings } from '../../src/bookingHistory';
 import { useTranslation } from '@bookdan/i18n';
-import { Chip, EmptyState, PressableScale, Reveal, Skeleton, T, colors, radius, shadow, spacing } from '@bookdan/ui';
+import { Badge, Chip, EmptyState, PressableScale, Reveal, Skeleton, T, colors, radius, shadow, spacing } from '@bookdan/ui';
 import { SectionTabs } from '../../src/SectionTabs';
 import { useAuth } from '../../src/auth';
 import { priceExact as price, shortDate } from '../../src/format';
@@ -145,6 +145,7 @@ export default function Bookings() {
               <View style={{ height: 1, backgroundColor: colors.hairline, marginVertical: spacing.md }} />
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <T variant="label" color={colors.muted}>{b.reference}</T>
+                {b.unread_messages > 0 ? <Badge tone="warning" icon="💬" label={t('chat.new_count', { count: b.unread_messages })} /> : null}
                 <T variant="h3" color={colors.primaryInk}>{price(b.total_santim, b.currency)}</T>
               </View>
             </PressableScale>

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import type { Booking, BookingStatus } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { T, colors, spacing } from '@bookdan/ui';
-import { shortDate } from './format';
+import { shortDateTime as when } from './format';
 
 type Step = 'requested' | 'confirmed' | 'checked_in' | 'completed' | 'declined' | 'cancelled' | 'expired';
 
@@ -18,13 +18,6 @@ const STEP_OF: Partial<Record<BookingStatus, Step>> = {
 };
 const PATH: Step[] = ['requested', 'confirmed', 'checked_in', 'completed'];
 const LAST_ON_PATH: Partial<Record<BookingStatus, number>> = { PAID_AWAITING_HOTEL: 0, CONFIRMED: 1, CHECKED_IN: 2, COMPLETED: 3 };
-
-// The date and time on the phone's clock, with the month named in the app's language (not the phone's).
-function when(iso: string, months: string[]): string {
-  const d = new Date(iso);
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${shortDate(`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, months)}, ${two(d.getHours())}:${two(d.getMinutes())}`;
-}
 
 /**
  * What has happened to the booking and what comes next: requested, confirmed, checked in, completed (or why it ended).

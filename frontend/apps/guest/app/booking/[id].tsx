@@ -4,7 +4,7 @@ import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { ApiError } from '@bookdan/api-client';
-import { formatCountdown, heldTimeLeftMs, shouldResumeOnLaunch, type Booking, type PaymentMethod } from '@bookdan/domain';
+import { formatCountdown, hasChat, heldTimeLeftMs, shouldResumeOnLaunch, type Booking, type PaymentMethod } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Badge, Button, EmptyState, Pop, Reveal, ScreenHeader, T, colors, fonts, radius, shadow, spacing } from '@bookdan/ui';
 import { api, isMockApi } from '../../src/api';
@@ -329,6 +329,15 @@ export default function BookingScreen() {
               api.logHotelCall(b.id).catch(() => undefined); // BookDan counts calls; it never stops one
               if (!(await callPhone(b.property_phone))) Alert.alert(t('common.cannot_open_title'), t('common.cannot_open_body', { value: b.property_phone }));
             }}
+            style={{ marginTop: spacing.md }}
+          />
+        ) : null}
+        {hasChat(b) ? (
+          <Button
+            variant="secondary"
+            icon="chatbubble-ellipses-outline"
+            title={b.unread_messages > 0 ? `${t('chat.message_hotel')} · ${t('chat.new_count', { count: b.unread_messages })}` : t('chat.message_hotel')}
+            onPress={() => router.push({ pathname: '/chat/[id]', params: { id: b.id } })}
             style={{ marginTop: spacing.md }}
           />
         ) : null}

@@ -103,6 +103,20 @@ export function parseBookingAlert(data: unknown): BookingAlertData | null {
   return null;
 }
 
+/** A push saying the other side of a booking's chat wrote: open that chat. The words themselves are never in the push. */
+export interface BookingMessageData {
+  type: 'booking_message';
+  booking_id: string;
+}
+
+export function parseBookingMessage(data: unknown): BookingMessageData | null {
+  const d = data as { type?: unknown; booking_id?: unknown } | null;
+  if (d && d.type === 'booking_message' && typeof d.booking_id === 'string' && d.booking_id.length > 0) {
+    return { type: 'booking_message', booking_id: d.booking_id };
+  }
+  return null;
+}
+
 /** A push telling an owner a guest reviewed the hotel: tapping it opens the reviews screen. */
 export function isReviewAlert(data: unknown): boolean {
   return (data as { type?: unknown } | null)?.type === 'new_review';

@@ -23,6 +23,7 @@ import type {
   DisputeReason,
   Identity,
   NewSupportTicket,
+  Chat,
   PaymentMethod,
   PartnerBooking,
   PartnerBookingList,
@@ -218,6 +219,9 @@ export interface Api extends AuthApi {
    * The hotel's number is not on its page: it comes with the booking once the hotel has confirmed (booking.property_phone, empty before).
    */
   logHotelCall(bookingId: string): Promise<void>;
+  /** The chat with the hotel about a booking; reading it marks the hotel's messages read. */
+  getChat(bookingId: string): Promise<Chat>;
+  sendChatMessage(bookingId: string, message: string): Promise<void>;
   /**
    * Challenges a charge or a stay. The booking becomes DISPUTED (its money is held back from the hotel) and a support request carries the
    * conversation (booking.dispute_ticket_id). Fails with INVALID_STATE before the stay has started, DISPUTE_WINDOW_CLOSED after
@@ -290,6 +294,9 @@ export interface PushRegistration {
 }
 
 export interface PartnerApi extends AuthApi {
+  /** The chat with the guest about a booking; reading it marks the guest's messages read. */
+  getChat(bookingId: string): Promise<Chat>;
+  sendChatMessage(bookingId: string, message: string): Promise<void>;
   /** Registers (or refreshes) this phone for new-booking alerts. */
   registerPushToken(registration: PushRegistration): Promise<void>;
   /**

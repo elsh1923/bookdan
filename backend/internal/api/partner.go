@@ -68,6 +68,8 @@ type partnerBooking struct {
 	PaidAt        *string `json:"paid_at"`
 	HotelDeadline *string `json:"hotel_deadline_at"`
 	DeclineReason *string `json:"decline_reason"`
+	// UnreadMessages is how many of the guest's messages nobody at the hotel has opened.
+	UnreadMessages int `json:"unread_messages"`
 	// CheckedInAt is when the guest arrived; BalanceDue is what the guest still pays at the hotel (a pay-at-hotel booking: the whole total).
 	CheckedInAt *string `json:"checked_in_at"`
 	BalanceDue  int64   `json:"balance_due_santim"`
@@ -87,7 +89,8 @@ type partnerBooking struct {
 const partnerSelect = `
 	SELECT b.id, b.code, b.status, b.guest_name, g.full_name, g.contact, g.nationality, g.id_type, g.id_last4, g.purged_at IS NOT NULL,
 	       rt.name, b.check_in, b.check_out, b.guests, b.rooms, b.total_santim, b.currency, b.paid_at, b.hotel_deadline_at, b.decline_reason,
-	       p.name, b.checked_in_at, CASE WHEN b.payment_method = 'pay_at_hotel' THEN b.total_santim ELSE 0 END, b.meal, b.refundable, b.children, coalesce(b.special_requests, ''), b.booked_for_other, coalesce(b.guest_phone, ''), to_char(p.check_in_time, 'HH24:MI')
+	       p.name, b.checked_in_at, CASE WHEN b.payment_method = 'pay_at_hotel' THEN b.total_santim ELSE 0 END, b.meal, b.refundable, b.children, coalesce(b.special_requests, ''), b.booked_for_other, coalesce(b.guest_phone, ''), to_char(p.check_in_time, 'HH24:MI'),
+	       (SELECT count(*)::int FROM booking_messages m WHERE m.booking_id = b.id AND NOT m.from_hotel AND m.read_at IS NULL)
 	FROM bookings b JOIN booking_guests g ON g.booking_id = b.id JOIN room_types rt ON rt.id = b.room_type_id
 	JOIN properties p ON p.id = b.property_id`
 
@@ -97,7 +100,7 @@ func scanPartner(row pgx.Row, multiHotel bool) (partnerBooking, error) {
 	var paid, deadline, checkedIn *time.Time
 	var hotel, checkInTime string
 	if err := row.Scan(&b.ID, &b.Reference, &b.Status, &b.GuestName, &b.Guest.FullName, &b.Guest.Contact, &b.Guest.Nationality, &b.Guest.IDType,
-		&b.Guest.IDLast4, &b.Guest.IDPurged, &b.RoomName, &in, &out, &b.Guests, &b.Rooms, &b.Total, &b.Currency, &paid, &deadline, &b.DeclineReason, &hotel, &checkedIn, &b.BalanceDue, &b.Meal, &b.Refundable, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &checkInTime); err != nil {
+		&b.Guest.IDLast4, &b.Guest.IDPurged, &b.RoomName, &in, &out, &b.Guests, &b.Rooms, &b.Total, &b.Currency, &paid, &deadline, &b.DeclineReason, &hotel, &checkedIn, &b.BalanceDue, &b.Meal, &b.Refundable, &b.Children, &b.SpecialRequests, &b.BookedForOther, &b.GuestPhone, &checkInTime, &b.UnreadMessages); err != nil {
 		return b, err
 	}
 	if multiHotel {
