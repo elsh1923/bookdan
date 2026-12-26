@@ -186,6 +186,13 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) error {
 			s.auditAnonymous(r, "", "admin_login_failed", map[string]any{"email": email, "reason": "shared password"})
 			return wrong
 		}
+		// Said only to someone who has the right password, so it tells a guesser nothing.
+		if shut, err := s.sharedPasswordShut(ctx); err != nil {
+			return err
+		} else if shut {
+			s.auditAnonymous(r, "", "admin_login_failed", map[string]any{"email": email, "reason": "shared password switched off"})
+			return fail(http.StatusForbidden, "SHARED_PASSWORD_OFF", "The shared setup password is switched off. Sign in with your own admin account.")
+		}
 		if err := s.pool.QueryRow(ctx, `INSERT INTO users (email, role) VALUES ($1, 'admin')
 			ON CONFLICT (email) DO UPDATE SET role = 'admin' RETURNING id`, email).Scan(&uid); err != nil {
 			return err
@@ -221,6 +228,17 @@ func (s *Server) acceptTOTP(ctx context.Context, userID string, sealed []byte, c
 	return err == nil && tag.RowsAffected() == 1
 }
 
+// sharedPasswordShut reports whether the shared first-time password has done its job: the authenticator app is required and a super admin
+// who can use it exists, so every admin can be given their own account by that person.
+func (s *Server) sharedPasswordShut(ctx context.Context) (bool, error) {
+	if !s.cfg.AdminRequireMFA {
+		return false, nil
+	}
+	var enrolled bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM admin_accounts WHERE role = 'super' AND disabled_at IS NULL AND totp_enabled_at IS NOT NULL)`).Scan(&enrolled)
+	return enrolled, err
+}
+
 // ---- who is allowed in, on every request
 
 // adminGate runs after the token is verified. For a platform admin it re-checks the account: still enabled, still the same role, the password not
@@ -234,7 +252,7 @@ func (s *Server) adminGate(next http.Handler) http.Handler {
 			return nil
 		}
 		var role string
-		var disabled, must, hasMFA bool
+		var disabled, must, hasMFA, shared bool
 		var changed *time.Time
 		err := s.pool.QueryRow(r.Context(), `SELECT role, disabled_at IS NOT NULL, must_change_password, password_changed_at, totp_enabled_at IS NOT NULL FROM admin_accounts WHERE user_id = $1`, c.Sub).Scan(&role, &disabled, &must, &changed, &hasMFA)
 		switch {
@@ -253,7 +271,14 @@ func (s *Server) adminGate(next http.Handler) http.Handler {
 			if !listed || s.cfg.AdminPassword == "" {
 				return errAuth
 			}
-			role = "super"
+			shut, err := s.sharedPasswordShut(r.Context())
+			if err != nil {
+				return err
+			}
+			if shut {
+				return errAuth
+			}
+			role, shared = "super", true
 		case err != nil:
 			return err
 		}
@@ -263,8 +288,12 @@ func (s *Server) adminGate(next http.Handler) http.Handler {
 		if must && r.URL.Path != "/v1/admin/me" && r.URL.Path != "/v1/admin/me/password" {
 			return fail(http.StatusForbidden, "PASSWORD_CHANGE_REQUIRED", "Choose your own password before you continue")
 		}
-		// When the server requires the authenticator app, an account without one can only set it up (and read who it is) until it has.
-		if s.cfg.AdminRequireMFA && err != pgx.ErrNoRows && !hasMFA && r.URL.Path != "/v1/admin/me" && r.URL.Path != "/v1/admin/me/password" && !strings.HasPrefix(r.URL.Path, "/v1/admin/me/mfa/") {
+		// When the server requires the authenticator app, the shared password can only create the personal accounts (it has no app of its own),
+		// and an account without the app can only set it up (and read who it is) until it has.
+		if s.cfg.AdminRequireMFA && shared && r.URL.Path != "/v1/admin/me" && r.URL.Path != "/v1/admin/admins" && !strings.HasPrefix(r.URL.Path, "/v1/admin/admins/") {
+			return fail(http.StatusForbidden, "ACCOUNT_REQUIRED", "Create your own admin account and sign in with it before you continue")
+		}
+		if s.cfg.AdminRequireMFA && !shared && !hasMFA && r.URL.Path != "/v1/admin/me" && r.URL.Path != "/v1/admin/me/password" && !strings.HasPrefix(r.URL.Path, "/v1/admin/me/mfa/") {
 			return fail(http.StatusForbidden, "MFA_SETUP_REQUIRED", "Set up the authenticator app before you continue")
 		}
 		next.ServeHTTP(w, r)
@@ -311,6 +340,9 @@ type adminMeOut struct {
 	// MustSetupMFA: the server requires the authenticator app and this account has none yet. RecoveryLeft: unused recovery codes.
 	MustSetupMFA bool `json:"must_setup_mfa"`
 	RecoveryLeft int  `json:"recovery_codes_left"`
+	// MFARequired: every admin must use the app. MustCreateAccount: signed in with the shared password, which then only creates accounts.
+	MFARequired       bool `json:"mfa_required"`
+	MustCreateAccount bool `json:"must_create_account"`
 }
 
 func (s *Server) adminMe(w http.ResponseWriter, r *http.Request) error {
@@ -333,6 +365,8 @@ func (s *Server) adminMe(w http.ResponseWriter, r *http.Request) error {
 		} else if err != pgx.ErrNoRows {
 			return err
 		}
+		out.MFARequired = s.cfg.AdminRequireMFA
+		out.MustCreateAccount = s.cfg.AdminRequireMFA && !out.HasAccount
 	}
 	respond(w, http.StatusOK, out)
 	return nil

@@ -10,7 +10,7 @@
   var AREAS = ['Bole', 'Piassa', 'Kazanchis', 'Sarbet', 'Megenagna', 'Arat Kilo', 'Merkato', 'CMC', 'Gerji'];
   var STATUSES = [['draft', 'Draft (not shown to guests)'], ['active', 'Published'], ['hidden', 'Hidden']];
 
-  var state = { token: null, role: null, contact: '', adminRole: '', can: {}, mfa: false, hasAccount: false, mustChange: false, mustSetupMfa: false, recoveryLeft: 0, config: { password: false, owners: false } };
+  var state = { token: null, role: null, contact: '', adminRole: '', can: {}, mfa: false, hasAccount: false, mustChange: false, mustSetupMfa: false, mfaRequired: false, mustCreateAccount: false, recoveryLeft: 0, config: { password: false, owners: false } };
   try { state.token = sessionStorage.getItem('admin-token'); state.role = sessionStorage.getItem('admin-role'); } catch (e) { /* private mode */ }
   var app = document.getElementById('app');
 
@@ -119,7 +119,7 @@
       var wrote = reauthWrite;
       reauth.remove(); reauth = null; reauthWrite = false; app.inert = false;
       loadMe().then(function () {
-        if (state.contact !== before || state.mustChange || state.mustSetupMfa) go('#/');
+        if (state.contact !== before || state.mustChange || state.mustSetupMfa || state.mustCreateAccount) go('#/');
         else if (wrote) toast('Signed in again. Nothing you typed was lost: press the button again to save it.');
         else render();
         // the page was not redrawn (what was typed stays): put the notice on top of it
@@ -138,6 +138,7 @@
       state.contact = me.contact; state.role = me.role; state.adminRole = me.admin_role || ''; state.can = me.can || {};
       state.mfa = !!me.mfa; state.hasAccount = !!me.has_account; state.mustChange = !!me.must_change_password;
       state.mustSetupMfa = !!me.must_setup_mfa; state.recoveryLeft = me.recovery_codes_left || 0;
+      state.mfaRequired = !!me.mfa_required; state.mustCreateAccount = !!me.must_create_account;
     }, function () { /* signed out by call() */ });
   }
   // 'bookings' is the booking lookup: support, finance and super admins (the server decides again on every request).
@@ -263,7 +264,7 @@
     var nav = h('nav', { class: 'side' });
     navGroups().forEach(function (g) {
       var links = g[1].filter(function (l) { return !l[2] || can(l[2]); });
-      if (!links.length || ((state.mustChange || state.mustSetupMfa) && g[0] !== 'Settings')) return;
+      if (!links.length || ((state.mustChange || state.mustSetupMfa || state.mustCreateAccount) && g[0] !== 'Settings')) return;
       if (g[0]) add(nav, h('h4', {}, g[0]));
       links.forEach(function (l) { add(nav, h('a', { href: l[1], class: l[1] === active ? 'on' : '' }, l[0])); });
     });
@@ -1557,8 +1558,12 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         add(box, h('div', { class: 'field' }, h('label', {}, 'Password'), pw), h('div', { class: 'field' }, h('label', {}, 'A current code (wait for a new one if you just signed in)'), code),
           h('button', { class: 'secondary', onclick: function () {
             clear(mfaOut);
-            call('POST', '/admin/me/mfa/disable', { password: pw.value, code: code.value }).then(function () { state.mfa = false; freshCodes = null; paint(); }, function (err) { add(mfaOut, msg('err', err.message)); });
-          } }, 'Turn it off'), mfaOut);
+            call('POST', '/admin/me/mfa/disable', { password: pw.value, code: code.value }).then(function () {
+              state.mfa = false; freshCodes = null;
+              // Where the app is required, turning it off is only for moving to another phone: the set-up screen opens at once.
+              if (state.mfaRequired) { state.mustSetupMfa = true; render(); } else paint();
+            }, function (err) { add(mfaOut, msg('err', err.message)); });
+          } }, state.mfaRequired ? 'Set up again on a new phone' : 'Turn it off'), mfaOut);
         add(box, h('h4', { style: 'margin:20px 0 4px' }, 'Recovery codes'),
           h('p', { class: 'soft' }, state.recoveryLeft + ' unused. Making new ones replaces the old set. You need your password and a current code.'),
           h('button', { class: 'secondary', onclick: function () {
@@ -1642,7 +1647,9 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         call('POST', '/admin/admins', { email: email.value, role: role.value }).then(function (r) { email.value = ''; shown('Temporary password for ' + r.email + ':', r.temporary_password); load(); }, function (err) { add(out, msg('err', err.message)); });
       } }, 'Add admin'), out);
     load();
-    return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Admins'),
+    var first = state.mustCreateAccount;
+    return shell(h('div', {}, first ? null : h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Admins'),
+      first ? h('div', { class: 'msg warn' }, 'BOOKADDIS requires the authenticator app for every admin, and the shared setup password cannot have one. Create your own account here as a super admin, sign out, then sign in with it and set up the app.') : null,
       h('p', { class: 'soft' }, 'Everyone who works at BOOKADDIS has their own sign-in. Super admins can do everything; Support answers guests and hotels, settles disputes and removes abusive reviews; Finance handles payouts, statements, payment issues and exchange rates. A disabled admin is signed out at once, and five wrong passwords lock an account for 15 minutes.'),
       notice, create, holder));
   }
@@ -1885,6 +1892,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     if (!state.token) { add(app, loginView()); return; }
     if (state.mustChange) { add(app, accountView(true)); return; }
     if (state.mustSetupMfa) { add(app, accountView('mfa')); return; }
+    if (state.mustCreateAccount) { add(app, adminsView()); return; }
     var m = location.hash.match(/^#\/hotel\/([0-9a-f-]{36})$/);
     if (m) add(app, hotelView(m[1], 'details'));
     else if (location.hash === '#/new' && can('hotels_write')) add(app, newView());
