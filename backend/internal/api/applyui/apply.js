@@ -4,7 +4,18 @@
   var error = document.getElementById('error');
   var send = document.getElementById('send');
 
-  function show(msg) { error.textContent = msg; error.hidden = !msg; if (msg) error.scrollIntoView({ block: 'center' }); }
+  var texts = window.ApplyLang;
+  var stored = null;
+  try { stored = localStorage.getItem('apply-lang'); } catch (e) { /* private browsing */ }
+  var lang = texts.pick(location.search, stored, navigator.language);
+  // What the banner above the button says, kept as a function so that changing language rewords it.
+  var banner = null;
+  function show(words) {
+    banner = words || null;
+    var msg = banner ? banner() : '';
+    error.textContent = msg; error.hidden = !msg;
+    if (msg) error.scrollIntoView({ block: 'center' });
+  }
 
   // The same rules the server applies (a name of 2 to 120 characters, a phone number, 1 to 1000 rooms ...), checked here first so a blank or wrong field is
   // pointed at on the page instead of coming back as one sentence from the server. The server still checks everything again.
@@ -12,17 +23,17 @@
   var EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
   function text(min, max) { return function (v) { var n = v.trim().length; return n >= min && n <= max; }; }
   var RULES = [
-    ['hotel_name', text(2, 120), 'Enter the hotel\'s name (2 to 120 characters).'],
-    ['city', text(2, 80), 'Enter the city.'],
-    ['area', text(2, 120), 'Enter the area or neighbourhood.'],
-    ['address', text(2, 200), 'Enter the street address.'],
-    ['hotel_phone', function (v) { return PHONE.test(v.trim()); }, 'Enter the hotel\'s phone number, for example +251 11 000 0000.'],
-    ['rooms_count', function (v) { var n = Number(v.trim()); return v.trim() !== '' && Number.isInteger(n) && n >= 1 && n <= 1000; }, 'Say how many rooms the hotel has (1 to 1000).'],
-    ['owner_name', text(2, 120), 'Enter the owner\'s full name.'],
-    ['owner_email', function (v) { return EMAIL.test(v.trim()); }, 'Enter the owner\'s email address: it is how they sign in.'],
-    ['owner_phone', function (v) { return PHONE.test(v.trim()); }, 'Enter the owner\'s phone number.'],
-    ['legal_name', text(2, 160), 'Enter the legal name of the business.'],
-    ['license_number', text(2, 80), 'Enter the tourism licence number.']
+    ['hotel_name', text(2, 120)],
+    ['city', text(2, 80)],
+    ['area', text(2, 120)],
+    ['address', text(2, 200)],
+    ['hotel_phone', function (v) { return PHONE.test(v.trim()); }],
+    ['rooms_count', function (v) { var n = Number(v.trim()); return v.trim() !== '' && Number.isInteger(n) && n >= 1 && n <= 1000; }],
+    ['owner_name', text(2, 120)],
+    ['owner_email', function (v) { return EMAIL.test(v.trim()); }],
+    ['owner_phone', function (v) { return PHONE.test(v.trim()); }],
+    ['legal_name', text(2, 160)],
+    ['license_number', text(2, 80)]
   ];
 
   function field(name) { return form.elements[name]; }
@@ -57,7 +68,7 @@
     RULES.forEach(function (rule) {
       var input = field(rule[0]);
       clearProblem(input);
-      if (!rule[1](input.value)) { markProblem(input, rule[2]); bad.push(input); }
+      if (!rule[1](input.value)) { markProblem(input, texts.say(lang, 'err_' + rule[0])); bad.push(input); }
     });
     return bad;
   }
@@ -67,16 +78,35 @@
   RULES.forEach(function (rule) {
     field(rule[0]).addEventListener('input', function (e) {
       clearProblem(e.target);
-      if (!form.querySelector('label.invalid')) show('');
+      if (!form.querySelector('label.invalid')) show(null);
     });
   });
 
+  // Puts the page, and anything already said on it, into the chosen language. What has been typed stays.
+  function speak() {
+    document.documentElement.lang = lang;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (el) { el.textContent = texts.say(lang, el.getAttribute('data-i18n')); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-placeholder]'), function (el) { el.placeholder = texts.say(lang, el.getAttribute('data-i18n-placeholder')); });
+    RULES.forEach(function (rule) {
+      var input = field(rule[0]);
+      if (input.getAttribute('aria-invalid')) markProblem(input, texts.say(lang, 'err_' + rule[0]));
+    });
+    if (banner) { error.textContent = banner(); }
+  }
+  document.getElementById('lang').addEventListener('click', function () {
+    lang = lang === 'am' ? 'en' : 'am';
+    try { localStorage.setItem('apply-lang', lang); } catch (e) { /* private browsing */ }
+    speak();
+  });
+  speak();
+
   form.addEventListener('submit', function (e) {
     e.preventDefault();
-    show('');
+    show(null);
     var bad = validate();
     if (bad.length) {
-      show(bad.length === 1 ? 'One field needs your attention. It is marked below.' : bad.length + ' fields need your attention. They are marked below.');
+      var count = bad.length;
+      show(function () { return texts.say(lang, count === 1 ? 'one_field' : 'many_fields', { n: count }); });
       bad[0].scrollIntoView({ block: 'center' });
       bad[0].focus({ preventScroll: true });
       return;
@@ -89,7 +119,7 @@
     send.disabled = true;
     fetch('/v1/hotel-applications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (json) {
-        if (!res.ok) throw new Error((json.error && json.error.message) || 'Something went wrong. Please try again.');
+        if (!res.ok) throw { code: json.error && json.error.code, message: json.error && json.error.message };
         document.getElementById('ref').textContent = json.reference;
         form.hidden = true;
         document.getElementById('done').hidden = false;
@@ -97,7 +127,8 @@
       });
     }).catch(function (err) {
       send.disabled = false;
-      show(err.message === 'Failed to fetch' ? 'No connection. Check your internet and try again.' : err.message);
+      // fetch itself fails with a TypeError when there is no connection
+      show(function () { return err instanceof TypeError ? texts.say(lang, 'offline') : texts.problem(lang, err.code, err.message); });
     });
   });
 })();

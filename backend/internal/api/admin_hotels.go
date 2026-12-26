@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -87,7 +88,8 @@ type hotelInput struct {
 
 func trimLen(v string, min, max int) (string, bool) {
 	v = strings.TrimSpace(v)
-	return v, len(v) >= min && len(v) <= max
+	n := utf8.RuneCountInString(v) // letters, as the database counts them: an Amharic letter is three bytes
+	return v, n >= min && n <= max
 }
 
 // validate checks and cleans a hotel form. Returned strings are safe to store.

@@ -3,66 +3,68 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>List your hotel on BOOKADDIS</title>
+  <title data-i18n="title">List your hotel on BOOKADDIS</title>
   <link rel="stylesheet" href="/apply/style.css">
 </head>
 <body>
   <main>
-    <h1>List your hotel on BOOKADDIS</h1>
-    <p class="lead">Reach guests across Ethiopia. Tell us about your hotel and we review it, usually within 3 working days.<br>
-      <span lang="am">ሆቴልዎን በቡክአዲስ ላይ ያስተዋውቁ። ስለ ሆቴልዎ ይንገሩን፣ ብዙውን ጊዜ በ3 የሥራ ቀናት ውስጥ እንመረምራለን።</span></p>
+    <div class="top"><button id="lang" type="button" class="lang" data-i18n="switch">አማርኛ</button></div>
+    <h1 data-i18n="title">List your hotel on BOOKADDIS</h1>
+    <p class="lead" data-i18n="lead">Reach guests across Ethiopia. Tell us about your hotel and we review it, usually within 3 working days.</p>
 
     <form id="form" novalidate>
       <fieldset>
-        <legend>The hotel</legend>
-        <label>Hotel name <input name="hotel_name" required maxlength="120" autocomplete="organization"></label>
-        <label>Type
+        <legend data-i18n="legend_hotel">The hotel</legend>
+        <label><span data-i18n="hotel_name">Hotel name</span> <input name="hotel_name" required maxlength="120" autocomplete="organization"></label>
+        <label><span data-i18n="type">Type</span>
           <select name="hotel_type" required>
-            <option value="hotel">Hotel</option>
-            <option value="guesthouse">Guesthouse</option>
-            <option value="lodge">Lodge</option>
-            <option value="resort">Resort</option>
+            <option value="hotel" data-i18n="type_hotel">Hotel</option>
+            <option value="guesthouse" data-i18n="type_guesthouse">Guesthouse</option>
+            <option value="lodge" data-i18n="type_lodge">Lodge</option>
+            <option value="resort" data-i18n="type_resort">Resort</option>
           </select>
         </label>
-        <label>City <input name="city" required maxlength="80" value="Addis Ababa"></label>
-        <label>Area or neighbourhood <input name="area" required maxlength="120" list="area-names" placeholder="For example Bole"></label>
+        <label><span data-i18n="city">City</span> <input name="city" required maxlength="80" value="Addis Ababa"></label>
+        <label><span data-i18n="area">Area or neighbourhood</span> <input name="area" required maxlength="120" list="area-names" placeholder="For example Bole" data-i18n-placeholder="area_example"></label>
+        <p class="hint" data-i18n="latin_hint">Write the city and neighbourhood in English letters so guests can find you.</p>
         <datalist id="area-names"><option value="Bole"><option value="Piassa"><option value="Kazanchis"><option value="Sarbet"><option value="Megenagna"><option value="Arat Kilo"><option value="Merkato"><option value="CMC"><option value="Gerji"></datalist>
-        <label>Street address <input name="address" required maxlength="200" autocomplete="street-address"></label>
-        <label>Hotel phone number <input name="hotel_phone" required maxlength="30" inputmode="tel" placeholder="+251 11 000 0000"></label>
-        <label>Number of rooms <input name="rooms_count" type="number" min="1" max="1000" required inputmode="numeric"></label>
-        <label>A few words about the hotel <textarea name="description" rows="3" maxlength="2000"></textarea></label>
-        <label class="check"><input name="pay_at_hotel" type="checkbox"> Guests may also choose to pay at the hotel</label>
+        <label><span data-i18n="address">Street address</span> <input name="address" required maxlength="200" autocomplete="street-address"></label>
+        <label><span data-i18n="hotel_phone">Hotel phone number</span> <input name="hotel_phone" required maxlength="30" inputmode="tel" placeholder="+251 11 000 0000"></label>
+        <label><span data-i18n="rooms">Number of rooms</span> <input name="rooms_count" type="number" min="1" max="1000" required inputmode="numeric"></label>
+        <label><span data-i18n="about">A few words about the hotel</span> <textarea name="description" rows="3" maxlength="2000"></textarea></label>
+        <label class="check"><input name="pay_at_hotel" type="checkbox"> <span data-i18n="pay_at_hotel">Guests may also choose to pay at the hotel</span></label>
       </fieldset>
 
       <fieldset>
-        <legend>The owner</legend>
-        <label>Owner's full name <input name="owner_name" required maxlength="120" autocomplete="name"></label>
-        <label>Owner's email address <input name="owner_email" type="email" required maxlength="200" autocomplete="email"></label>
-        <p class="hint">This is how the owner signs in to the BOOKADDIS Partner app or the <a href="/hotel">BOOKADDIS hotel web portal</a>. We send a code to this address.</p>
-        <label>Owner's phone number <input name="owner_phone" required maxlength="30" inputmode="tel" autocomplete="tel"></label>
+        <legend data-i18n="legend_owner">The owner</legend>
+        <label><span data-i18n="owner_name">Owner's full name</span> <input name="owner_name" required maxlength="120" autocomplete="name"></label>
+        <label><span data-i18n="owner_email">Owner's email address</span> <input name="owner_email" type="email" required maxlength="200" autocomplete="email"></label>
+        <p class="hint"><span data-i18n="signin_before">This is how the owner signs in to the BOOKADDIS Partner app or the </span><a href="/hotel" data-i18n="portal_link">BOOKADDIS hotel web portal</a><span data-i18n="signin_after">. We send a code to this address.</span></p>
+        <label><span data-i18n="owner_phone">Owner's phone number</span> <input name="owner_phone" required maxlength="30" inputmode="tel" autocomplete="tel"></label>
       </fieldset>
 
       <fieldset>
-        <legend>The business</legend>
-        <label>Legal name of the business <input name="legal_name" required maxlength="160"></label>
-        <label>Tourism licence number <input name="license_number" required maxlength="80"></label>
+        <legend data-i18n="legend_business">The business</legend>
+        <label><span data-i18n="legal_name">Legal name of the business</span> <input name="legal_name" required maxlength="160"></label>
+        <label><span data-i18n="license">Tourism licence number</span> <input name="license_number" required maxlength="80"></label>
       </fieldset>
 
-      <div class="trap" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <div class="trap" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off" aria-label="Website"></div>
 
       <p id="error" class="error" role="alert" hidden></p>
-      <button id="send" type="submit">Send the application</button>
+      <button id="send" type="submit" data-i18n="send">Send the application</button>
     </form>
 
     <section id="done" hidden>
-      <h2>Thank you</h2>
-      <p>We received your application. Your reference is <strong id="ref"></strong>.</p>
-      <p>We sent a confirmation to your email address. We will write to you there with our decision.</p>
+      <h2 data-i18n="done_title">Thank you</h2>
+      <p><span data-i18n="done_reference">We received your application. Your reference is </span><strong id="ref"></strong>.</p>
+      <p data-i18n="done_email">We sent a confirmation to your email address. We will write to you there with our decision.</p>
     </section>
     <footer>
-      <a href="/terms">Terms of Use</a> <span aria-hidden="true">·</span> <a href="/privacy">Privacy Policy</a> <span aria-hidden="true">·</span> <a href="/hotel">Hotel sign in</a>
+      <a href="/terms" data-i18n="terms">Terms of Use</a> <span aria-hidden="true">·</span> <a href="/privacy" data-i18n="privacy">Privacy Policy</a> <span aria-hidden="true">·</span> <a href="/hotel" data-i18n="sign_in">Hotel sign in</a>
     </footer>
   </main>
+  <script src="/apply/lang.js"></script>
   <script src="/apply/apply.js"></script>
 </body>
 </html>

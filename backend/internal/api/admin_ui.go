@@ -90,6 +90,7 @@ func (s *Server) AdminPage(r chi.Router) {
 	r.Get("/apply", apply("index.html", "text/html; charset=utf-8"))
 	r.Get("/apply/", apply("index.html", "text/html; charset=utf-8"))
 	r.Get("/apply/apply.js", apply("apply.js", "text/javascript; charset=utf-8"))
+	r.Get("/apply/lang.js", apply("lang.js", "text/javascript; charset=utf-8"))
 	r.Get("/apply/style.css", apply("style.css", "text/css; charset=utf-8"))
 	r.Get("/admin", serve("index.html", "text/html; charset=utf-8"))
 	r.Get("/admin/", serve("index.html", "text/html; charset=utf-8"))
