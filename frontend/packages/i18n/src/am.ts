@@ -1212,6 +1212,10 @@ const am: Resources = {
   },
   account: {
     title: 'የእኔ መለያ',
+    price_alerts: 'በተቀመጡ ሆቴሎች የዋጋ ቅናሽ',
+    price_alerts_sub: 'አንዱ ሲረክስ ማሳወቂያ ይደርስዎታል',
+    price_alerts_phone: 'ማሳወቂያ ለመቀበል በዚህ ስልክ ይፍቀዱ',
+    price_alerts_failed: 'ማስቀመጥ አልቻልንም። እባክዎ እንደገና ይሞክሩ።',
     edit_profile: 'መገለጫ አስተካክል',
     add_name: 'ስምዎን ያክሉ',
     open: 'መለያዎን ይመልከቱ እና ያስተካክሉ',

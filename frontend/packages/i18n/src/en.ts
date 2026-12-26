@@ -1209,6 +1209,10 @@ const en = {
   },
   account: {
     title: 'My account',
+    price_alerts: 'Price drops on saved hotels',
+    price_alerts_sub: 'A notification when one gets cheaper',
+    price_alerts_phone: 'Allow notifications on this phone to get them',
+    price_alerts_failed: 'We could not save that. Please try again.',
     edit_profile: 'Edit profile',
     add_name: 'Add your name',
     open: 'View and edit your account',

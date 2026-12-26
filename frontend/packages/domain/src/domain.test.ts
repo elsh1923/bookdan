@@ -13,7 +13,7 @@ import { normalizeEmail } from './identity.ts';
 import { isOlderVersion, parseVersion } from './version.ts';
 import { mergeSaved } from './saved.ts';
 import { CHART_PAGE_DAYS, EARNINGS_ITEMS_CAP, EARNINGS_PAYOUTS_CAP, STATEMENT_MONTHS, csvCell, earningsHasMore, statementFileName, statementMonths, statementToCsv, MAX_BLOCK_NIGHTS, MAX_CHART_DAYS, PartnerBookingSchema, CHECKIN_STATES, DECLINE_REASONS, INBOX_FILTERS, canMarkNoShow, canPageChart, chartChunks, chartPageFrom, minFreeRooms, nightsFromText, isAwaitingAnswer, noShowFromLabel, noShowOpensAtMs, matchesInboxFilter, matchesInboxSearch, needsAttention, sortInbox, statusBadge } from './partner.ts';
-import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingMessage, parseBookingUpdate, parseSupportAnswer } from './alerts.ts';
+import { alertReadiness, isReviewAlert, parseBookingAlert, parseBookingMessage, parseBookingUpdate, parsePriceDrop, parseSupportAnswer } from './alerts.ts';
 import { BookingGuestSchema, dialLink, GuestProfileInputSchema, GuestProfileSchema, idLast4, isProfileComplete, maskId, normalizeIdNumber } from './guestIdentity.ts';
 import { bookingTabIndicator, hasChat, heldTimeLeftMs, isPaymentInFlight, isStillChanging, pendingChangeLeftMs, shouldResumeOnLaunch } from './booking.ts';
 import { formatCountdown, nightRuns, normalizeEthiopianPhone, priceStay, quoteNightPrices, roomCharge } from './pricing.ts';
@@ -1158,4 +1158,11 @@ test('the chat button shows once a hotel has accepted, and whenever something is
   for (const status of ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NEEDS_RELOCATION', 'DISPUTED']) assert.equal(hasChat({ status, unread_messages: 0 }), true, status);
   for (const status of ['HELD', 'PAID_AWAITING_HOTEL', 'DECLINED_REFUNDED', 'EXPIRED', 'CANCELLED_REFUNDED']) assert.equal(hasChat({ status, unread_messages: 0 }), false, status);
   assert.equal(hasChat({ status: 'CANCELLED_REFUNDED', unread_messages: 2 }), true);
+});
+
+test('a price-drop notice names the hotel to open', () => {
+  assert.deepEqual(parsePriceDrop({ type: 'price_drop', property_id: 'p1', channel: 'price_alerts' }), { type: 'price_drop', property_id: 'p1' });
+  for (const bad of [null, {}, { type: 'price_drop' }, { type: 'price_drop', property_id: '' }, { type: 'booking_update', property_id: 'p1' }]) {
+    assert.equal(parsePriceDrop(bad), null, JSON.stringify(bad));
+  }
 });

@@ -113,3 +113,16 @@ test('a review photo is sent as base64 to the booking’s review', async () => {
   await assert.rejects(api.addReviewPhoto('b1', 'aGVsbG8='), (e: unknown) => e instanceof ApiError && e.code === 'PHOTO_LIMIT');
   assert.deepEqual(sent.map((s) => [new URL(s.url).pathname, s.body]), [['/v1/bookings/b1/review/photos', '{"image":"aGVsbG8="}']]);
 });
+
+test('the price-drop switch is read and changed on the guest’s own route', async () => {
+  const sent: { method: string; url: string; body: string }[] = [];
+  const answer = (async (url: string, init?: RequestInit) => {
+    sent.push({ method: String(init?.method), url, body: String(init?.body ?? '') });
+    return json({ server_time: '2026-12-26T00:00:00Z', enabled: init?.method !== 'PUT' });
+  }) as unknown as typeof fetch;
+  const api = createHttpApi({ baseUrl: 'https://api.example.test', app: 'guest', deviceId: 'device-12345678', platform: 'web', fetchImpl: answer });
+  api.setToken('t');
+  assert.equal(await api.getPriceAlerts(), true);
+  assert.equal(await api.setPriceAlerts(false), false);
+  assert.deepEqual(sent.map((s) => [s.method, new URL(s.url).pathname, s.body]), [['GET', '/v1/me/price-alerts', ''], ['PUT', '/v1/me/price-alerts', '{"enabled":false}']]);
+});

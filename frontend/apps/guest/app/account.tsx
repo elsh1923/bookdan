@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import { Redirect, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { PriceAlertRow } from '../src/PriceAlertRow';
 import { ApiError } from '@bookdan/api-client';
 import { useTranslation } from '@bookdan/i18n';
 import { maskId } from '@bookdan/domain';
@@ -140,6 +141,7 @@ export default function Account() {
         </Group>
 
         <Group title={t('account.settings')}>
+          <PriceAlertRow />
           <Row icon="id-card-outline" title={t('profile.my_details')} sub={details} onPress={() => go('/guest-details')} />
           <Row icon="key-outline" title={t('link.title')} sub={t('link.entry_sub')} onPress={() => go('/sign-in-methods')} />
           <Row icon="phone-portrait-outline" title={t('account.sign_out_others')} sub={others.busy ? t('common.loading') : t('account.sign_out_others_sub')} onPress={others.busy ? () => {} : signOutOthers} action />

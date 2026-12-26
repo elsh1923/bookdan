@@ -176,6 +176,7 @@ interface SessionInfo {
 export function createMockApi(opts: MockOptions = {}): Api {
   const latency = opts.latencyMs ?? 450;
   const holdLength = opts.holdMs ?? HOLD_MS;
+  let priceAlerts = true; // the demo sends no notices; it only keeps the switch
   const sentPhotos = new Set<string>(); // the pictures themselves are not kept: nobody approves them in the demo
 
   let seq = 0;
@@ -513,6 +514,19 @@ export function createMockApi(opts: MockOptions = {}): Api {
       r.b = { ...r.b, review: { rating: review.rating, text: review.text, hotel_reply: null, photos: [] } };
       await persist();
       return view(r);
+    },
+
+    async getPriceAlerts() {
+      await gate();
+      identityOf();
+      return priceAlerts;
+    },
+
+    async setPriceAlerts(enabled) {
+      await gate();
+      identityOf();
+      priceAlerts = enabled;
+      return priceAlerts;
     },
 
     async addReviewPhoto(id, image) {

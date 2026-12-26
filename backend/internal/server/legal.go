@@ -60,7 +60,7 @@ func mountLegal(r chi.Router, cfg config.Config) {
 <li><b>Device information:</b> a device identifier and a notification token, so we can keep your sign-in safe and send booking alerts.</li>
 </ul>
 <h2>How we use it</h2>
-<p>To make and manage your bookings, take payment and refunds, send booking messages, keep the service safe, prevent fraud, and answer help requests. We do not sell your personal data and we do not show advertising.</p>
+<p>To make and manage your bookings, take payment and refunds, send booking messages, tell you when a hotel you saved gets cheaper (you can switch this off), keep the service safe, prevent fraud, and answer help requests. We do not sell your personal data and we do not show advertising.</p>
 <h2>Who sees it</h2>
 <ul>
 <li><b>The hotel you book</b> sees your name, contact details and ID, only after you request a room there, and the messages you send it. Our support team can read those messages if there is a complaint.</li>

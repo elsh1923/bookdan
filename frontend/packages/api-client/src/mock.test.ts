@@ -310,3 +310,10 @@ test('mock: review photos wait for a check, three at most, the same one once', a
   assert.deepEqual(full.review!.photos.map((p) => [p.status, p.url]), [['pending', null], ['pending', null], ['pending', null]]);
   await fails(api.addReviewPhoto(b.id, 'four'), 'PHOTO_LIMIT');
 });
+
+test('mock: price-drop notices are on until the guest switches them off', async () => {
+  const api = await signedInGuest('price-switch');
+  assert.equal(await api.getPriceAlerts(), true);
+  assert.equal(await api.setPriceAlerts(false), false);
+  assert.equal(await api.getPriceAlerts(), false);
+});

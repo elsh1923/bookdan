@@ -38,12 +38,18 @@ const reviewsDue = `INSERT INTO guest_nudges (booking_id, kind, for_date)
 	LIMIT $3
 	ON CONFLICT DO NOTHING RETURNING booking_id`
 
+// isNudgeHour says whether now is in the daytime in Addis Ababa, when messages nobody asked for may go out.
+func isNudgeHour(now time.Time) bool {
+	hour := now.UTC().Add(3 * time.Hour).Hour()
+	return hour >= nudgeFromHour && hour < nudgeUntilHour
+}
+
 // SendGuestReminders sends whatever is due at the moment now.
 func (s *Server) SendGuestReminders(ctx context.Context, now time.Time) {
-	local := now.UTC().Add(3 * time.Hour)
-	if local.Hour() < nudgeFromHour || local.Hour() >= nudgeUntilHour {
+	if !isNudgeHour(now) {
 		return
 	}
+	local := now.UTC().Add(3 * time.Hour)
 	today := local.Format("2006-01-02")
 	midnight := local.Truncate(24 * time.Hour).Add(-3 * time.Hour) // the start of today in Addis Ababa
 	s.nudge(ctx, "arrival_reminder", arrivalsDue, today, midnight, nudgeBatch)

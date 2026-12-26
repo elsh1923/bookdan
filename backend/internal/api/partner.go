@@ -498,11 +498,18 @@ func (s *Server) Sweep(ctx context.Context) { s.sweep(ctx) }
 func (s *Server) RunWorkers(ctx context.Context) {
 	t := time.NewTicker(20 * time.Second)
 	defer t.Stop()
-	lastDay := ""
+	lastDay, lastPriceDay := "", ""
 	for {
 		if s.HoldLease(ctx, "sweeper", leaseTTL) {
 			s.sweep(ctx)
 			s.SendGuestReminders(ctx, s.now())
+			// Price drops are looked for once a day, at the start of the daytime.
+			if today := s.addisToday(); today != lastPriceDay && isNudgeHour(s.now()) {
+				lastPriceDay = today
+				if s.ClaimDay(ctx, "price_alerts", today) {
+					s.SendPriceAlerts(ctx, s.now())
+				}
+			}
 			// The daily jobs run when the Addis Ababa date changes, and once when the first server starts that day: whichever server claims the day runs them.
 			if today := s.addisToday(); today != lastDay {
 				lastDay = today

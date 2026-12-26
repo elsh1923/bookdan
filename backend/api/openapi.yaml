@@ -210,6 +210,17 @@ paths:
     post:
       summary: Refuse or take down a review photo and delete its picture
       responses: { "200": { description: OK } }
+  /me/price-alerts:
+    get:
+      summary: Whether the guest is told when a saved hotel gets cheaper
+      responses: { "200": { description: "{ enabled }" } }
+    put:
+      summary: Switch the price-drop notices on or off
+      description: |
+        Body: { enabled: boolean }. Once a day the server compares the cheapest bookable night of the next 30 days with the price when the hotel
+        was saved (or last told). 10% lower sends one app notification { type: "price_drop", property_id } on the Android channel "price_alerts",
+        at most once a week for each hotel.
+      responses: { "200": { description: "{ enabled }" } }
   /bookings/{id}/voucher:
     get:
       summary: Signed voucher token and PIN (PIN shown once)

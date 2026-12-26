@@ -165,6 +165,8 @@ func (s *Server) Routes(root chi.Router) {
 			r.Post("/me/sessions/revoke-others", s.h(s.revokeOtherSessions))
 			r.Get("/me/saved", s.h(s.listSaved))
 			r.Post("/me/saved/sync", s.h(s.syncSaved))
+			r.Get("/me/price-alerts", s.h(s.priceAlerts))
+			r.Put("/me/price-alerts", s.h(s.setPriceAlerts))
 			r.Put("/me/saved/{propertyId}", s.h(s.saveProperty))
 			r.Delete("/me/saved/{propertyId}", s.h(s.unsaveProperty))
 			r.Post("/support/tickets", s.h(s.createTicket))

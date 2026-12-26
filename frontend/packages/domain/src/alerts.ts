@@ -117,6 +117,20 @@ export function parseBookingMessage(data: unknown): BookingMessageData | null {
   return null;
 }
 
+export interface PriceDropData {
+  type: 'price_drop';
+  property_id: string;
+}
+
+/** A push telling a guest that a hotel they saved got cheaper: tapping it opens the hotel. */
+export function parsePriceDrop(data: unknown): PriceDropData | null {
+  const d = data as { type?: unknown; property_id?: unknown } | null;
+  if (d && d.type === 'price_drop' && typeof d.property_id === 'string' && d.property_id.length > 0) {
+    return { type: 'price_drop', property_id: d.property_id };
+  }
+  return null;
+}
+
 /** A push telling an owner a guest reviewed the hotel: tapping it opens the reviews screen. */
 export function isReviewAlert(data: unknown): boolean {
   return (data as { type?: unknown } | null)?.type === 'new_review';

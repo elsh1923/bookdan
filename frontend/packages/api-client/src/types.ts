@@ -269,6 +269,9 @@ export interface Api extends AuthApi {
    * REVIEW_PHOTO_MAX per review (PHOTO_LIMIT); REVIEW_NOT_READY before the review is written. The same picture twice is kept once.
    */
   addReviewPhoto(id: string, image: string): Promise<Booking>;
+  /** Whether the guest is told when a saved hotel gets cheaper (on until switched off), and switching it. Answers the setting. */
+  getPriceAlerts(): Promise<boolean>;
+  setPriceAlerts(enabled: boolean): Promise<boolean>;
   /** Signed voucher for a confirmed booking. Fails with VOUCHER_NOT_READY before confirmation. */
   getVoucher(bookingId: string): Promise<Voucher>;
 

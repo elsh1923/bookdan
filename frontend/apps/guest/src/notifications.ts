@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { useRootNavigationState, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { parseBookingMessage, parseBookingUpdate, parseSupportAnswer } from '@bookdan/domain';
+import { parseBookingMessage, parseBookingUpdate, parsePriceDrop, parseSupportAnswer } from '@bookdan/domain';
 import { api } from './api';
 import { useAuth } from './auth';
 import { getDeviceId } from './device';
@@ -24,6 +24,8 @@ const useLastResponse: () => Notifications.NotificationResponse | null | undefin
 
 /** The Android channel booking updates use. The server names it in each message (data.channel). */
 export const UPDATES_CHANNEL = 'booking_updates';
+/** Price drops have their own channel, so muting them on the phone never mutes news about a booking. */
+export const PRICES_CHANNEL = 'price_alerts';
 
 if (updatesSupported) {
   // While the app is open the message still shows.
@@ -39,6 +41,11 @@ async function ensureChannel(): Promise<void> {
     description: 'When a hotel answers your request or writes to you',
     importance: Notifications.AndroidImportance.HIGH,
     lightColor: '#E3AE3C', // the brand's gold (colors.primary). Android keeps a channel's light colour once created: new installs get this.
+  });
+  await Notifications.setNotificationChannelAsync(PRICES_CHANNEL, {
+    name: 'Price drops',
+    description: 'When a hotel you saved gets cheaper',
+    importance: Notifications.AndroidImportance.DEFAULT,
   });
 }
 
@@ -117,6 +124,12 @@ export function usePushUpdates(): void {
     if (note) {
       opened.current = id;
       router.push({ pathname: '/chat/[id]', params: { id: note.booking_id } });
+      return;
+    }
+    const drop = parsePriceDrop(content);
+    if (drop) {
+      opened.current = id;
+      router.push({ pathname: '/property/[id]', params: { id: drop.property_id } });
       return;
     }
     const update = parseBookingUpdate(content);
