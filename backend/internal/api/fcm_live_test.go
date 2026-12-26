@@ -27,7 +27,7 @@ func TestFCMLiveKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the key file is not usable: %v", err)
 	}
-	invalid, err := p.Notify(context.Background(), []string{"not-a-real-phone-token"}, "BookDan check", "This is a test of the push setup.", map[string]string{"type": "check"})
+	invalid, err := p.Notify(context.Background(), []string{"not-a-real-phone-token"}, "BOOKADDIS check", "This is a test of the push setup.", map[string]string{"type": "check"})
 	if err != nil {
 		t.Fatalf("Firebase refused the message (key, permissions or the Cloud Messaging API): %v", err)
 	}

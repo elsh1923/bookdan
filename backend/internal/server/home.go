@@ -11,14 +11,14 @@ import (
 	"github.com/bookdan/backend/internal/config"
 )
 
-// The public home page at /: what BookDan is, who it is for, and links to the privacy policy and terms. It needs no sign-in and shows no
+// The public home page at /: what BOOKADDIS is, who it is for, and links to the privacy policy and terms. It needs no sign-in and shows no
 // script or form, so a store reviewer or Google's app check can read it. It carries the same hardening as the legal pages (see legal.go).
 
 // siteTokenRE is what a Google Search Console "HTML tag" token looks like. Anything else is left out of the page rather than copied into it.
 var siteTokenRE = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
 func mountHome(r chi.Router, cfg config.Config) {
-	contact := "the Help section of the BookDan app"
+	contact := "the Help section of the BOOKADDIS app"
 	if e := strings.TrimSpace(cfg.SupportEmail); e != "" {
 		contact = "<a href=\"mailto:" + html.EscapeString(e) + "\">" + html.EscapeString(e) + "</a>"
 	}
@@ -29,11 +29,11 @@ func mountHome(r chi.Router, cfg config.Config) {
 	}
 	getApp := ""
 	if u := strings.TrimSpace(cfg.GuestAppURL); strings.HasPrefix(u, "https://") {
-		getApp = "<h2>Get the app</h2><p><a href=\"" + html.EscapeString(u) + "\">Download the BookDan app for Android</a>.</p>"
+		getApp = "<h2>Get the app</h2><p><a href=\"" + html.EscapeString(u) + "\">Download the BOOKADDIS app for Android</a>.</p>"
 	}
 
-	body := `<h1>BookDan</h1>
-<p><b>BookDan is a hotel booking app for Ethiopia.</b> Guests use it to find, compare and book verified hotels, guesthouses and lodges. Hotels use a companion app, BookDan Partner, to receive and answer booking requests.</p>
+	body := `<h1>BOOKADDIS</h1>
+<p><b>BOOKADDIS is a hotel booking app for Ethiopia.</b> Guests use it to find, compare and book verified hotels, guesthouses and lodges. Hotels use a companion app, BOOKADDIS Partner, to receive and answer booking requests.</p>
 <h2>For guests</h2>
 <ul>
 <li>Search by place or landmark and by your dates, and see the full price in Ethiopian birr before you book.</li>
@@ -50,8 +50,8 @@ func mountHome(r chi.Router, cfg config.Config) {
 <p>Questions or help: ` + contact + `.</p>`
 
 	page := "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-		"<title>BookDan | Hotel booking in Ethiopia</title>" +
-		"<meta name=\"description\" content=\"BookDan is a hotel booking app for Ethiopia: find, compare and book verified hotels, guesthouses and lodges.\">" +
+		"<title>BOOKADDIS | Hotel booking in Ethiopia</title>" +
+		"<meta name=\"description\" content=\"BOOKADDIS is a hotel booking app for Ethiopia: find, compare and book verified hotels, guesthouses and lodges.\">" +
 		verify + "<link rel=\"stylesheet\" href=\"/legal.css\"></head><body>" + body + "</body></html>"
 
 	serve := func(w http.ResponseWriter, r *http.Request) {

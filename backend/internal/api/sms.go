@@ -24,7 +24,7 @@ var errPhoneSignInOff = errors.New("phone sign-in is switched off")
 
 // smsText is the whole message: the code, how long it lasts, and a warning. Short enough for one SMS segment.
 func smsText(code string) string {
-	return "BookDan: your code is " + code + ". It expires in 5 minutes. Never share it."
+	return "BOOKADDIS: your code is " + code + ". It expires in 5 minutes. Never share it."
 }
 
 func checkSMS(channel, to string) error {

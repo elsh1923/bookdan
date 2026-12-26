@@ -49,7 +49,7 @@ type analyticsOut struct {
 	CancelledHotel int `json:"cancelled_by_hotel"`
 	CancelledAdmin int `json:"cancelled_by_admin"`
 	NoShows        int `json:"no_shows"`
-	// Money, in santim: the value of what the hotels confirmed, BookDan's commission, refunds, and how much came through each way of paying.
+	// Money, in santim: the value of what the hotels confirmed, BOOKADDIS's commission, refunds, and how much came through each way of paying.
 	GMV           int64   `json:"gmv_santim"`
 	Commission    int64   `json:"commission_santim"`
 	CommissionVAT int64   `json:"commission_vat_santim"`

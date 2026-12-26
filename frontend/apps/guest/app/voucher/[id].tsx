@@ -6,8 +6,9 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, View, useWindowDimensi
 import QRCode from 'react-native-qrcode-svg';
 import { ApiError } from '@bookdan/api-client';
 import { useTranslation } from '@bookdan/i18n';
-import { Badge, Button, EmptyState, Pop, Reveal, ScreenHeader, T, colors, radius, shadow, spacing } from '@bookdan/ui';
+import { Badge, EmptyState, Pop, ScreenHeader, T, colors, dark, radius, spacing } from '@bookdan/ui';
 import { ActionTile } from '../../src/ActionTile';
+import { Postmark, TicketBanner } from '../../src/PostcardArt';
 import { api, isMockApi } from '../../src/api';
 import { callPhone, openDirections } from '../../src/links';
 import { priceExact as price, shortDate } from '../../src/format';
@@ -83,18 +84,52 @@ export default function VoucherScreen() {
   }
 
   const months = i18n.t('months.short', { returnObjects: true }) as unknown as string[];
-  const qrSize = Math.min(Math.min(width, 640) - spacing.lg * 2 - 56, 260);
+  // The ticket is inset twice: the page's padding and its own.
+  const qrSize = Math.min(Math.min(width, 640) - spacing.lg * 4 - 16, 232);
   const owed = v.balance_due_santim;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: dark.bg }}>
       {header}
       <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl }}>
-        <T color={colors.inkSoft}>{t('voucher.subtitle')}</T>
+        <T color={dark.textSoft} style={{ textAlign: 'center' }}>{t('voucher.subtitle')}</T>
 
-        <Pop delay={120} style={{ alignItems: 'center', marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: '#fff' }}>
-          <QRCode value={v.token} size={qrSize} ecl="M" quietZone={8} />
-          <T variant="h2" style={{ marginTop: spacing.md, letterSpacing: 2 }}>{v.reference}</T>
+        {/* A tear-off ticket: the stay above the dashed line, the code to show at the desk below it. */}
+        <Pop delay={120} style={{ marginTop: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface, overflow: 'hidden' }}>
+          <View style={{ height: 132, margin: spacing.md, borderRadius: radius.md, overflow: 'hidden' }}>
+            <TicketBanner />
+          </View>
+          <View style={{ paddingHorizontal: spacing.lg }}>
+            <T variant="displaySm">{v.property_name}</T>
+            <T variant="small" color={colors.muted}>{v.address}</T>
+            <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.md }}>
+              <View style={{ flex: 1 }}>
+                <T variant="label" color={colors.muted}>{t('booking.check_in')}</T>
+                <T variant="display" style={{ fontSize: 28, lineHeight: 36, fontVariant: ['lining-nums'] }}>{shortDate(v.check_in, months)}</T>
+              </View>
+              <View style={{ flex: 1 }}>
+                <T variant="label" color={colors.muted}>{t('booking.check_out')}</T>
+                <T variant="display" style={{ fontSize: 28, lineHeight: 36, fontVariant: ['lining-nums'] }}>{shortDate(v.check_out, months)}</T>
+              </View>
+            </View>
+            {v.rooms > 1 ? <Line label={t('booking.room')} value={t('common.room', { count: v.rooms })} /> : null}
+            <Line label={t('booking.guests')} value={`${v.guests} · ${v.guest_name}`} />
+            {owed > 0 ? <Line label={t('voucher.balance_due')} value={price(owed, v.currency)} /> : <Line label={t('booking.paid_with')} value={t('voucher.paid_online')} />}
+            <View style={{ alignItems: 'flex-end' }}>
+              <Postmark label={t('status.CONFIRMED')} />
+            </View>
+          </View>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm }}>
+            <View style={{ width: 24, height: 24, borderRadius: 12, marginLeft: -12, backgroundColor: dark.bg }} />
+            <View style={{ flex: 1, marginHorizontal: spacing.sm, borderTopWidth: 2, borderStyle: 'dashed', borderColor: colors.borderStrong }} />
+            <View style={{ width: 24, height: 24, borderRadius: 12, marginRight: -12, backgroundColor: dark.bg }} />
+          </View>
+
+          <View style={{ alignItems: 'center', padding: spacing.lg }}>
+            <QRCode value={v.token} size={qrSize} ecl="M" quietZone={8} />
+            <T variant="h2" style={{ marginTop: spacing.md, letterSpacing: 2 }}>{v.reference}</T>
+          </View>
         </Pop>
 
         <Pressable
@@ -112,24 +147,13 @@ export default function VoucherScreen() {
             <Ionicons name={showPin ? 'eye-off-outline' : 'eye-outline'} size={22} color={colors.primaryInk} />
           </View>
         </Pressable>
-        <T variant="small" color={colors.muted} style={{ marginTop: spacing.sm }}>{t('voucher.pin_note')}</T>
+        <T variant="small" color={dark.textSoft} style={{ marginTop: spacing.sm }}>{t('voucher.pin_note')}</T>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md }}>
-          <Ionicons name="phone-portrait-outline" size={18} color={colors.success} />
-          <T variant="small" color={colors.success} style={{ flex: 1 }}>{t('voucher.offline_saved')}</T>
+          <Ionicons name="phone-portrait-outline" size={18} color={dark.accent} />
+          <T variant="small" color={dark.text} style={{ flex: 1 }}>{t('voucher.offline_saved')}</T>
         </View>
         {isMockApi ? <View style={{ marginTop: spacing.sm }}><Badge tone="warning" icon="⚠" label="SIMULATED VOUCHER · not valid at a real hotel" /></View> : null}
-
-        <Reveal index={3} style={[{ marginTop: spacing.xl, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface }, shadow.card]}>
-          <T variant="displaySm">{v.property_name}</T>
-          <T color={colors.inkSoft} style={{ marginBottom: spacing.sm }}>{v.address}</T>
-          <Line label={t('booking.check_in')} value={shortDate(v.check_in, months)} />
-          <Line label={t('booking.check_out')} value={shortDate(v.check_out, months)} />
-          {v.rooms > 1 ? <Line label={t('booking.room')} value={t('common.room', { count: v.rooms })} /> : null}
-          <Line label={t('booking.guests')} value={`${v.guests} · ${v.guest_name}`} />
-          <View style={{ height: 1, backgroundColor: colors.line, marginVertical: spacing.sm }} />
-          {owed > 0 ? <Line label={t('voucher.balance_due')} value={price(owed, v.currency)} /> : <Line label={t('booking.paid_with')} value={t('voucher.paid_online')} />}
-        </Reveal>
 
         <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg }}>
           {v.property_phone ? (

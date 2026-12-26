@@ -11,9 +11,9 @@ import (
 	"github.com/bookdan/backend/internal/httpx"
 )
 
-// Member tiers reward guests who keep coming back to BookDan. A guest's tier depends on how many DIFFERENT hotels they have finished
+// Member tiers reward guests who keep coming back to BOOKADDIS. A guest's tier depends on how many DIFFERENT hotels they have finished
 // a stay at (cancelled, declined and no-show bookings do not count). The tier's discount comes off the room price at checkout, and only
-// when the guest pays online and uses no coupon, so BookDan's cost stays on money it actually collects.
+// when the guest pays online and uses no coupon, so BOOKADDIS's cost stays on money it actually collects.
 
 type loyaltyTier struct {
 	Name       string `json:"name"`

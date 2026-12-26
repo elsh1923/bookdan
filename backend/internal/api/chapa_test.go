@@ -154,7 +154,7 @@ func TestChapaPaymentsAreConfirmedWithChapa(t *testing.T) {
 		if res.StatusCode != 200 {
 			t.Fatalf("return page: %d", res.StatusCode)
 		}
-		// The page the guest lands on is BookDan's: navy text, a terracotta button, and the deep link the guest app registers (scheme "hotelapp").
+		// The page the guest lands on is BOOKADDIS's: navy text, a terracotta button, and the deep link the guest app registers (scheme "hotelapp").
 		for _, want := range []string{"#0B192C", "#E05A47", `href="hotelapp://payment-return"`} {
 			if !strings.Contains(string(page), want) {
 				t.Fatalf("return page lacks %q:\n%s", want, page)

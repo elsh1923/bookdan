@@ -1,4 +1,4 @@
-// BookDan Hotel Portal. Plain JavaScript, no libraries. Every piece of text from the server is put on the page with textContent,
+// BOOKADDIS Hotel Portal. Plain JavaScript, no libraries. Every piece of text from the server is put on the page with textContent,
 // never as HTML, so a guest's or hotel's name can never run code.
 (function () {
   'use strict';
@@ -6,6 +6,8 @@
   var API = '/v1';
   var AMENITIES = [['generator', 'Generator'], ['hot_water', 'Hot water'], ['wifi', 'Wi-Fi'], ['parking', 'Parking'], ['pay_at_hotel', 'Pay at hotel'], ['ac', 'Air conditioning'], ['pool', 'Swimming pool'], ['restaurant', 'Restaurant'], ['gym', 'Gym'], ['spa', 'Spa'], ['airport_shuttle', 'Airport shuttle'], ['laundry', 'Laundry'], ['front_desk_24h', '24-hour front desk'], ['water_tank', '24-hour water']];
   var TYPES = [['hotel', 'Hotel'], ['guesthouse', 'Guesthouse'], ['lodge', 'Lodge'], ['resort', 'Resort']];
+  // Offered in the area field, so hotels in one neighbourhood are spelled alike (the server's areaAliases).
+  var AREAS = ['Bole', 'Piassa', 'Kazanchis', 'Sarbet', 'Megenagna', 'Arat Kilo', 'Merkato', 'CMC', 'Gerji'];
   var STATUSES = [['draft', 'Draft'], ['active', 'Published'], ['hidden', 'Hidden']];
 
   // role is 'owner' when the signed-in person owns at least one hotel here, otherwise 'staff' (a receptionist: bookings and availability only).
@@ -81,22 +83,19 @@
   function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 
   // ---- server calls. The access token is short-lived: on a 401 it is traded once for a new one with the refresh token.
-  var refreshing = null;
+  var renewer = null;
   function refreshTokens() {
-    // Another tab of this browser may have renewed the session already (the refresh token changes each time): use its tokens, do not spend the old one.
-    var st = stored('hp-token'), sr = stored('hp-refresh');
-    if (st && sr && sr !== state.refresh) { state.token = st; state.refresh = sr; return Promise.resolve(true); }
-    if (!state.refresh) return Promise.resolve(false);
-    refreshing = refreshing || fetch(API + '/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App': 'partner', 'X-Device-Id': deviceId() }, body: JSON.stringify({ refresh_token: state.refresh }) })
-      .then(function (res) { return res.ok ? res.json() : null; }, function () { return null; })
-      .then(function (json) {
-        refreshing = null;
-        if (!json || !json.token) return false;
-        state.token = json.token; state.refresh = json.refresh_token || state.refresh;
-        store('hp-token', state.token); store('hp-refresh', state.refresh);
-        return true;
-      });
-    return refreshing;
+    renewer = renewer || createRenewer({
+      locks: navigator.locks, mine: state,
+      stored: function () { return { token: stored('hp-token'), refresh: stored('hp-refresh') }; },
+      keep: function (pair) { store('hp-token', pair.token); store('hp-refresh', pair.refresh); },
+      exchange: function (refresh) {
+        return fetch(API + '/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App': 'partner', 'X-Device-Id': deviceId() }, body: JSON.stringify({ refresh_token: refresh }) })
+          .then(function (res) { return res.ok ? res.json() : null; }, function () { return null; })
+          .then(function (json) { return json && json.token ? { token: json.token, refresh: json.refresh_token || refresh } : null; });
+      }
+    });
+    return renewer();
   }
   function call(method, path, body, retried) {
     var opts = { method: method, headers: { 'X-App': 'partner', 'X-Device-Id': deviceId() } };
@@ -153,10 +152,11 @@
   }
   // The Sign out button asks first: the session now lasts across visits, so signing out is a real step.
   function askSignOut() {
-    if (confirm('Sign out of the BookDan Hotel Portal on this device? You will need a code or your password to come back.')) signOut();
+    if (confirm('Sign out of the BOOKADDIS Hotel Portal on this device? You will need a code or your password to come back.')) signOut();
   }
   function signOut() {
     var rt = state.refresh;
+    setTimeout(checkRequests, 0); // takes the notice down at once
     if (rt) fetch(API + '/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-App': 'partner', 'X-Device-Id': deviceId() }, body: JSON.stringify({ refresh_token: rt }) }).catch(function () { /* best effort */ });
     state.token = state.refresh = null; state.hotels = []; state.role = 'staff';
     store('hp-token', null); store('hp-refresh', null);
@@ -274,11 +274,11 @@
       }
       setTimeout(function () { if (focus && document.body.contains(box)) focus.focus(); }, 0);
     }
-    add(box, h('h1', {}, 'BookDan Hotel Portal'));
+    add(box, h('h1', {}, 'BOOKADDIS Hotel Portal'));
     add(box, h('p', { class: 'soft' }, 'Run your hotel: bookings, rooms and prices, availability, photos and your team. Sign in with the email or phone your hotel is registered with.'));
     if (banner) add(box, msg('warn', banner));
     add(box, holder);
-    add(box, h('p', { class: 'muted small' }, 'Not registered yet? Ask BookDan to add your hotel, or apply at /apply.'));
+    add(box, h('p', { class: 'muted small' }, 'Not registered yet? Ask BOOKADDIS to add your hotel, or apply at /apply.'));
     draw();
     return h('div', {}, box);
   }
@@ -287,7 +287,7 @@
   var NAV = [
     ['#/', 'Home', false], ['#/bookings', 'Bookings', false], ['#/calendar', 'Availability', false],
     ['#/hotel', 'My hotel', true], ['#/rooms', 'Rooms & prices', true], ['#/photos', 'Photos', true], ['#/team', 'Team', true], ['#/alerts', 'Booking alerts', true],
-    ['#/earnings', 'Earnings', true], ['#/statements', 'Statements', true], ['#/reviews', 'Reviews', true], ['#/help', 'Help from BookDan', false]
+    ['#/earnings', 'Earnings', true], ['#/statements', 'Statements', true], ['#/reviews', 'Reviews', true], ['#/help', 'Help from BOOKADDIS', false]
   ];
   function currentHotel() {
     for (var i = 0; i < state.hotels.length; i++) if (state.hotels[i].id === state.hotelId) return state.hotels[i];
@@ -309,7 +309,7 @@
       switcher = h('div', { class: 'switch' }, h('label', {}, 'Hotel'), sel);
     }
     return h('div', { class: 'layout' },
-      h('aside', {}, h('div', { class: 'brand' }, h('b', {}, 'BookDan', h('span', {}, 'Hotel Portal'))), switcher, nav,
+      h('aside', {}, h('div', { class: 'brand' }, h('b', {}, 'BOOKADDIS', h('span', {}, 'Hotel Portal'))), switcher, nav,
         h('div', { class: 'who' }, h('div', { class: 'soft' }, state.contact), h('div', {}, h('span', { class: 'chip' }, state.role === 'owner' ? 'Owner' : 'Reception')),
           h('button', { class: 'ghost', onclick: askSignOut }, 'Sign out'))),
       h('main', {}, h('h1', {}, title), content));
@@ -327,6 +327,10 @@
   // ---- home
   function homeView() {
     var holder = h('div', {}, loading());
+    refreshView = function () { if (!inUse(holder)) fill(); };
+    holder.addEventListener('change', touch);
+    function fill() {
+    holder.dataset.touched = '';
     var jobs = [call('GET', '/partner/bookings?limit=200')];
     if (state.role === 'owner') jobs.push(call('GET', '/partner/earnings').catch(function () { return null; }));
     Promise.all(jobs).then(function (res) {
@@ -341,7 +345,7 @@
       var tiles = [['Waiting for your reply', waiting.length, waiting.length ? 'warn' : ''], ['Arriving today', arriving.length, ''], ['Staying now', inHouse.length, ''], ['Leaving today', leaving.length, '']];
       if (earn) {
         var due = 0; earn.hotels.forEach(function (x) { due += x.to_pay_santim; });
-        tiles.push(['BookDan owes you', etb(due), 'ok']);
+        tiles.push(['BOOKADDIS owes you', etb(due), 'ok']);
       }
       if (state.hotels.length > 1) add(holder, allHotelsNote());
       add(holder, h('div', { class: 'tiles' }, tiles.map(function (t) { return h('div', { class: 'tile ' + t[2] }, h('div', { class: 'num' }, String(t[1])), h('div', { class: 'soft' }, t[0])); })));
@@ -354,10 +358,12 @@
       add(holder, h('div', { class: 'card' }, h('h2', {}, 'Next arrivals'), next.length ? bookingTable(next, load) : h('p', { class: 'muted' }, 'No confirmed bookings coming up yet.')));
       if (state.role === 'owner') {
         var h0 = currentHotel();
-        if (h0 && h0.status !== 'active') add(holder, h('div', { class: 'card' }, msg('warn', h0.name + ' is ' + (h0.status === 'draft' ? 'a draft' : 'hidden') + ', so guests cannot see it. BookDan publishes hotels once the rooms, prices and business details are ready. Contact BookDan support from the Help page.')));
+        if (h0 && h0.status !== 'active') add(holder, h('div', { class: 'card' }, msg('warn', h0.name + ' is ' + (h0.status === 'draft' ? 'a draft' : 'hidden') + ', so guests cannot see it. BOOKADDIS publishes hotels once the rooms, prices and business details are ready. Contact BOOKADDIS support from the Help page.')));
       }
       function load() { render(); }
     }, function (err) { fail(holder, err); });
+    }
+    fill();
     return holder;
   }
 
@@ -405,11 +411,11 @@
       }
       if (state.role === 'owner') ownerCancel(b, wrap, run);
     } else if (b.status === 'NEEDS_RELOCATION') {
-      // The hotel told BookDan it cannot host this guest: support finds another place. An owner may still cancel (the guest is refunded in full).
-      add(wrap, h('div', { class: 'muted', style: 'font-size:13px;flex-basis:100%' }, 'Waiting for BookDan support to find the guest another place. The guest is told and can cancel for a full refund.'));
+      // The hotel told BOOKADDIS it cannot host this guest: support finds another place. An owner may still cancel (the guest is refunded in full).
+      add(wrap, h('div', { class: 'muted', style: 'font-size:13px;flex-basis:100%' }, 'Waiting for BOOKADDIS support to find the guest another place. The guest is told and can cancel for a full refund.'));
       if (state.role === 'owner') ownerCancel(b, wrap, run);
     } else if (b.status === 'DISPUTED') {
-      add(wrap, h('div', { class: 'muted', style: 'font-size:13px;flex-basis:100%' }, 'The guest opened a dispute. The payment for this stay is held back until BookDan decides. Do not check the guest in.'));
+      add(wrap, h('div', { class: 'muted', style: 'font-size:13px;flex-basis:100%' }, 'The guest opened a dispute. The payment for this stay is held back until BOOKADDIS decides. Do not check the guest in.'));
       if (opts && opts.toggleDispute) add(wrap, h('button', { class: 'secondary', onclick: opts.toggleDispute }, 'See the dispute and answer'));
     }
     add(wrap, note);
@@ -425,7 +431,7 @@
       call('GET', '/partner/bookings/' + b.id + '/dispute').then(paint, function (err) {
         clear(box);
         // A failed load must not look like "no dispute": the payment is held back, so say so and offer to try again.
-        add(box, msg('err', err.status === 404 ? 'No dispute was found for this booking. If the status above still says Disputed, contact BookDan from the Help page.' : 'Could not load the dispute: ' + err.message));
+        add(box, msg('err', err.status === 404 ? 'No dispute was found for this booking. If the status above still says Disputed, contact BOOKADDIS from the Help page.' : 'Could not load the dispute: ' + err.message));
         add(box, h('button', { class: 'secondary', style: 'margin-top:10px', onclick: load }, 'Try again'));
       });
     }
@@ -433,7 +439,7 @@
       var d = res.dispute;
       clear(box);
       add(box, h('h3', {}, 'The guest opened a dispute'));
-      add(box, h('p', { class: 'soft' }, 'Reason: ' + d.reason + '. The payment for this stay is held back until BookDan decides.'));
+      add(box, h('p', { class: 'soft' }, 'Reason: ' + d.reason + '. The payment for this stay is held back until BOOKADDIS decides.'));
       (d.messages || []).forEach(function (m) {
         add(box, h('div', { class: 'dmsg ' + m.role },
           h('div', { class: 'muted', style: 'font-size:12px' }, (m.role === 'hotel' ? 'Hotel' : 'Guest') + (m.created_at ? ' · ' + new Date(m.created_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')),
@@ -441,14 +447,14 @@
       });
       if (d.status === 'closed') { add(box, h('p', { class: 'muted' }, 'This dispute is closed.')); return; }
       var gave = (d.messages || []).some(function (m) { return m.role === 'hotel'; });
-      if (gave) { add(box, msg('ok', 'The hotel\'s account was sent. BookDan support has it and will decide.')); return; }
-      var text = h('textarea', { maxlength: '2000', rows: '4', placeholder: 'Say what happened from the hotel side (at least 10 characters). BookDan support and the guest read it.', 'aria-label': 'The hotel\'s account' });
+      if (gave) { add(box, msg('ok', 'The hotel\'s account was sent. BOOKADDIS support has it and will decide.')); return; }
+      var text = h('textarea', { maxlength: '2000', rows: '4', placeholder: 'Say what happened from the hotel side (at least 10 characters). BOOKADDIS support and the guest read it.', 'aria-label': 'The hotel\'s account' });
       var out = h('div', {}), btn = h('button', { type: 'button' }, 'Send the hotel\'s account');
       btn.addEventListener('click', function () {
         clear(out);
         if (text.value.trim().length < 10) { add(out, msg('err', 'Write at least 10 characters: say what happened from the hotel side.')); return; }
         btn.disabled = true;
-        call('POST', '/partner/bookings/' + b.id + '/dispute/statement', { message: text.value.trim() }).then(saved('Sent. BookDan support has it.', load), function (err) { btn.disabled = false; add(out, msg('err', err.message)); });
+        call('POST', '/partner/bookings/' + b.id + '/dispute/statement', { message: text.value.trim() }).then(saved('Sent. BOOKADDIS support has it.', load), function (err) { btn.disabled = false; add(out, msg('err', err.message)); });
       });
       add(box, h('div', { class: 'field' }, h('label', {}, 'The hotel\'s account'), text, h('div', { class: 'hint' }, 'You can send one account here. It cannot be changed afterwards.')));
       add(box, btn); add(box, out);
@@ -536,7 +542,7 @@
     ended: 'This stay is over: it can no longer be checked in.',
     cancelled: 'This booking was cancelled or declined.',
     waiting: 'You have not accepted this booking yet. Accept it first.',
-    disputed: 'The guest has opened a dispute about this booking. BookDan support is looking into it: do not check the guest in until it is settled.',
+    disputed: 'The guest has opened a dispute about this booking. BOOKADDIS support is looking into it: do not check the guest in until it is settled.',
     not_ready: 'This booking cannot be checked in.'
   };
   function deskCheckin(reload) {
@@ -611,6 +617,7 @@
     }
     function paintList() {
       clear(listBox);
+      listBox.dataset.touched = '';
       var q = query.trim(), list;
       tabs.classList.toggle('dim', !!q);
       if (q) {
@@ -629,6 +636,9 @@
       call('GET', '/partner/bookings?limit=200').then(function (res) { items = res.items; noteServerTime(res.server_time); paintList(); }, function (err) { fail(listBox, err); });
     }
     search.addEventListener('input', function () { query = search.value; paintList(); });
+    listBox.addEventListener('input', touch);
+    listBox.addEventListener('change', touch);
+    refreshView = function () { if (!inUse(listBox)) load(); };
     add(holder, deskCheckin(load));
     paintTabs();
     add(holder, tabs);
@@ -704,7 +714,7 @@
     return h('div', { style: 'overflow-x:auto' }, table);
   }
 
-  // ---- the hotel's own management pages: the same editor BookDan staff use, limited to what an owner may change
+  // ---- the hotel's own management pages: the same editor BOOKADDIS staff use, limited to what an owner may change
   function hotelPage(active, title, build) {
     var holder = h('div', {}, loading());
     function load() {
@@ -712,7 +722,7 @@
       if (!cur) { clear(holder); add(holder, msg('err', 'No hotel is linked to your account.')); return; }
       call('GET', '/partner/hotels/' + cur.id).then(function (hotel) {
         clear(holder);
-        add(holder, h('div', { class: 'row between' }, h('div', { class: 'soft' }, 'Changes you save here go live in the app straight away. BookDan can see a record of them.'),
+        add(holder, h('div', { class: 'row between' }, h('div', { class: 'soft' }, 'Changes you save here go live in the app straight away. BOOKADDIS can see a record of them.'),
           h('span', { class: 'chip ' + hotel.status }, hotel.status === 'active' ? 'Published' : hotel.status === 'draft' ? 'Draft' : 'Hidden')));
         add(holder, h('div', { class: 'card' }, build(hotel, load)));
       }, function (err) { fail(holder, err); });
@@ -817,7 +827,7 @@
       name: h('input', { value: hotel.name, maxlength: '120', placeholder: 'For example: Lake View Lodge' }),
       type: select(TYPES, hotel.type),
       city: h('input', { value: hotel.city, placeholder: 'For example: Bahir Dar' }),
-      area: h('input', { value: hotel.area, placeholder: 'For example: Kebele 11, near the lake' }),
+      area: h('input', { value: hotel.area, list: 'area-names', placeholder: 'For example: Bole' }),
       address: h('input', { value: hotel.address, placeholder: 'For example: Papyrus Road, Bahir Dar' }),
       phone: h('input', { value: hotel.phone, placeholder: '+251 11 123 4567' }),
       lat: h('input', { value: hotel.lat === '' ? '' : String(hotel.lat), inputmode: 'decimal', placeholder: '9.0108' }),
@@ -850,13 +860,14 @@
       if (isNaN(body.lat)) body.lat = null;
       if (isNaN(body.lng)) body.lng = null;
       // Saving here never changes whether the hotel is listed (the server keeps its status as it is), so the "this hotel has bookings to come" warning
-      // that guards taking a hotel off the list cannot come back from this save: BookDan does that from the admin page.
+      // that guards taking a hotel off the list cannot come back from this save: BOOKADDIS does that from the admin page.
       var req = isNew ? call('POST', '/admin/hotels', body) : call('PUT', '/partner/hotels/' + hotel.id, body);
       req.then(function (res) { btn.disabled = false; if (isNew) { toast('Hotel created as a draft.'); go('#/hotel/' + res.id); } else { toast('Saved.'); onSaved && onSaved(); } },
         function (err) { btn.disabled = false; add(out, msg('err', err.message)); });
     } },
       h('div', { class: 'grid' },
         field('Name', f.name), field('Type', f.type), field('City', f.city), field('Area or neighbourhood', f.area),
+        h('datalist', { id: 'area-names' }, AREAS.map(function (a) { return h('option', { value: a }); })),
         field('Street address', f.address), field('Phone for guests', f.phone),
         field('Check-in from', f.checkIn, 'Shown to guests on the hotel page and in their booking (Addis Ababa time).'), field('Check-out until', f.checkOut)),
       field('Location on the map', locationPicker(f.lat, f.lng), 'Guests see this pin on the hotel page and in the map view.'),
@@ -867,7 +878,7 @@
       field('House rules', f.rules, 'Type each rule on its own line. Guests see these before they book.'),
       h('div', { class: 'field' }, h('label', {}, 'Features'), h('div', { class: 'checks' }, amen.map(function (a) { return h('label', { class: 'check' }, a.box, a.label); }))),
       h('div', { class: 'field' }, h('label', { class: 'check' }, f.pay, 'Guests may choose to pay at the hotel (also shows the "Pay at hotel" label to guests)')),
-      h('div', { class: 'field' }, h('label', {}, 'Status'), h('div', {}, h('span', { class: 'chip ' + hotel.status }, hotel.status === 'active' ? 'Published' : hotel.status === 'draft' ? 'Draft' : 'Hidden')), h('div', { class: 'hint' }, 'BookDan publishes and hides hotels and checks the business details. Contact BookDan from the Help page to change this.')),
+      h('div', { class: 'field' }, h('label', {}, 'Status'), h('div', {}, h('span', { class: 'chip ' + hotel.status }, hotel.status === 'active' ? 'Published' : hotel.status === 'draft' ? 'Draft' : 'Hidden')), h('div', { class: 'hint' }, 'BOOKADDIS publishes and hides hotels and checks the business details. Contact BOOKADDIS from the Help page to change this.')),
       h('div', { class: 'field' }, btn), out);
     return form;
   }
@@ -947,7 +958,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     return wrap;
   }
 
-  var API_BASE = '/partner'; // where this page manages hotels: /admin for BookDan staff, /partner for hotel owners
+  var API_BASE = '/partner'; // where this page manages hotels: /admin for BOOKADDIS staff, /partner for hotel owners
   // ---- calendar pricing: the base price never expires; a weekend price, named seasons and single-date prices sit on top of it.
   // Each night takes the first of: the price for that date, a season, the weekend price, the base price.
   var WEEKDAYS = [[1, 'Mon', 'Monday'], [2, 'Tue', 'Tuesday'], [3, 'Wed', 'Wednesday'], [4, 'Thu', 'Thursday'], [5, 'Fri', 'Friday'], [6, 'Sat', 'Saturday'], [0, 'Sun', 'Sunday']];
@@ -1201,7 +1212,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     var wrap = h('div', {});
     add(wrap, h('p', { class: 'soft' }, isAdmin
       ? 'Owners manage this hotel here and answer booking requests in the hotel app. Receptionists only answer requests in the hotel app. Everyone gets an invitation email and signs in to the hotel app with the email you enter here.'
-      : 'Add your receptionists here: they answer booking requests in the hotel app. They get an invitation email and sign in with that email. Owners are added by BookDan.'));
+      : 'Add your receptionists here: they answer booking requests in the hotel app. They get an invitation email and sign in with that email. Owners are added by BOOKADDIS.'));
     if (hotel.staff.length) {
       var table = h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Person'), h('th', {}, 'Role'), h('th', {}, 'Status'), h('th', {}))));
       var body = h('tbody', {});
@@ -1262,8 +1273,8 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         call('PUT', '/partner/hotels/' + hotel.id + '/staff/' + p.user_id + '/alerts', { alerts_on: on.checked, shift_start: from.value, shift_end: to.value })
           .then(function () { note.textContent = 'Saved'; }, function (e) { note.textContent = e.message; });
       } }, 'Save');
-      // Another owner's alerts are theirs to change (or BookDan's): their row is shown but locked, with the reason.
-      if (!canEdit) { on.disabled = true; from.disabled = true; to.disabled = true; note.textContent = 'Only this owner or BookDan can change this.'; }
+      // Another owner's alerts are theirs to change (or BOOKADDIS's): their row is shown but locked, with the reason.
+      if (!canEdit) { on.disabled = true; from.disabled = true; to.disabled = true; note.textContent = 'Only this owner or BOOKADDIS can change this.'; }
       add(body, h('tr', {}, h('td', {}, p.contact + (p.role === 'owner' ? ' (owner)' : '')),
         h('td', {}, p.reachable ? h('span', { class: 'chip active' }, 'Signed in') : h('span', { class: 'chip draft' }, 'No phone')),
         h('td', {}, on), h('td', {}, from), h('td', {}, to), h('td', {}, mutedText(p)), h('td', {}, btn, ' ', note)));
@@ -1283,12 +1294,12 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       res.hotels.forEach(function (x) {
         if (state.hotels.length > 1 && state.hotelId && x.id !== state.hotelId) return;
         add(holder, h('div', { class: 'tiles' },
-          [['BookDan owes you now', etb(x.to_pay_santim), 'ok'], ['Ready (guest arrived or stay over)', etb(x.ready_santim), ''], ['Stays still to come', etb(x.upcoming_santim), '']].concat(x.held_santim ? [['On hold (new hotel or dispute)', etb(x.held_santim), '']] : []).concat([['Already paid to you', etb(x.paid_santim), '']]).map(function (t) { return h('div', { class: 'tile ' + t[2] }, h('div', { class: 'num' }, t[1]), h('div', { class: 'soft' }, t[0])); })));
-        if (x.owes_santim) add(holder, msg('warn', 'You owe BookDan ' + etb(x.owes_santim) + ': the fee on stays that guests paid at the hotel is more than BookDan owes you.'));
-        var lines = h('table', {}, h('thead', {}, h('tr', {}, ['Guest', 'Stay', 'Booking price', 'BookDan fee', 'VAT on fee', 'You receive', ''].map(function (t) { return h('th', {}, t); }))));
+          [['BOOKADDIS owes you now', etb(x.to_pay_santim), 'ok'], ['Ready (guest arrived or stay over)', etb(x.ready_santim), ''], ['Stays still to come', etb(x.upcoming_santim), '']].concat(x.held_santim ? [['On hold (new hotel or dispute)', etb(x.held_santim), '']] : []).concat([['Already paid to you', etb(x.paid_santim), '']]).map(function (t) { return h('div', { class: 'tile ' + t[2] }, h('div', { class: 'num' }, t[1]), h('div', { class: 'soft' }, t[0])); })));
+        if (x.owes_santim) add(holder, msg('warn', 'You owe BOOKADDIS ' + etb(x.owes_santim) + ': the fee on stays that guests paid at the hotel is more than BOOKADDIS owes you.'));
+        var lines = h('table', {}, h('thead', {}, h('tr', {}, ['Guest', 'Stay', 'Booking price', 'BOOKADDIS fee', 'VAT on fee', 'You receive', ''].map(function (t) { return h('th', {}, t); }))));
         var body = h('tbody', {});
         x.items.forEach(function (i) {
-          add(body, h('tr', {}, h('td', {}, i.guest_name, h('div', { class: 'muted', style: 'font-size:12px' }, i.reference)), h('td', {}, day(i.check_in) + ' → ' + day(i.check_out)), h('td', {}, i.method === 'pay_at_hotel' ? [etb(i.collected_santim), h('div', { class: 'muted', style: 'font-size:12px' }, 'at the hotel')] : [etb(i.gross_santim), i.discount_santim > 0 ? h('div', { class: 'muted', style: 'font-size:12px' }, 'Guest paid ' + etb(i.gross_santim - i.discount_santim) + ' + BookDan coupon ' + etb(i.discount_santim)) : null]),
+          add(body, h('tr', {}, h('td', {}, i.guest_name, h('div', { class: 'muted', style: 'font-size:12px' }, i.reference)), h('td', {}, day(i.check_in) + ' → ' + day(i.check_out)), h('td', {}, i.method === 'pay_at_hotel' ? [etb(i.collected_santim), h('div', { class: 'muted', style: 'font-size:12px' }, 'at the hotel')] : [etb(i.gross_santim), i.discount_santim > 0 ? h('div', { class: 'muted', style: 'font-size:12px' }, 'Guest paid ' + etb(i.gross_santim - i.discount_santim) + ' + BOOKADDIS coupon ' + etb(i.discount_santim)) : null]),
             h('td', {}, etb(i.commission_santim)), h('td', {}, etb(i.vat_santim)), h('td', {}, h('strong', {}, i.method === 'pay_at_hotel' ? 'You owe ' + etb(-i.net_santim) : etb(i.net_santim))),
             h('td', {}, i.held ? h('span', { class: 'chip draft' }, i.status === 'DISPUTED' ? 'On hold: dispute' : 'On hold: new hotel') : i.ready ? h('span', { class: 'chip active' }, i.method === 'pay_at_hotel' ? 'Counted' : 'Payable') : h('span', { class: 'chip draft' }, 'Not yet'))));
         });
@@ -1298,17 +1309,17 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         var pb = h('tbody', {});
         x.payouts.forEach(function (p) { add(pb, h('tr', {}, h('td', {}, day(p.paid_at)), h('td', {}, etb(p.amount_santim)), h('td', {}, p.method), h('td', {}, p.reference))); });
         add(pay, pb);
-        add(holder, h('div', { class: 'card' }, h('h2', {}, 'Payments BookDan made to you'), x.payouts.length ? h('div', { style: 'overflow-x:auto' }, pay) : h('p', { class: 'muted' }, 'No payment yet.')));
-        // What the hotel sent back to BookDan: the fee on stays that guests paid at the hotel. Shown when there is any, or when the hotel owes something.
+        add(holder, h('div', { class: 'card' }, h('h2', {}, 'Payments BOOKADDIS made to you'), x.payouts.length ? h('div', { style: 'overflow-x:auto' }, pay) : h('p', { class: 'muted' }, 'No payment yet.')));
+        // What the hotel sent back to BOOKADDIS: the fee on stays that guests paid at the hotel. Shown when there is any, or when the hotel owes something.
         var recs = x.receipts || [];
         if (recs.length || x.owes_santim) {
           var rt = h('table', {}, h('thead', {}, h('tr', {}, ['Received on', 'Amount', 'Reference'].map(function (t) { return h('th', {}, t); }))));
           var rb = h('tbody', {});
           recs.forEach(function (p) { add(rb, h('tr', {}, h('td', {}, day(p.received_at)), h('td', {}, etb(p.amount_santim)), h('td', {}, p.reference))); });
           add(rt, rb);
-          add(holder, h('div', { class: 'card' }, h('h2', {}, 'Payments you sent to BookDan'),
-            h('p', { class: 'muted', style: 'font-size:13px' }, 'The fee on stays that guests paid at your hotel. BookDan writes each transfer down when it arrives, and it lowers what you owe.'),
-            recs.length ? h('div', { style: 'overflow-x:auto' }, rt) : h('p', { class: 'muted' }, 'BookDan has not recorded a payment from you yet.'),
+          add(holder, h('div', { class: 'card' }, h('h2', {}, 'Payments you sent to BOOKADDIS'),
+            h('p', { class: 'muted', style: 'font-size:13px' }, 'The fee on stays that guests paid at your hotel. BOOKADDIS writes each transfer down when it arrives, and it lowers what you owe.'),
+            recs.length ? h('div', { style: 'overflow-x:auto' }, rt) : h('p', { class: 'muted' }, 'BOOKADDIS has not recorded a payment from you yet.'),
             x.receipts_has_more ? h('p', { class: 'muted', style: 'font-size:13px' }, 'Older payments are in your monthly statements.') : null));
         }
       });
@@ -1329,7 +1340,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
           var csvBtn = h('button', { class: 'secondary', type: 'button' }, 'Download CSV');
           csvBtn.addEventListener('click', function () {
             csvBtn.disabled = true; csvErr.show('');
-            download('/partner/statements?format=csv&month=' + encodeURIComponent(s.month) + '&property_id=' + encodeURIComponent(s.property_id), 'bookdan-statement-' + s.month + '.csv')
+            download('/partner/statements?format=csv&month=' + encodeURIComponent(s.month) + '&property_id=' + encodeURIComponent(s.property_id), 'bookaddis-statement-' + s.month + '.csv')
               .then(function () { csvBtn.disabled = false; }, function (err) { csvBtn.disabled = false; csvErr.show(err.message); });
           });
           add(holder, h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, s.hotel + ' · ' + s.month), h('div', {}, csvBtn, csvErr.el)),
@@ -1346,15 +1357,15 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     var pahFee = (s.pay_at_hotel_commission_santim || 0) + (s.pay_at_hotel_vat_santim || 0);
     var rows = [['Balance at start', etb(s.opening_santim)], ['+ Your share of stays paid online', etb(s.online_hotel_share_santim)]];
     if (s.pay_at_hotel_collected_santim > 0) rows.push(['Collected by you at the hotel (for your records)', etb(s.pay_at_hotel_collected_santim)]);
-    if (pahFee > 0) rows.push(['− BookDan fee and VAT for stays paid at the hotel', etb(pahFee)]);
+    if (pahFee > 0) rows.push(['− BOOKADDIS fee and VAT for stays paid at the hotel', etb(pahFee)]);
     rows.push(['− Paid to you', etb(s.paid_santim)]);
-    if (s.received_santim > 0) rows.push(['+ You paid BookDan', etb(s.received_santim)]);
-    var end = s.closing_santim >= 0 ? 'Balance at end: BookDan owes you' : 'Balance at end: you owe BookDan';
+    if (s.received_santim > 0) rows.push(['+ You paid BOOKADDIS', etb(s.received_santim)]);
+    var end = s.closing_santim >= 0 ? 'Balance at end: BOOKADDIS owes you' : 'Balance at end: you owe BOOKADDIS';
     return h('table', { class: 'sum' }, h('tbody', {}, rows.map(function (r) { return h('tr', {}, h('td', {}, r[0]), h('td', { class: 'amt' }, r[1])); }),
       h('tr', { class: 'total' }, h('td', {}, h('strong', {}, end)), h('td', { class: 'amt' }, h('strong', {}, etb(Math.abs(s.closing_santim)))))));
   }
   function statementTable(s) {
-    var t = h('table', {}, h('thead', {}, h('tr', {}, ['Stay ends', 'Guest', 'Nights', 'Paid', 'Booking price', 'BookDan fee', 'VAT', 'Your share', 'Status'].map(function (x) { return h('th', {}, x); }))));
+    var t = h('table', {}, h('thead', {}, h('tr', {}, ['Stay ends', 'Guest', 'Nights', 'Paid', 'Booking price', 'BOOKADDIS fee', 'VAT', 'Your share', 'Status'].map(function (x) { return h('th', {}, x); }))));
     var b = h('tbody', {});
     s.lines.forEach(function (l) {
       add(b, h('tr', {}, h('td', {}, day(l.date)), h('td', {}, l.guest_name, h('div', { class: 'muted', style: 'font-size:12px' }, l.reference)), h('td', {}, String(l.nights)), h('td', {}, l.method === 'online' ? 'Online' : 'At hotel'),
@@ -1392,19 +1403,19 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     return holder;
   }
 
-  // ---- help from BookDan
+  // ---- help from BOOKADDIS
   function helpView() {
     var holder = h('div', {}, loading());
     function load() {
       call('GET', '/partner/support/tickets').then(function (res) {
         clear(holder);
         var subject = h('input', { maxlength: '120', placeholder: 'What do you need help with?' }), body = h('textarea', { placeholder: 'Tell us what happened', maxlength: '2000' }), kind = select([['question', 'A question'], ['problem', 'A problem']], 'question');
-        var out = h('div', {}), btn = h('button', { type: 'submit' }, 'Send to BookDan');
-        add(holder, h('div', { class: 'card' }, h('h2', {}, 'Ask BookDan'),
+        var out = h('div', {}), btn = h('button', { type: 'submit' }, 'Send to BOOKADDIS');
+        add(holder, h('div', { class: 'card' }, h('h2', {}, 'Ask BOOKADDIS'),
           state.hotels.length > 1 && currentHotel() ? h('p', { class: 'soft' }, 'About ' + currentHotel().name + '. To ask about another hotel, choose it at the top first.') : null,
           h('form', { onsubmit: function (e) {
           e.preventDefault(); btn.disabled = true; clear(out);
-          call('POST', '/partner/support/tickets', { kind: kind.value, subject: subject.value, message: body.value, property_id: state.hotels.length > 1 ? state.hotelId : undefined }).then(saved('Sent to BookDan.', load), function (err) { btn.disabled = false; add(out, msg('err', err.message)); });
+          call('POST', '/partner/support/tickets', { kind: kind.value, subject: subject.value, message: body.value, property_id: state.hotels.length > 1 ? state.hotelId : undefined }).then(saved('Sent to BOOKADDIS.', load), function (err) { btn.disabled = false; add(out, msg('err', err.message)); });
         } }, h('div', { class: 'grid' }, field('Kind', kind), field('Subject', subject)), field('Message', body), h('div', { class: 'field' }, btn), out)));
         var list = h('div', { class: 'card' }, h('h2', {}, 'Your conversations'));
         if (!res.tickets.length) add(list, h('p', { class: 'muted' }, 'Nothing yet.'));
@@ -1425,12 +1436,12 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     call('GET', '/partner/support/tickets/' + id).then(function (res) {
       clear(into);
       var t = res.ticket;
-      (t.messages || []).forEach(function (m) { add(into, h('div', { class: 'bubble ' + (m.role === 'support' ? 'them' : 'me') }, h('div', { class: 'muted', style: 'font-size:12px' }, (m.role === 'support' ? 'BookDan support' : 'You') + ' · ' + day(m.created_at)), h('div', {}, m.body))); });
+      (t.messages || []).forEach(function (m) { add(into, h('div', { class: 'bubble ' + (m.role === 'support' ? 'them' : 'me') }, h('div', { class: 'muted', style: 'font-size:12px' }, (m.role === 'support' ? 'BOOKADDIS support' : 'You') + ' · ' + day(m.created_at)), h('div', {}, m.body))); });
       if (t.status !== 'closed') {
         var text = h('textarea', { placeholder: 'Write a reply', maxlength: '2000' }), out = h('div', {});
         var send = h('button', {}, 'Send'), close = h('button', { class: 'secondary' }, 'Close conversation');
         send.addEventListener('click', function (e) { e.stopPropagation(); send.disabled = true; call('POST', '/partner/support/tickets/' + id + '/messages', { message: text.value }).then(function () { clear(into); openTicket(id, into, reload); }, function (err) { send.disabled = false; add(out, msg('err', err.message)); }); });
-        close.addEventListener('click', function (e) { e.stopPropagation(); if (!confirm('Close this conversation? To ask BookDan again later you start a new one.')) return; call('POST', '/partner/support/tickets/' + id + '/close').then(saved('Saved.', reload), function (err) { add(out, msg('err', err.message)); }); });
+        close.addEventListener('click', function (e) { e.stopPropagation(); if (!confirm('Close this conversation? To ask BOOKADDIS again later you start a new one.')) return; call('POST', '/partner/support/tickets/' + id + '/close').then(saved('Saved.', reload), function (err) { add(out, msg('err', err.message)); }); });
         text.addEventListener('click', function (e) { e.stopPropagation(); });
         add(into, text); add(into, h('div', { class: 'row', style: 'margin-top:8px' }, send, close)); add(into, out);
       }
@@ -1454,12 +1465,12 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       // A signed-in person who is not hotel staff at all is told so, not shown an empty portal.
       clear(app);
       if (err.status === 401 || !state.token) { add(app, loginView()); return; }
-      add(app, h('div', { class: 'card login' }, h('h1', {}, 'Hotel Portal'), msg('err', err.message), h('p', { class: 'soft' }, 'Your account is not linked to a hotel yet. Ask BookDan to add you, then sign in again.'), h('button', { onclick: signOut }, 'Sign out')));
+      add(app, h('div', { class: 'card login' }, h('h1', {}, 'Hotel Portal'), msg('err', err.message), h('p', { class: 'soft' }, 'Your account is not linked to a hotel yet. Ask BOOKADDIS to add you, then sign in again.'), h('button', { onclick: signOut }, 'Sign out')));
     });
   }
   function paint(route) {
     var views = {
-      '#/': ['Home', homeView], '#/bookings': ['Bookings', bookingsView], '#/calendar': ['Availability', calendarView], '#/help': ['Help from BookDan', helpView],
+      '#/': ['Home', homeView], '#/bookings': ['Bookings', bookingsView], '#/calendar': ['Availability', calendarView], '#/help': ['Help from BOOKADDIS', helpView],
       '#/hotel': ['My hotel', function () { return hotelPage(route, 'My hotel', detailsForm); }],
       '#/rooms': ['Rooms & prices', function () { return hotelPage(route, 'Rooms', roomsPanel); }],
       '#/photos': ['Photos', function () { return hotelPage(route, 'Photos', photosPanel); }],
@@ -1470,9 +1481,90 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     var ownerOnly = ['#/hotel', '#/rooms', '#/photos', '#/team', '#/alerts', '#/earnings', '#/statements', '#/reviews'];
     if (!views[route] || (state.role !== 'owner' && ownerOnly.indexOf(route) >= 0)) route = '#/';
     var v = views[route];
+    refreshView = null;
     clear(app);
     add(app, shell(route, v[0], v[1]()));
+    if (!watch) checkRequests(); // the first look, so that what arrives from now on is known to be new
   }
+
+  // ---- new booking requests appear by themselves, with a sound: a hotel has only minutes to answer. While someone is signed in the page
+  // looks every 20 seconds, shows a notice above every page and chimes once for each new request.
+  var WATCH_MS = 20000;
+  var watch = null, watchFor = '', watchBusy = false, watchMisses = 0, waitingNow = 0, refreshView = null;
+  var PAGE_TITLE = document.title;
+  var notice = h('div', { class: 'watch', role: 'status' });
+  notice.hidden = true;
+  document.body.appendChild(notice);
+
+  // A list is left alone while the person is choosing or typing in it, has a dispute open or an ID on screen: the notice still tells them.
+  function touch(e) { e.currentTarget.dataset.touched = 'yes'; }
+  function inUse(box) {
+    var at = document.activeElement;
+    if (at && box.contains(at) && /^(INPUT|SELECT|TEXTAREA)$/.test(at.tagName)) return true;
+    if (box.dataset.touched === 'yes' || box.querySelector('tr.subrow:not([hidden])')) return true;
+    return Array.prototype.some.call(box.querySelectorAll('.idnum'), function (n) { return n.textContent !== ''; });
+  }
+
+  // Browsers let a page make sound only after the person has clicked or typed on it once.
+  var audio = null;
+  function soundOn() { return !!audio && audio.state === 'running'; }
+  function unlockSound() {
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audio) audio = new Ctx();
+    if (audio.state === 'suspended') audio.resume().then(paintNotice);
+    else paintNotice();
+  }
+  function chime() {
+    if (!soundOn()) return;
+    [880, 1175, 880, 1175].forEach(function (hz, i) {
+      var tone = audio.createOscillator(), volume = audio.createGain(), at = audio.currentTime + i * 0.3;
+      tone.frequency.value = hz;
+      volume.gain.setValueAtTime(0.0001, at);
+      volume.gain.exponentialRampToValueAtTime(0.4, at + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, at + 0.25);
+      tone.connect(volume); volume.connect(audio.destination);
+      tone.start(at); tone.stop(at + 0.28);
+    });
+  }
+
+  function paintNotice() {
+    clear(notice);
+    var lost = watchMisses >= 3, signedIn = !!state.token && !!watch;
+    document.title = signedIn && waitingNow ? '(' + waitingNow + ') ' + PAGE_TITLE : PAGE_TITLE;
+    notice.hidden = !signedIn || (!lost && !waitingNow && soundOn());
+    if (notice.hidden) return;
+    notice.classList.toggle('urgent', lost || waitingNow > 0);
+    if (lost) { add(notice, h('strong', {}, 'No connection: new booking requests will not appear until it is back.')); return; }
+    if (waitingNow) add(notice, h('strong', {}, waitingNow === 1 ? '1 booking request is waiting for your reply.' : waitingNow + ' booking requests are waiting for your reply.'),
+      h('button', { type: 'button', onclick: function () { go('#/bookings'); } }, 'Show'));
+    if (!soundOn()) add(notice, h('span', {}, 'Click anywhere once to turn on the sound for new booking requests.'));
+  }
+
+  function checkRequests() {
+    if (!state.token) { watch = null; waitingNow = 0; watchMisses = 0; paintNotice(); return; }
+    if (reauth || watchBusy) return;
+    if (!watch || watchFor !== state.contact) { watch = createWatch(); watchFor = state.contact; waitingNow = 0; }
+    var mine = watch;
+    watchBusy = true;
+    call('GET', '/partner/bookings?limit=200').then(function (res) {
+      watchBusy = false; watchMisses = 0;
+      if (mine !== watch || !state.token) return; // signed out, or another account, while the answer was on its way
+      noteServerTime(res.server_time);
+      var seen = mine(res.items || []);
+      waitingNow = seen.waiting.length;
+      paintNotice();
+      if (seen.fresh.length) chime();
+      if (seen.changed && refreshView) refreshView();
+    }, function (err) {
+      watchBusy = false;
+      if (!err.status) { watchMisses++; paintNotice(); } // no status: the server was not reached
+    });
+  }
+  setInterval(checkRequests, WATCH_MS);
+  document.addEventListener('click', unlockSound);
+  document.addEventListener('keydown', unlockSound);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkRequests(); });
 
   // On a phone each table row is shown as a small card (style.css); every cell gets its column name to show as a label.
   function labelCells() {

@@ -235,7 +235,7 @@ func TestCouponsDiscountTheRoomAndBookDanPaysForThem(t *testing.T) {
 	payOnline(t, guest, id, "succeeded")
 	hotel.do("POST", "/partner/bookings/"+id+"/accept", nil)
 
-	// 2. The hotel gets its share of the FULL price; BookDan's discount is a cost; the ledger balances.
+	// 2. The hotel gets its share of the FULL price; BOOKADDIS's discount is a cost; the ledger balances.
 	paid := int64(guest.do("GET", "/bookings/"+id, nil).num("total_santim"))
 	if paid != wantTotal {
 		t.Fatalf("the guest pays %d, not %d", paid, wantTotal)
@@ -259,7 +259,7 @@ func TestCouponsDiscountTheRoomAndBookDanPaysForThem(t *testing.T) {
 	if ledgerOf(t, plain.str("id"), "property_payable") != ledgerOf(t, id, "property_payable") {
 		t.Fatalf("a coupon must not reduce what the hotel receives")
 	}
-	// The hotel's earnings show the full price and the part BookDan paid.
+	// The hotel's earnings show the full price and the part BOOKADDIS paid.
 	var line map[string]any
 	for _, h := range hotel.do("GET", "/partner/earnings", nil).body["hotels"].([]any) {
 		if h.(map[string]any)["id"] != meskel {

@@ -1,4 +1,4 @@
-/* BookDan admin page and hotel portal: one shared design. Tokens first, then layout, then components, then motion. */
+/* BOOKADDIS admin page and hotel portal: one shared design. Tokens first, then layout, then components, then motion. */
 :root{
   --blue:#2f5bea;--blue-ink:#1e43c4;--blue-soft:#eef2ff;--blue-glow:rgba(47,91,234,.28)
   ;--navy:#0b1730;--navy-2:#13234a;--navy-line:#22345f;--navy-ink:#9fb2dc
@@ -52,6 +52,9 @@ main>h1,.pagehead h1{margin-bottom:4px}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .row.between{justify-content:space-between}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.watch{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:30;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;width:max-content;max-width:calc(100% - 24px);padding:12px 18px;border-radius:14px;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow-lift);font-size:14px}
+.watch[hidden]{display:none}
+.watch.urgent{background:var(--warn-soft);border-color:#f2cf8c}
 .tiles{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:18px}
 .tile{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow);transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
 .tile:hover{transform:translateY(-3px);box-shadow:var(--shadow-lift)}

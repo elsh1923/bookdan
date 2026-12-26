@@ -142,11 +142,11 @@ func (s *Server) submitApplication(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	ref := appReference(id)
-	text := fmt.Sprintf("Thank you, %s. We received the application of %s to be listed on BookDan (reference %s).\n\nWe review every application, usually within 3 working days, and will email you at this address with our decision. "+
-		"If we approve it, you get an invitation to the BookDan Partner app and we help you add your rooms, prices and photos.\n\nBookDan\n", in.OwnerName, in.HotelName, ref)
+	text := fmt.Sprintf("Thank you, %s. We received the application of %s to be listed on BOOKADDIS (reference %s).\n\nWe review every application, usually within 3 working days, and will email you at this address with our decision. "+
+		"If we approve it, you get an invitation to the BOOKADDIS Partner app and we help you add your rooms, prices and photos.\n\nBOOKADDIS\n", in.OwnerName, in.HotelName, ref)
 	s.sendMail(ctx, email.Value, emailContent{"We received your application: " + in.HotelName, text,
-		frame("We received your application", para("Thank you, "+in.OwnerName+". We received the application of "+in.HotelName+" to be listed on BookDan (reference "+ref+").")+
-			para("We review every application, usually within 3 working days, and will email you at this address with our decision. If we approve it, you get an invitation to the BookDan Partner app and we help you add your rooms, prices and photos."))})
+		frame("We received your application", para("Thank you, "+in.OwnerName+". We received the application of "+in.HotelName+" to be listed on BOOKADDIS (reference "+ref+").")+
+			para("We review every application, usually within 3 working days, and will email you at this address with our decision. If we approve it, you get an invitation to the BOOKADDIS Partner app and we help you add your rooms, prices and photos."))})
 	for _, to := range s.supportRecipients() {
 		_ = s.QueueMail(ctx, to, "New hotel application: "+in.HotelName, fmt.Sprintf("%s (%s) in %s, %s applied to be listed.\nOwner: %s <%s>\nReference %s\n\nOpen the admin page, Applications, to review it.", in.HotelName, in.HotelType, in.Area, in.City, in.OwnerName, email.Value, ref), "")
 	}
@@ -285,9 +285,9 @@ func (s *Server) adminApproveApplication(w http.ResponseWriter, r *http.Request)
 		return err
 	}
 	s.sendMail(ctx, app.OwnerEmail, s.staffInvitedEmail("owner", app.HotelName, app.OwnerEmail))
-	text := "Good news: " + app.HotelName + " is approved to be listed on BookDan (application " + app.Reference + ").\n\nYou received a second email with how to sign in to the BookDan Partner app. " +
-		"Our team will now set up your hotel with you: the exact location, your rooms and prices, photos, and your business and payout details. Your hotel goes live when that is complete.\n\nBookDan\n"
-	s.sendMail(ctx, app.OwnerEmail, emailContent{"Your hotel is approved: " + app.HotelName, text, frame("Your hotel is approved", para("Good news: "+app.HotelName+" is approved to be listed on BookDan (application "+app.Reference+"). You received a second email with how to sign in to the BookDan Partner app.")+
+	text := "Good news: " + app.HotelName + " is approved to be listed on BOOKADDIS (application " + app.Reference + ").\n\nYou received a second email with how to sign in to the BOOKADDIS Partner app. " +
+		"Our team will now set up your hotel with you: the exact location, your rooms and prices, photos, and your business and payout details. Your hotel goes live when that is complete.\n\nBOOKADDIS\n"
+	s.sendMail(ctx, app.OwnerEmail, emailContent{"Your hotel is approved: " + app.HotelName, text, frame("Your hotel is approved", para("Good news: "+app.HotelName+" is approved to be listed on BOOKADDIS (application "+app.Reference+"). You received a second email with how to sign in to the BOOKADDIS Partner app.")+
 		para("Our team will now set up your hotel with you: the exact location, your rooms and prices, photos, and your business and payout details. Your hotel goes live when that is complete."))})
 	respond(w, http.StatusOK, struct {
 		httpx.Meta
@@ -336,8 +336,8 @@ func (s *Server) adminRejectApplication(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		return err
 	}
-	text := "Thank you for applying to list " + app.HotelName + " on BookDan (application " + app.Reference + ").\n\nWe cannot list it at this time.\n\n" + note + "\n\nYou are welcome to apply again when this is sorted out.\n\nBookDan\n"
-	s.sendMail(ctx, app.OwnerEmail, emailContent{"About your application: " + app.HotelName, text, frame("About your application", para("Thank you for applying to list "+app.HotelName+" on BookDan (application "+app.Reference+"). We cannot list it at this time.")+para(note)+para("You are welcome to apply again when this is sorted out."))})
+	text := "Thank you for applying to list " + app.HotelName + " on BOOKADDIS (application " + app.Reference + ").\n\nWe cannot list it at this time.\n\n" + note + "\n\nYou are welcome to apply again when this is sorted out.\n\nBOOKADDIS\n"
+	s.sendMail(ctx, app.OwnerEmail, emailContent{"About your application: " + app.HotelName, text, frame("About your application", para("Thank you for applying to list "+app.HotelName+" on BOOKADDIS (application "+app.Reference+"). We cannot list it at this time.")+para(note)+para("You are welcome to apply again when this is sorted out."))})
 	respond(w, http.StatusOK, httpx.NowMeta())
 	return nil
 }

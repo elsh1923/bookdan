@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@bookdan/api-client';
-import { ALL_AMENITIES, amenitiesFromParam, nightsBetween, searchEditParams, type Amenity, type PropertyType, type SearchSort } from '@bookdan/domain';
+import { ALL_AMENITIES, amenitiesFromParam, amharicName, nightsBetween, searchEditParams, type Amenity, type PropertyType, type SearchSort } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
 import { Button, Chip, EmptyState, Reveal, Skeleton, T, colors, radius, shadow, spacing } from '@bookdan/ui';
 import { HotelMap, type MapStatus } from '../src/HotelMap';
@@ -20,12 +20,15 @@ const TYPES: PropertyType[] = ['hotel', 'guesthouse', 'lodge', 'resort'];
 const SORTS: SearchSort[] = ['recommended', 'price_asc', 'price_desc', 'rating'];
 const SORTS_NEAR: SearchSort[] = ['distance', ...SORTS]; // with the guest's position, nearest first is on offer
 const RATINGS = [0, 3, 3.5, 4, 4.5];
+const CENTRE_KM = [0, 1, 3, 5];
 // Price per night in santim: [from, to], 0 = no limit on that side.
 const PRICE_BRACKETS: [number, number][] = [[0, 0], [0, 150_000], [150_000, 300_000], [300_000, 500_000], [500_000, 0]];
 const STALE_AFTER_MS = 5 * 60_000;
 
 interface Filters {
   types: PropertyType[];
+  areas: string[];
+  max_center_km: number;
   amenities: Amenity[];
   min_price: number;
   max_price: number;
@@ -33,7 +36,7 @@ interface Filters {
   breakfast: boolean;
   deals: boolean;
 }
-const NO_FILTERS: Filters = { types: [], amenities: [], min_price: 0, max_price: 0, min_rating: 0, breakfast: false, deals: false };
+const NO_FILTERS: Filters = { types: [], areas: [], max_center_km: 0, amenities: [], min_price: 0, max_price: 0, min_rating: 0, breakfast: false, deals: false };
 
 function bracketLabel(t: (k: string, o?: Record<string, unknown>) => string, [from, to]: [number, number]): string {
   if (!from && !to) return t('filters.price_any');
@@ -80,13 +83,17 @@ function SortSheet({ visible, value, near, onClose, onPick }: { visible: boolean
 }
 
 function FilterSheet({ visible, filters, facets, onClose, onApply }: {
-  visible: boolean; filters: Filters; facets?: { types: Record<string, number>; amenities: Record<string, number> };
+  visible: boolean; filters: Filters; facets?: { types: Record<string, number>; amenities: Record<string, number>; areas: Record<string, number>; center: Record<string, number> };
   onClose: () => void; onApply: (f: Filters) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [f, setF] = useState(filters);
   const toggle = <V,>(list: V[], v: V) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const count = (n?: number) => (n === undefined ? '' : ` (${n})`);
+  // Neighbourhoods the results are in, busiest first, plus any already ticked. One neighbourhood alone is nothing to choose between.
+  const areas = [...new Set([...Object.keys(facets?.areas ?? {}), ...f.areas])].sort((a, b) => (facets?.areas[b] ?? 0) - (facets?.areas[a] ?? 0) || a.localeCompare(b));
+  const areaName = (a: string) => (i18n.language === 'am' && amharicName(a)) || a;
+  const showCentre = f.max_center_km > 0 || Object.values(facets?.center ?? {}).some((n) => n > 0);
   return (
     <Sheet visible={visible} onClose={onClose}>
       <T variant="h2">{t('filters.title')}</T>
@@ -97,6 +104,22 @@ function FilterSheet({ visible, filters, facets, onClose, onApply }: {
             <Chip key={b.join('-')} label={bracketLabel(t, b)} selected={f.min_price === b[0] && f.max_price === b[1]} onPress={() => setF({ ...f, min_price: b[0], max_price: b[1] })} />
           ))}
         </View>
+        {areas.length > 1 || f.areas.length ? (
+          <>
+            <T variant="h3" style={{ marginTop: spacing.lg }}>{t('filters.area')}</T>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm }}>
+              {areas.map((a) => <Chip key={a} label={`${areaName(a)}${count(facets?.areas[a] ?? 0)}`} selected={f.areas.includes(a)} onPress={() => setF({ ...f, areas: toggle(f.areas, a) })} />)}
+            </View>
+          </>
+        ) : null}
+        {showCentre ? (
+          <>
+            <T variant="h3" style={{ marginTop: spacing.lg }}>{t('filters.center')}</T>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm }}>
+              {CENTRE_KM.map((km) => <Chip key={km} label={km === 0 ? t('filters.center_any') : `${t('filters.center_within', { n: km })}${count(facets?.center[km])}`} selected={f.max_center_km === km} onPress={() => setF({ ...f, max_center_km: km })} />)}
+            </View>
+          </>
+        ) : null}
         <T variant="h3" style={{ marginTop: spacing.lg }}>{t('filters.rating')}</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm }}>
           {RATINGS.map((r) => (
@@ -151,6 +174,7 @@ export default function Results() {
     () => ({
       q: p.q ?? '', check_in: p.in, check_out: p.out, guests: Number(p.guests) || 1, rooms: Number(p.rooms) || 1,
       types: filters.types, amenities: filters.amenities, sort,
+      areas: filters.areas.length ? filters.areas : undefined, max_center_km: filters.max_center_km || undefined,
       min_price: filters.min_price || undefined, max_price: filters.max_price || undefined, min_rating: filters.min_rating || undefined,
       breakfast: filters.breakfast || undefined, deals: filters.deals || undefined,
       lat: near?.lat, lng: near?.lng,
@@ -177,7 +201,7 @@ export default function Results() {
   const nights = nightsBetween(p.in, p.out);
   const stale = query.data && Date.now() - query.dataUpdatedAt > STALE_AFTER_MS;
   const filterCount =
-    filters.types.length + filters.amenities.length + (filters.min_price || filters.max_price ? 1 : 0) + (filters.min_rating ? 1 : 0) + (filters.breakfast ? 1 : 0) + (filters.deals ? 1 : 0);
+    filters.types.length + filters.areas.length + (filters.max_center_km ? 1 : 0) + filters.amenities.length + (filters.min_price || filters.max_price ? 1 : 0) + (filters.min_rating ? 1 : 0) + (filters.breakfast ? 1 : 0) + (filters.deals ? 1 : 0);
   const quickRating = filters.min_rating === 4;
   const hasAmenity = (a: Amenity) => filters.amenities.includes(a);
   const toggleAmenity = (a: Amenity) =>

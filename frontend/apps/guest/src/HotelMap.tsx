@@ -33,7 +33,7 @@ export function mapHtml(pins: Pin[], me: { lat: number; lng: number } | null, se
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
 <style>html,body,#map{height:100%;margin:0;font-family:sans-serif;background:#eef2f6}
 .pin{display:inline-block;width:max-content;background:#0B192C;color:#fff;font:700 12px sans-serif;padding:5px 9px;border-radius:14px;white-space:nowrap;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);transform:translate(-50%,-100%)}
-.pin.sel{background:#E05A47;color:#fff;border-color:#fff;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.pin.sel{background:#865B12;color:#fff;border-color:#fff;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.5)}
 .cl{width:38px;height:38px;border-radius:50%;background:#0B192C;color:#fff;font:700 14px sans-serif;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
 .me{width:14px;height:14px;border-radius:50%;background:#1d4ed8;border:3px solid #fff;box-shadow:0 0 0 2px #1d4ed8}</style>
 <script>

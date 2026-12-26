@@ -196,7 +196,7 @@ func TestUpholdingADisputeRefundsTheGuestInFullAndTheHotelPaysOrBookDanDoes(t *t
 	admin := adminClient(t)
 	hotel := hotelFor(t)
 
-	// 1. The hotel pays: its share and BookDan's commission are reversed, exactly as for a cancellation.
+	// 1. The hotel pays: its share and BOOKADDIS's commission are reversed, exactly as for a cancellation.
 	g1, _ := supportGuest(t, "dispu1")
 	id1 := ongoingStay(t, g1, hotel, fmt.Sprintf("disp-u1-%d", n))
 	taken0 := takenNights(t, id1)
@@ -230,12 +230,12 @@ func TestUpholdingADisputeRefundsTheGuestInFullAndTheHotelPaysOrBookDanDoes(t *t
 		t.Errorf("the guest is told: %s", tk.raw)
 	}
 
-	// 2. BookDan pays: the guest is refunded in full, the hotel keeps its share, BookDan books an expense.
+	// 2. BOOKADDIS pays: the guest is refunded in full, the hotel keeps its share, BOOKADDIS books an expense.
 	g2, _ := supportGuest(t, "dispu2")
 	id2 := completedStay(t, g2, hotel, 201, 2, fmt.Sprintf("disp-u2-%d", n))
 	tid2 := dispute(g2, id2, "charged_wrong", "I was charged for two nights but stayed one night.").str("dispute_ticket_id")
 	before := ledgerNetFor(t, id2)
-	if r := resolve(admin, tid2, "refunded_platform_pays", "Our mistake, refunded from BookDan."); r.status != 200 {
+	if r := resolve(admin, tid2, "refunded_platform_pays", "Our mistake, refunded from BOOKADDIS."); r.status != 200 {
 		t.Fatalf("resolve: %d %s", r.status, r.raw)
 	}
 	var paid2 int64
@@ -248,7 +248,7 @@ func TestUpholdingADisputeRefundsTheGuestInFullAndTheHotelPaysOrBookDanDoes(t *t
 		t.Errorf("the hotel keeps its share: %v -> %v", before, after)
 	}
 	if after["dispute_expense"] != paid2 {
-		t.Errorf("BookDan books the refund as its own expense: %v (paid %d)", after, paid2)
+		t.Errorf("BOOKADDIS books the refund as its own expense: %v (paid %d)", after, paid2)
 	}
 	if paymentStatus(t, id2) != "refunded" || refundsPaid(id2) != 1 {
 		t.Errorf("the guest got their money back once: %s, %d", paymentStatus(t, id2), refundsPaid(id2))

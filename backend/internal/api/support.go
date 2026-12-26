@@ -172,7 +172,7 @@ func (s *Server) openTicket(ctx context.Context, r *http.Request, uid, kind, sub
 			return err
 		}
 		// Only the person's own questions and problems that wait for support count: not disputes (one per stay, limited on their own), not
-		// requests BookDan opened for them (a stay that needs a new hotel, a hotel cancelling), and not ones support has already answered.
+		// requests BOOKADDIS opened for them (a stay that needs a new hotel, a hotel cancelling), and not ones support has already answered.
 		var open int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM support_tickets WHERE user_id = $1 AND status = 'open' AND kind IN ('question', 'problem')`, uid).Scan(&open); err != nil {
 			return err
@@ -541,7 +541,7 @@ func (s *Server) pushTicketAnswer(ctx context.Context, ticketID, subject string,
 	if !hotel {
 		data["channel"] = "booking_updates" // the guest app's Android channel
 	}
-	s.push(ctx, tokens, "BookDan support answered you", subject, data)
+	s.push(ctx, tokens, "BOOKADDIS support answered you", subject, data)
 }
 
 // mailTicketAnswer emails the answer. Nothing is sent to an account that has no address or was deleted.
@@ -549,12 +549,12 @@ func (s *Server) mailTicketAnswer(ctx context.Context, email *string, subject, b
 	if email == nil || strings.HasSuffix(*email, "@deleted.invalid") {
 		return
 	}
-	where := "Open the BookDan app, Profile, Help and support, to reply."
+	where := "Open the BOOKADDIS app, Profile, Help and support, to reply."
 	if hotel {
-		where = "Open the BookDan Partner app, Settings, Help and support, to reply."
+		where = "Open the BOOKADDIS Partner app, Settings, Help and support, to reply."
 	}
-	text := "BookDan support answered your request: " + subject + "\n\n" + body + "\n\n" + where
-	if err := s.QueueMail(ctx, *email, "BookDan support: "+subject, text, ""); err != nil {
+	text := "BOOKADDIS support answered your request: " + subject + "\n\n" + body + "\n\n" + where
+	if err := s.QueueMail(ctx, *email, "BOOKADDIS support: "+subject, text, ""); err != nil {
 		slog.Error("support mail: send to guest", "err", err)
 	}
 }

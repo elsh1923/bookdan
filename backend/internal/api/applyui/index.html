@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>List your hotel on BookDan</title>
+  <title>List your hotel on BOOKADDIS</title>
   <link rel="stylesheet" href="/apply/style.css">
 </head>
 <body>
   <main>
-    <h1>List your hotel on BookDan</h1>
+    <h1>List your hotel on BOOKADDIS</h1>
     <p class="lead">Reach guests across Ethiopia. Tell us about your hotel and we review it, usually within 3 working days.<br>
-      <span lang="am">ሆቴልዎን በቡክዳን ላይ ያስተዋውቁ። ስለ ሆቴልዎ ይንገሩን፣ ብዙውን ጊዜ በ3 የሥራ ቀናት ውስጥ እንመረምራለን።</span></p>
+      <span lang="am">ሆቴልዎን በቡክአዲስ ላይ ያስተዋውቁ። ስለ ሆቴልዎ ይንገሩን፣ ብዙውን ጊዜ በ3 የሥራ ቀናት ውስጥ እንመረምራለን።</span></p>
 
     <form id="form" novalidate>
       <fieldset>
@@ -25,7 +25,8 @@
           </select>
         </label>
         <label>City <input name="city" required maxlength="80" value="Addis Ababa"></label>
-        <label>Area or neighbourhood <input name="area" required maxlength="120" placeholder="For example Bole"></label>
+        <label>Area or neighbourhood <input name="area" required maxlength="120" list="area-names" placeholder="For example Bole"></label>
+        <datalist id="area-names"><option value="Bole"><option value="Piassa"><option value="Kazanchis"><option value="Sarbet"><option value="Megenagna"><option value="Arat Kilo"><option value="Merkato"><option value="CMC"><option value="Gerji"></datalist>
         <label>Street address <input name="address" required maxlength="200" autocomplete="street-address"></label>
         <label>Hotel phone number <input name="hotel_phone" required maxlength="30" inputmode="tel" placeholder="+251 11 000 0000"></label>
         <label>Number of rooms <input name="rooms_count" type="number" min="1" max="1000" required inputmode="numeric"></label>
@@ -37,7 +38,7 @@
         <legend>The owner</legend>
         <label>Owner's full name <input name="owner_name" required maxlength="120" autocomplete="name"></label>
         <label>Owner's email address <input name="owner_email" type="email" required maxlength="200" autocomplete="email"></label>
-        <p class="hint">This is how the owner signs in to the BookDan Partner app or the <a href="/hotel">BookDan hotel web portal</a>. We send a code to this address.</p>
+        <p class="hint">This is how the owner signs in to the BOOKADDIS Partner app or the <a href="/hotel">BOOKADDIS hotel web portal</a>. We send a code to this address.</p>
         <label>Owner's phone number <input name="owner_phone" required maxlength="30" inputmode="tel" autocomplete="tel"></label>
       </fieldset>
 

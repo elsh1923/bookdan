@@ -1,4 +1,4 @@
-// The currencies a guest can choose to see prices in. BookDan always charges and refunds in ETB; these only turn an ETB price into an approximate amount on
+// The currencies a guest can choose to see prices in. BOOKADDIS always charges and refunds in ETB; these only turn an ETB price into an approximate amount on
 // screen, with a rate the server provides (a currency without a fresh rate is not offered). The server carries the same list (backend/internal/api/fxrates.go:
 // displayCurrencyList): keep them in step. The first nine are the popular ones (the Gulf and the usual travel currencies).
 

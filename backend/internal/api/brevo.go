@@ -28,7 +28,7 @@ func newBrevoSender(apiKey, from string) (*brevoSender, error) {
 	}
 	addr, err := mail.ParseAddress(from)
 	if err != nil {
-		return nil, fmt.Errorf("EMAIL_FROM is not a valid address (use: BookDan <you@example.com>): %w", err)
+		return nil, fmt.Errorf("EMAIL_FROM is not a valid address (use: BOOKADDIS <you@example.com>): %w", err)
 	}
 	return &brevoSender{apiKey: apiKey, from: *addr, url: "https://api.brevo.com/v3/smtp/email", client: &http.Client{Timeout: 10 * time.Second}}, nil
 }

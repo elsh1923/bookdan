@@ -20,8 +20,8 @@ import (
 // A guest can dispute a booking once: after its stay has started (a stay to come is cancelled, not disputed), and until 14 days after check-out.
 // The guest can withdraw it (the booking goes back to the status it had). An admin resolves it with one of three outcomes:
 //   - rejected:               nothing changes; the booking goes back to the status it had;
-//   - refunded_hotel_pays:    the guest gets everything back and the hotel's share and BookDan's commission are reversed (the booking is cancelled);
-//   - refunded_platform_pays: the guest gets everything back from BookDan's own money (ledger expense dispute_expense); the hotel keeps its share.
+//   - refunded_hotel_pays:    the guest gets everything back and the hotel's share and BOOKADDIS's commission are reversed (the booking is cancelled);
+//   - refunded_platform_pays: the guest gets everything back from BOOKADDIS's own money (ledger expense dispute_expense); the hotel keeps its share.
 // Two more outcomes refund only part of the payment while the booking stands (refunded_partial_hotel_pays and refunded_partial_platform_pays,
 // with amount_santim): see partialrefund.go. If the hotel was already paid out, "hotel pays" leaves it owing that amount against its next payout.
 
@@ -279,7 +279,7 @@ func (s *Server) adminResolveDispute(w http.ResponseWriter, r *http.Request) err
 			if in.Outcome == "refunded_hotel_pays" {
 				err = reverseConfirmedAndOweRefund(ctx, tx, bookingID, payID, cur, paid)
 			} else {
-				err = ledger(ctx, tx, bookingID, payID, "refund", "dispute settled: refund paid by BookDan", cur, entry{"dispute_expense", paid}, entry{"refunds_payable", -paid})
+				err = ledger(ctx, tx, bookingID, payID, "refund", "dispute settled: refund paid by BOOKADDIS", cur, entry{"dispute_expense", paid}, entry{"refunds_payable", -paid})
 			}
 			if err != nil {
 				return err

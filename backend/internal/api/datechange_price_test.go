@@ -119,7 +119,7 @@ func TestAGuestMovesToDearerDatesByPayingTheDifference(t *testing.T) {
 		t.Errorf("the old night is free again")
 	}
 	if got := ledgerBalance(t, "gateway_clearing") - paidBefore; got != int64(newTotal-oldTotal) {
-		t.Errorf("BookDan received exactly the difference: %d vs %v", got, newTotal-oldTotal)
+		t.Errorf("BOOKADDIS received exactly the difference: %d vs %v", got, newTotal-oldTotal)
 	}
 	// The hotel's share, the commission and the VAT on it add up to everything the guest paid, and the money held for the guest is all accounted for.
 	if s := ledgerSum(t, id, "property_payable", "commission_revenue", "vat_on_commission_payable"); s != -int64(newTotal) {
@@ -209,7 +209,7 @@ func TestAWaitingChangeCanBeCancelledOrRunsOutAndLateMoneyIsRefunded(t *testing.
 		t.Errorf("the late payment is refunded: %s", late)
 	}
 	if got := ledgerBalance(t, "gateway_clearing"); got != paidBefore {
-		t.Errorf("BookDan keeps none of it: %d vs %d", got, paidBefore)
+		t.Errorf("BOOKADDIS keeps none of it: %d vs %d", got, paidBefore)
 	}
 
 	// Cancelling the booking while a change waits releases the held nights too.
@@ -327,7 +327,7 @@ func TestMovingABookingPaidAtTheHotelJustReprices(t *testing.T) {
 	var payments int
 	pool.QueryRow(context.Background(), `SELECT count(*) FROM payments WHERE booking_id = $1`, bid).Scan(&payments)
 	if payments != 0 || len(ledgerNetFor(t, bid)) != 0 {
-		t.Errorf("no money moved through BookDan")
+		t.Errorf("no money moved through BOOKADDIS")
 	}
 }
 

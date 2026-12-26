@@ -118,7 +118,7 @@ func (f *fakeSMTP) serve(c net.Conn) {
 
 func newTestSender(t *testing.T, f *fakeSMTP, password string) *smtpSender {
 	t.Helper()
-	s, err := newSMTPSender("127.0.0.1", f.port(), "bookdan@gmail.test", password, "BookDan <bookdan@gmail.test>")
+	s, err := newSMTPSender("127.0.0.1", f.port(), "bookdan@gmail.test", password, "BOOKADDIS <bookdan@gmail.test>")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,8 +137,8 @@ func TestEmailCodeIsDeliveredWithTheCodeInSubjectAndBody(t *testing.T) {
 	}
 	m := decodeMail(t, f.mails[0])
 	for _, want := range []string{
-		"Subject: 482915 is your BookDan sign-in code", "To: guest@mailbox.test", "From: \"BookDan\" <bookdan@gmail.test>",
-		"Your BookDan sign-in code is 482915", "<p style=",
+		"Subject: 482915 is your BOOKADDIS sign-in code", "To: guest@mailbox.test", "From: \"BOOKADDIS\" <bookdan@gmail.test>",
+		"Your BOOKADDIS sign-in code is 482915", "<p style=",
 	} {
 		if !strings.Contains(m, want) {
 			t.Errorf("the email is missing %q:\n%s", want, m)

@@ -51,10 +51,10 @@ func TestACompletedPayAtHotelStayBooksBookDansCommissionAgainstTheHotel(t *testi
 
 	net := ledgerNetFor(t, id)
 	if net["commission_revenue"] != -commission || net["vat_on_commission_payable"] != -vat || net["property_payable"] != commission+vat {
-		t.Errorf("BookDan books its commission and the VAT on it, and it reduces what it owes the hotel: %v (commission %d vat %d)", net, commission, vat)
+		t.Errorf("BOOKADDIS books its commission and the VAT on it, and it reduces what it owes the hotel: %v (commission %d vat %d)", net, commission, vat)
 	}
 	if net["guest_deposits_held"] != 0 || net["gateway_clearing"] != 0 {
-		t.Errorf("no guest money passed through BookDan: %v", net)
+		t.Errorf("no guest money passed through BOOKADDIS: %v", net)
 	}
 	// Only once: running the daily job again books nothing more.
 	app.RunMaintenance(ctx)
@@ -150,7 +150,7 @@ func TestAMonthlyStatementReconcilesAndHandsOverASafeCSV(t *testing.T) {
 	// The CSV: right type, a header, and a guest name that would run as a formula in a spreadsheet is defused.
 	req := hotel.do("GET", "/partner/statements?month="+month+"&property_id="+meskel+"&format=csv", nil)
 	csv := string(req.raw)
-	if req.status != 200 || !strings.Contains(csv, "BookDan statement") || !strings.Contains(csv, "Closing balance") {
+	if req.status != 200 || !strings.Contains(csv, "BOOKADDIS statement") || !strings.Contains(csv, "Closing balance") {
 		t.Fatalf("csv: %d %s", req.status, csv)
 	}
 	// It starts with the mark that makes Excel read it as UTF-8 (names may be in Amharic), and statuses read as words.
@@ -216,7 +216,7 @@ func TestLastMonthsStatementIsEmailedToTheOwnersOnce(t *testing.T) {
 	}
 }
 
-// The owner's Earnings lists what the hotel paid back to BookDan, newest first, without the admin's internal note, and only for the owner's own hotel.
+// The owner's Earnings lists what the hotel paid back to BOOKADDIS, newest first, without the admin's internal note, and only for the owner's own hotel.
 func TestEarningsListsWhatTheHotelPaidBackToBookDan(t *testing.T) {
 	ctx := context.Background()
 	n := time.Now().UnixNano()

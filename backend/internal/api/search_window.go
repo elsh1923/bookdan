@@ -7,7 +7,7 @@ import (
 	"github.com/bookdan/backend/internal/httpx"
 )
 
-// Bookings open this many days ahead. (Base prices no longer expire: this is how far ahead BookDan sells, not how long a price lasts.)
+// Bookings open this many days ahead. (Base prices no longer expire: this is how far ahead BOOKADDIS sells, not how long a price lasts.)
 const maxAdvanceDays = 365
 
 // What a guest is told when a stay or a party is outside the limits.

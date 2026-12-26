@@ -14,7 +14,7 @@ import (
 )
 
 // Coupons. The guest types a code at checkout; the server prices the stay with it and freezes the result in the quote.
-// The discount comes off the room charges before service and VAT. BookDan pays for it: the ledger books the hotel's full share
+// The discount comes off the room charges before service and VAT. BOOKADDIS pays for it: the ledger books the hotel's full share
 // and the discount as a coupon cost (see confirm). A coupon works with online payment only, because nobody could fund a discount
 // on money collected at the hotel.
 

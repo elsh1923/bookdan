@@ -58,7 +58,7 @@ func TestTheSameProblemAlertsOncePerQuietPeriodAndCountsTheRest(t *testing.T) {
 	if rec.count() != 3 || !strings.Contains(rec.body[2], "49 more of the same") {
 		t.Fatalf("after the quiet period it alerts again and says how many were missed: %d %q", rec.count(), rec.body)
 	}
-	if !strings.HasPrefix(rec.subj[0], "BookDan: ") {
+	if !strings.HasPrefix(rec.subj[0], "BOOKADDIS: ") {
 		t.Errorf("subjects are recognisable: %q", rec.subj[0])
 	}
 }
@@ -135,7 +135,7 @@ func TestTheWebhookPostsTheMessageForSlackAndDiscord(t *testing.T) {
 		json.Unmarshal(b, &got)
 	}))
 	defer srv.Close()
-	if err := Webhook(srv.URL)(context.Background(), "BookDan: a problem", "details here"); err != nil {
+	if err := Webhook(srv.URL)(context.Background(), "BOOKADDIS: a problem", "details here"); err != nil {
 		t.Fatal(err)
 	}
 	if ctype != "application/json" || got["text"] != got["content"] || !strings.Contains(got["text"], "a problem") || !strings.Contains(got["text"], "details here") {

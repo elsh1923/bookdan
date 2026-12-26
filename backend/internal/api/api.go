@@ -28,7 +28,7 @@ const (
 	hotelAnswerTTL = 15 * time.Minute // how long the hotel has to answer after the guest has paid
 	maxRooms       = 100              // rooms of one type in one booking; what a guest really gets is limited by the rooms free every night
 	maxGuests      = 500
-	maxNights      = 365 // the longest stay, the same as how far ahead BookDan sells (maxAdvanceDays)
+	maxNights      = 365 // the longest stay, the same as how far ahead BOOKADDIS sells (maxAdvanceDays)
 	maxUnpaidHolds = 2   // unpaid holds one guest may have at once (see holds.go)
 	accessTTL      = 15 * time.Minute
 	refreshTTL     = 30 * 24 * time.Hour

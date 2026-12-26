@@ -51,7 +51,7 @@ func TestAHotelOwnerCanCancelAConfirmedBookingAndTheGuestIsRefundedInFull(t *tes
 	if b.body["cancelled_by_hotel"] != true {
 		t.Errorf("the booking says the hotel cancelled it: %s", b.raw)
 	}
-	// Day 11: the guest also gets a support request, so BookDan can help them find another stay and they can answer.
+	// Day 11: the guest also gets a support request, so BOOKADDIS can help them find another stay and they can answer.
 	var tickets int
 	var subject, msg string
 	pool.QueryRow(context.Background(), `SELECT count(*) OVER (), t.subject, m.body FROM support_tickets t JOIN support_messages m ON m.ticket_id = t.id

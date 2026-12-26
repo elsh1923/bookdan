@@ -118,7 +118,7 @@ func (g *chapaGateway) CreateSession(ctx context.Context, paymentID, bookingCode
 		"callback_url":       g.publicURL + "/v1/webhooks/payments/chapa",
 		// The guest lands on our page, which confirms the payment with Chapa and then sends them back into the app.
 		"return_url":    g.publicURL + "/v1/payments/chapa/return?tx_ref=" + url.QueryEscape(ref),
-		"customization": map[string]string{"title": "BookDan", "description": "Booking " + bookingCode},
+		"customization": map[string]string{"title": "BOOKADDIS", "description": "Booking " + bookingCode},
 	}
 	var out struct {
 		Status string `json:"status"`
@@ -150,7 +150,7 @@ func (g *chapaGateway) Refund(ctx context.Context, providerRef, refundKey string
 		"payment_reference":  providerRef,
 		"merchant_reference": merchantRef,
 		"amount":             amountSantim,
-		"reason":             "BookDan booking refund",
+		"reason":             "BOOKADDIS booking refund",
 	}
 	var out struct {
 		Status string `json:"status"`
@@ -285,7 +285,7 @@ func (g *chapaGateway) signatureOK(body []byte, signature string) bool {
 }
 
 var chapaReturnPage = template.Must(template.New("r").Parse(`<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>BookDan</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>BOOKADDIS</title>
 <style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;background:#f3f6fb;color:#0B192C}
 .card{max-width:420px;margin:60px auto;background:#fff;border-radius:16px;padding:24px;text-align:center;box-shadow:0 6px 24px rgba(11,25,44,.1)}
 h1{color:#0B192C}

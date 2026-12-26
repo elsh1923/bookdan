@@ -55,8 +55,8 @@ export function SectionTabs<K extends string>({ tabs, value, onChange }: { tabs:
                 scaleTo={0.93}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: spacing.md }}
               >
-                <Ionicons name={tab.icon} size={16} color={selected ? '#FFFFFF' : colors.inkSoft} />
-                <T variant="small" color={selected ? '#FFFFFF' : colors.inkSoft} style={{ fontWeight: selected ? '700' : '500' }}>{tab.label}</T>
+                <Ionicons name={tab.icon} size={16} color={selected ? colors.onPrimary : colors.inkSoft} />
+                <T variant="small" color={selected ? colors.onPrimary : colors.inkSoft} style={{ fontWeight: selected ? '700' : '500' }}>{tab.label}</T>
               </PressableScale>
             </View>
           );

@@ -38,7 +38,7 @@ async function ensureChannel(): Promise<void> {
     name: 'Booking updates',
     description: 'When a hotel confirms or declines your room',
     importance: Notifications.AndroidImportance.HIGH,
-    lightColor: '#E05A47', // the brand's terracotta (colors.primary). Android keeps a channel's light colour once created: new installs get this.
+    lightColor: '#E3AE3C', // the brand's gold (colors.primary). Android keeps a channel's light colour once created: new installs get this.
   });
 }
 

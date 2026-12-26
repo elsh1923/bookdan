@@ -17,7 +17,7 @@ import (
 // When the hotel cannot keep its promise, and the hotel's side of a guest's dispute.
 //
 //   - Cancel (hotel owners only): a confirmed booking is cancelled by the hotel. The guest is refunded in full and the hotel bears it (its share
-//     and BookDan's commission are reversed), the rooms of nights still to come go back on sale, the guest is told and so is support.
+//     and BOOKADDIS's commission are reversed), the rooms of nights still to come go back on sale, the guest is told and so is support.
 //   - Cannot host (any hotel staff): the booking becomes NEEDS_RELOCATION and a support request of kind relocation is opened for the guest. The
 //     guest can cancel at once for a full refund; support can find another hotel, then settle it as "restored" (the booking is confirmed
 //     again) or "refunded" (a full refund, the hotel bears it).
@@ -31,7 +31,7 @@ var hotelCancelReasons = map[string]string{
 	"other":       "Another reason",
 }
 
-// problemNote is the hotel's own words about the problem: optional, at most 300 characters. It goes to BookDan support, not the guest.
+// problemNote is the hotel's own words about the problem: optional, at most 300 characters. It goes to BOOKADDIS support, not the guest.
 func problemNote(note string) (string, error) {
 	note = strings.TrimSpace(note)
 	if len([]rune(note)) > 300 {
@@ -157,7 +157,7 @@ func (s *Server) partnerCancel(w http.ResponseWriter, r *http.Request) error {
 		}
 		// A relocation request that was open is finished by this.
 		if _, err := tx.Exec(ctx, `INSERT INTO support_messages (ticket_id, from_staff, author, body)
-			SELECT id, true, 'BookDan', 'The hotel cancelled your booking. You are refunded in full.' FROM support_tickets WHERE booking_id = $1 AND kind = 'relocation' AND status <> 'closed'`, id); err != nil {
+			SELECT id, true, 'BOOKADDIS', 'The hotel cancelled your booking. You are refunded in full.' FROM support_tickets WHERE booking_id = $1 AND kind = 'relocation' AND status <> 'closed'`, id); err != nil {
 			return err
 		}
 		closed, err := tx.Exec(ctx, `UPDATE support_tickets SET status = 'closed', closed_at = now(), closed_by = 'hotel cancelled', outcome = 'relocation_refunded', updated_at = now()
@@ -165,7 +165,7 @@ func (s *Server) partnerCancel(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		// Otherwise the guest gets a support request of their own, so BookDan can help them find another place and they can answer.
+		// Otherwise the guest gets a support request of their own, so BOOKADDIS can help them find another place and they can answer.
 		if closed.RowsAffected() == 0 {
 			var ticket string
 			if err := tx.QueryRow(ctx, `INSERT INTO support_tickets (user_id, booking_id, kind, subject, status) VALUES ($1, $2, 'problem', $3, 'answered') RETURNING id`,
@@ -174,7 +174,7 @@ func (s *Server) partnerCancel(w http.ResponseWriter, r *http.Request) error {
 			}
 			body := hotel + " cancelled your booking (" + strings.ToLower(hotelCancelReasons[in.Reason]) + "). We are sorry. Anything you paid online is refunded in full. " +
 				"If you would like help finding another place to stay, write to us here."
-			if _, err := tx.Exec(ctx, `INSERT INTO support_messages (ticket_id, from_staff, author, body) VALUES ($1, true, 'BookDan', $2)`, ticket, body); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO support_messages (ticket_id, from_staff, author, body) VALUES ($1, true, 'BOOKADDIS', $2)`, ticket, body); err != nil {
 				return err
 			}
 		}
@@ -244,9 +244,9 @@ func (s *Server) partnerRelocate(w http.ResponseWriter, r *http.Request) error {
 			guestID, id, "Your stay needs a new hotel ("+code+")").Scan(&ticket); err != nil {
 			return err
 		}
-		body := hotel + " told us it cannot host you on your dates (" + strings.ToLower(label) + "). We are sorry. BookDan support is looking for another place for you and will write here. " +
+		body := hotel + " told us it cannot host you on your dates (" + strings.ToLower(label) + "). We are sorry. BOOKADDIS support is looking for another place for you and will write here. " +
 			"If you prefer, you can cancel the booking now from the booking screen and you are refunded in full."
-		if _, err := tx.Exec(ctx, `INSERT INTO support_messages (ticket_id, from_staff, author, body) VALUES ($1, true, 'BookDan', $2)`, ticket, body); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO support_messages (ticket_id, from_staff, author, body) VALUES ($1, true, 'BOOKADDIS', $2)`, ticket, body); err != nil {
 			return err
 		}
 		return s.audit(r, tx, "hotel_cannot_host", map[string]any{"booking_id": id, "ticket_id": ticket, "reason": in.Reason, "note": note})
@@ -469,7 +469,7 @@ func (s *Server) partnerDisputeStatement(w http.ResponseWriter, r *http.Request)
 	return nil
 }
 
-// roleOf says who wrote a support message: the guest, the hotel, or BookDan's support.
+// roleOf says who wrote a support message: the guest, the hotel, or BOOKADDIS's support.
 func roleOf(author string) string {
 	switch {
 	case author == "guest":

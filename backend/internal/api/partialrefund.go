@@ -20,8 +20,8 @@ import (
 //   - strictly less than the payment (a refund of everything is a cancellation or a full dispute outcome), and never more than is still
 //     refundable: the payment minus the partial refunds already made. Several partial refunds are possible; a later cancellation or full
 //     refund returns only what is left;
-//   - who bears it: "hotel" (the hotel's share, BookDan's commission and the VAT on it shrink in proportion to the part refunded, as if that
-//     part of the stay had been cancelled) or "platform" (BookDan pays from its own money, ledger expense dispute_expense, and the hotel keeps
+//   - who bears it: "hotel" (the hotel's share, BOOKADDIS's commission and the VAT on it shrink in proportion to the part refunded, as if that
+//     part of the stay had been cancelled) or "platform" (BOOKADDIS pays from its own money, ledger expense dispute_expense, and the hotel keeps
 //     its share);
 //   - the money moves when the gateway accepts it (runRefunds), one gateway refund per partial refund, and is retried until it does.
 // If the hotel was already paid out, "hotel" leaves it owing that part against its next payout.
@@ -183,7 +183,7 @@ func (s *Server) partialRefund(ctx context.Context, tx pgx.Tx, bookingID string,
 		return err
 	}
 	if payer == "platform" {
-		return ledger(ctx, tx, bookingID, rf.PaymentID, "refund", "partial refund (BookDan pays): "+strings.TrimSpace(reason), rf.Currency,
+		return ledger(ctx, tx, bookingID, rf.PaymentID, "refund", "partial refund (BOOKADDIS pays): "+strings.TrimSpace(reason), rf.Currency,
 			entry{"dispute_expense", amount}, entry{"refunds_payable", -amount})
 	}
 	return reverseShareOfConfirmed(ctx, tx, bookingID, rf.PaymentID, rf.Currency, "partial refund (hotel pays): "+strings.TrimSpace(reason), amount, rf.Paid)

@@ -11,7 +11,7 @@ interface PrefsState {
   /** Whether the signed-in staff member is a hotel owner (money screens are for owners): null until the server has said. Forgotten at sign-out. */
   owner: boolean | null;
   setOwner: (owner: boolean | null) => void;
-  /** Set when the server says this account no longer belongs to any hotel (an owner or BookDan removed it): the sign-in screen explains. Not saved. */
+  /** Set when the server says this account no longer belongs to any hotel (an owner or BOOKADDIS removed it): the sign-in screen explains. Not saved. */
   removed: boolean;
   setRemoved: (removed: boolean) => void;
 }

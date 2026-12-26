@@ -9,57 +9,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { addDays, currencyInfo, currencyName, todayAddis } from '@bookdan/domain';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, pickLanguage, useTranslation, type Language } from '@bookdan/i18n';
 import { MIN_TOUCH, PressableScale, Reveal, T, colors, dark, fonts, gradients, radius, shadow, spacing } from '@bookdan/ui';
+import { DestinationStamps } from '../src/DestinationStamps';
 import { usePrefs } from '../src/store';
-
-/** A quiet, glassmorphic destination row inside the hero; tapping jumps straight to stays in that city. */
-function DestinationRow({
-  icon,
-  name,
-  line,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  name: string;
-  line: string;
-  onPress: () => void;
-}) {
-  return (
-    <PressableScale
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${name} — ${line}`}
-      scaleTo={0.985}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.md,
-        minHeight: MIN_TOUCH,
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm + 2,
-      }}
-    >
-      <View
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: 10,
-          backgroundColor: 'rgba(255,255,255,0.07)',
-          borderWidth: 1,
-          borderColor: 'rgba(255,255,255,0.12)',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Ionicons name={icon} size={16} color={dark.accent} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <T variant="h3" color={dark.text} numberOfLines={1}>{name}</T>
-        <T variant="label" color={dark.textSoft} numberOfLines={1} style={{ letterSpacing: 0.1 }}>{line}</T>
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={dark.muted} />
-    </PressableScale>
-  );
-}
 
 /** One promise, cleanly aligned: a soft icon tile with its label underneath. */
 function Point({ icon, label, ink, soft }: { icon: keyof typeof Ionicons.glyphMap; label: string; ink: string; soft: string }) {
@@ -118,10 +69,8 @@ export default function Welcome() {
   return (
     <View style={{ flex: 1, backgroundColor: dark.bg }}>
       <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
-        {/* Minimalist architectural hero: deep navy gradient, editorial headline, and a quiet glass destination index. */}
+        {/* Navy hero: the headline, then the three places as stamps. */}
         <LinearGradient colors={gradients.header} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ overflow: 'hidden', paddingBottom: spacing.xl + 28 }}>
-          <View pointerEvents="none" style={{ position: 'absolute', width: 340, height: 340, borderRadius: 170, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)', right: -120, top: -90 }} />
-          <View pointerEvents="none" style={{ position: 'absolute', width: 260, height: 260, borderRadius: 130, backgroundColor: 'rgba(224,90,71,0.08)', right: -80, top: -40 }} />
 
           <SafeAreaView edges={['top']} style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -133,21 +82,8 @@ export default function Welcome() {
             <T variant="display" color={dark.text} style={{ marginTop: spacing.sm + 2 }}>{t('welcome.title')}</T>
             <T color={dark.textSoft} style={{ marginTop: spacing.xs }}>{t('welcome.subtitle')}</T>
 
-            <View
-              style={{
-                marginTop: spacing.lg,
-                borderRadius: radius.lg,
-                backgroundColor: 'rgba(255,255,255,0.05)',
-                borderWidth: 1,
-                borderColor: 'rgba(255,255,255,0.12)',
-                overflow: 'hidden',
-              }}
-            >
-              <DestinationRow icon="business-outline" name={t('welcome.city_addis')} line={t('welcome.city_addis_line')} onPress={() => openCity('Addis Ababa')} />
-              <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.08)', marginHorizontal: spacing.md }} />
-              <DestinationRow icon="water-outline" name={t('welcome.city_bahir')} line={t('welcome.city_bahir_line')} onPress={() => openCity('Bahir Dar')} />
-              <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.08)', marginHorizontal: spacing.md }} />
-              <DestinationRow icon="compass-outline" name={t('welcome.city_lalibela')} line={t('welcome.city_lalibela_line')} onPress={() => openCity('Lalibela')} />
+            <View style={{ marginTop: spacing.xl }}>
+              <DestinationStamps onPick={openCity} />
             </View>
           </SafeAreaView>
         </LinearGradient>
@@ -177,7 +113,7 @@ export default function Welcome() {
               style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm, padding: spacing.sm + 2, paddingRight: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface, ...shadow.card }}
             >
               {/* the currency's own sign, big, on a gradient tile */}
-              <LinearGradient colors={['#14233B', '#1F3A66']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }}>
+              <LinearGradient colors={['#0B2455', '#163675']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }}>
                 <T style={{ fontFamily: fonts.display, fontSize: 24, lineHeight: 28, color: '#FFFFFF' }}>{currency === 'ETB' ? 'Br' : currencyInfo(currency).symbol ?? currency}</T>
               </LinearGradient>
               <View style={{ flex: 1 }}>
@@ -202,10 +138,10 @@ export default function Welcome() {
               }}
               style={{ borderRadius: radius.pill, overflow: 'hidden', ...shadow.button, shadowOpacity: 0.32, shadowRadius: 16 }}
             >
-              <LinearGradient colors={['#EA6A56', '#C74430']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm }}>
-                <T variant="h3" color="#FFFFFF" style={{ fontSize: 17, letterSpacing: 0.3 }}>{t('welcome.start')}</T>
-                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name="arrow-forward" size={17} color="#FFFFFF" />
+              <LinearGradient colors={gradients.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm }}>
+                <T variant="h3" color={colors.onPrimary} style={{ fontSize: 17, letterSpacing: 0.3 }}>{t('welcome.start')}</T>
+                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(11,36,85,0.12)', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="arrow-forward" size={17} color={colors.onPrimary} />
                 </View>
               </LinearGradient>
             </PressableScale>

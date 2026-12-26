@@ -84,7 +84,7 @@ func TestAPartialRefundShrinksTheHotelsShareInProportionAndPaysTheGuest(t *testi
 	}
 	end := ledgerNetFor(t, id)
 	if end["property_payable"] != 0 || end["commission_revenue"] != 0 || end["vat_on_commission_payable"] != 0 {
-		t.Errorf("after the cancellation nothing is owed to the hotel and BookDan keeps no commission: %v", end)
+		t.Errorf("after the cancellation nothing is owed to the hotel and BOOKADDIS keeps no commission: %v", end)
 	}
 	if end["refunds_payable"] != 0 || paymentStatus(t, id) != "refunded" {
 		t.Errorf("everything went back: refunds_payable %d, payment %s", end["refunds_payable"], paymentStatus(t, id))
@@ -111,19 +111,19 @@ func TestAPartialRefundPaidByBookDanLeavesTheHotelItsShare(t *testing.T) {
 	}
 	after := ledgerNetFor(t, id)
 	if after["property_payable"] != before["property_payable"] || after["commission_revenue"] != before["commission_revenue"] {
-		t.Errorf("the hotel keeps its share and BookDan its commission: %v -> %v", before, after)
+		t.Errorf("the hotel keeps its share and BOOKADDIS its commission: %v -> %v", before, after)
 	}
 	if after["dispute_expense"] != x {
-		t.Errorf("BookDan books the credit as its own expense: %d vs %d", after["dispute_expense"], x)
+		t.Errorf("BOOKADDIS books the credit as its own expense: %d vs %d", after["dispute_expense"], x)
 	}
-	// Cancelling now reverses the hotel's share only for what is left: the part BookDan already paid stays with the hotel.
+	// Cancelling now reverses the hotel's share only for what is left: the part BOOKADDIS already paid stays with the hotel.
 	if c := g.do("POST", "/bookings/"+id+"/cancel", nil); c.status != 200 {
 		t.Fatalf("cancel: %d %s", c.status, c.raw)
 	}
 	end := ledgerNetFor(t, id)
-	keeps := -before["property_payable"] * x / paid // what BookDan's own money bought for the hotel
+	keeps := -before["property_payable"] * x / paid // what BOOKADDIS's own money bought for the hotel
 	if abs64(-end["property_payable"]-keeps) > 1 {
-		t.Errorf("the hotel keeps about its proportion of the part BookDan paid: %d vs %d", -end["property_payable"], keeps)
+		t.Errorf("the hotel keeps about its proportion of the part BOOKADDIS paid: %d vs %d", -end["property_payable"], keeps)
 	}
 	if end["refunds_payable"] != 0 || paymentStatus(t, id) != "refunded" {
 		t.Errorf("all of it is paid back: %v %s", end, paymentStatus(t, id))
@@ -280,12 +280,12 @@ func TestADisputeCanBeSettledForPartOfThePrice(t *testing.T) {
 	tid2 := dispute(g2, id2, "charged_wrong", "I was charged for breakfast I did not have.").str("dispute_ticket_id")
 	b2 := ledgerNetFor(t, id2)
 	y := paidOf(id2) / 10
-	if r := admin.do("POST", "/admin/support/tickets/"+tid2+"/resolve", map[string]any{"outcome": "refunded_partial_platform_pays", "amount_santim": y, "note": "Breakfast refunded by BookDan."}); r.status != 200 {
+	if r := admin.do("POST", "/admin/support/tickets/"+tid2+"/resolve", map[string]any{"outcome": "refunded_partial_platform_pays", "amount_santim": y, "note": "Breakfast refunded by BOOKADDIS."}); r.status != 200 {
 		t.Fatalf("resolve 2: %d %s", r.status, r.raw)
 	}
 	a2 := ledgerNetFor(t, id2)
 	if a2["property_payable"] != b2["property_payable"] || a2["dispute_expense"] != y {
-		t.Errorf("BookDan pays: %v -> %v", b2, a2)
+		t.Errorf("BOOKADDIS pays: %v -> %v", b2, a2)
 	}
 }
 

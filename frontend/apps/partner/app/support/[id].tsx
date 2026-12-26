@@ -63,8 +63,8 @@ export default function SupportThread() {
             {q.isError ? <StaleNotice error={q.error} onRetry={() => q.refetch()} offlineBody={t('results.offline_body')} /> : null}
             {ticket.booking_code ? <T variant="small" color={colors.muted}>{t('support.about_booking', { code: ticket.booking_code })}</T> : null}
             {(ticket.messages ?? []).map((m, i) => {
-              // This is the hotel's own conversation with BookDan: what the hotel wrote is "You" (the server signs it "hotel"; requests from before that
-              // say "guest"), and what BookDan wrote is "Support".
+              // This is the hotel's own conversation with BOOKADDIS: what the hotel wrote is "You" (the server signs it "hotel"; requests from before that
+              // say "guest"), and what BOOKADDIS wrote is "Support".
               const mine = m.role !== 'support';
               return (
                 <View

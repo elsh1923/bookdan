@@ -20,9 +20,9 @@ export function StatTile({ icon, value, label, alert }: { icon: keyof typeof Ion
         borderWidth: 1, borderColor: lit ? colors.primary : 'rgba(255,255,255,0.14)',
       }}
     >
-      <Ionicons name={icon} size={18} color={lit ? '#FFFFFF' : dark.accent} />
-      <T variant="h1" color="#FFFFFF" style={{ marginTop: spacing.xs }}>{value}</T>
-      <T variant="label" color={lit ? '#FFFFFF' : dark.textSoft} numberOfLines={2}>{label}</T>
+      <Ionicons name={icon} size={18} color={lit ? colors.onPrimary : dark.accent} />
+      <T variant="h1" color={lit ? colors.onPrimary : '#FFFFFF'} style={{ marginTop: spacing.xs }}>{value}</T>
+      <T variant="label" color={lit ? colors.onPrimary : dark.textSoft} numberOfLines={2}>{label}</T>
     </View>
   );
 }

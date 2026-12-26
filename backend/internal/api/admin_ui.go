@@ -81,6 +81,7 @@ func (s *Server) AdminPage(r chi.Router) {
 	r.Get("/hotel/", portal("index.html", "text/html; charset=utf-8"))
 	r.Get("/hotel/app.js", portal("app.js", "text/javascript; charset=utf-8"))
 	r.Get("/hotel/style.css", portal("style.css", "text/css; charset=utf-8"))
+	r.Get("/hotel/watch.js", portal("watch.js", "text/javascript; charset=utf-8"))
 	r.Get("/hotel/leaflet/leaflet.js", portal("leaflet/leaflet.js", "text/javascript; charset=utf-8"))
 	r.Get("/hotel/leaflet/leaflet.css", portal("leaflet/leaflet.css", "text/css; charset=utf-8"))
 	for _, img := range []string{"marker-icon.png", "marker-icon-2x.png", "marker-shadow.png", "layers.png", "layers-2x.png"} {

@@ -85,7 +85,7 @@ func (s *Server) tooOld(app, have string) bool {
 func (s *Server) versionGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.tooOld(r.Header.Get("X-App"), r.Header.Get("X-App-Version")) {
-			httpx.Error(w, r, http.StatusUpgradeRequired, codeUpgradeRequired, "This version of BookDan is too old. Please install the latest version to continue.", nil)
+			httpx.Error(w, r, http.StatusUpgradeRequired, codeUpgradeRequired, "This version of BOOKADDIS is too old. Please install the latest version to continue.", nil)
 			return
 		}
 		next.ServeHTTP(w, r)

@@ -85,7 +85,7 @@ func TestTheAdminPageIsServedWithAStrictPolicy(t *testing.T) {
 	}
 	defer res.Body.Close()
 	body, _ := io.ReadAll(res.Body)
-	if res.StatusCode != 200 || !strings.Contains(string(body), "BookDan Admin") {
+	if res.StatusCode != 200 || !strings.Contains(string(body), "BOOKADDIS Admin") {
 		t.Fatalf("admin page: %d", res.StatusCode)
 	}
 	csp := res.Header.Get("Content-Security-Policy")

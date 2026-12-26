@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "BookDan Partner",
+    "name": "BOOKADDIS Partner",
     "slug": "bookdan-partner",
     "scheme": "hotelpartner",
     "version": "0.3.0",
@@ -33,7 +33,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "BookDan Partner uses the camera to scan the QR code on a guest’s voucher at check-in.",
+          "cameraPermission": "BOOKADDIS Partner uses the camera to scan the QR code on a guest’s voucher at check-in.",
           "recordAudioAndroid": false
         }
       ],

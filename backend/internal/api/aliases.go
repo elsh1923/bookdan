@@ -1,6 +1,7 @@
 package api
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -10,8 +11,9 @@ import (
 // "ቦሌ" finds the hotels a partner listed under "Bole", and "Awassa" finds Hawassa. The first spelling is the usual English one,
 // the first Amharic spelling is the one shown to Amharic readers. Keep in step with PLACE_ALIASES in the apps
 // (frontend/packages/domain/src/placeAliases.ts).
-var placeAliases = [][]string{
-	// Cities
+var placeAliases = slices.Concat(cityAliases, areaAliases)
+
+var cityAliases = [][]string{
 	{"Addis Ababa", "Addis Abeba", "አዲስ አበባ"},
 	{"Hawassa", "Awassa", "Awasa", "ሀዋሳ", "ሐዋሳ", "ሃዋሳ", "አዋሳ"},
 	{"Bahir Dar", "Bahirdar", "Bahar Dar", "ባህር ዳር", "ባሕር ዳር", "ባህርዳር", "ባሕርዳር"},
@@ -26,7 +28,10 @@ var placeAliases = [][]string{
 	{"Axum", "Aksum", "አክሱም"},
 	{"Harar", "ሐረር", "ሀረር"},
 	{"Dessie", "Dese", "ደሴ"},
-	// Areas of Addis Ababa
+}
+
+// Areas of Addis Ababa. They are also the names the neighbourhood filter gathers hotels under (places.go).
+var areaAliases = [][]string{
 	{"Bole", "ቦሌ"},
 	{"Piassa", "Piazza", "Piasa", "ፒያሳ", "ፒያሣ"},
 	{"Kazanchis", "Kasanchis", "ካዛንቺስ"},

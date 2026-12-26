@@ -70,7 +70,7 @@ func main() {
 
 	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: server.New(cfg, pool, func(r chi.Router) { a.Routes(r) }, a.AdminPage), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
-		slog.Info("BookDan API is ready", "url", "http://localhost"+cfg.HTTPAddr+"/v1/healthz",
+		slog.Info("BOOKADDIS API is ready", "url", "http://localhost"+cfg.HTTPAddr+"/v1/healthz",
 			"guest_sign_in", "any email or +2519… number, code 123456", "hotel_sign_in", "owner@bookdan.test, code 123456", "admin_page", "http://localhost"+cfg.HTTPAddr+"/admin (admin@bookdan.test / local-admin-password)")
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("server", "err", err)

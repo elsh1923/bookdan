@@ -240,18 +240,18 @@ func ownerEmails(rs []recipient) []string {
 
 // requestUnreachedEmail is sent the moment a request arrives that no phone can be alerted about.
 func (s *Server) requestUnreachedEmail(q request) emailContent {
-	text := "A guest has paid for a room at " + q.hotel + " and is waiting for the hotel to answer, but no phone could be alerted: nobody is signed in to the BookDan Partner app, or alerts are off.\n\nGuest: " + q.guest + "\nReference: " + q.code +
-		"\n\nOpen the BookDan Partner app now and accept or decline it. You have 15 minutes from the payment; after that it is declined and the guest is refunded.\n\nBookDan\n"
-	body := para("A guest has paid for a room at "+q.hotel+" and is waiting for the hotel to answer, but no phone could be alerted: nobody is signed in to the BookDan Partner app, or alerts are off.") + para("Guest: "+q.guest) + para("Reference: "+q.code) +
-		para("Open the BookDan Partner app now and accept or decline it. You have 15 minutes from the payment; after that it is declined and the guest is refunded.")
+	text := "A guest has paid for a room at " + q.hotel + " and is waiting for the hotel to answer, but no phone could be alerted: nobody is signed in to the BOOKADDIS Partner app, or alerts are off.\n\nGuest: " + q.guest + "\nReference: " + q.code +
+		"\n\nOpen the BOOKADDIS Partner app now and accept or decline it. You have 15 minutes from the payment; after that it is declined and the guest is refunded.\n\nBOOKADDIS\n"
+	body := para("A guest has paid for a room at "+q.hotel+" and is waiting for the hotel to answer, but no phone could be alerted: nobody is signed in to the BOOKADDIS Partner app, or alerts are off.") + para("Guest: "+q.guest) + para("Reference: "+q.code) +
+		para("Open the BOOKADDIS Partner app now and accept or decline it. You have 15 minutes from the payment; after that it is declined and the guest is refunded.")
 	return emailContent{"New booking request at " + q.hotel + " — please answer within 15 minutes", text, frame("A booking request needs an answer", body)}
 }
 
 func (s *Server) requestWaitingEmail(q request) emailContent {
 	text := "A booking request for " + q.hotel + " has had no answer for 10 minutes.\n\nGuest: " + q.guest + "\nReference: " + q.code +
-		"\n\nOpen the BookDan Partner app and accept or decline it. In 5 minutes it is declined and the guest is refunded.\n\nBookDan\n"
+		"\n\nOpen the BOOKADDIS Partner app and accept or decline it. In 5 minutes it is declined and the guest is refunded.\n\nBOOKADDIS\n"
 	body := para("A booking request for "+q.hotel+" has had no answer for 10 minutes.") + para("Guest: "+q.guest) + para("Reference: "+q.code) +
-		para("Open the BookDan Partner app and accept or decline it. In 5 minutes it is declined and the guest is refunded.")
+		para("Open the BOOKADDIS Partner app and accept or decline it. In 5 minutes it is declined and the guest is refunded.")
 	return emailContent{"Booking request waiting at " + q.hotel + " — 5 minutes left", text, frame("A booking request needs an answer", body)}
 }
 

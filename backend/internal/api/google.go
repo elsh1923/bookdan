@@ -347,7 +347,7 @@ func (s *Server) userForGoogle(ctx context.Context, tx pgx.Tx, g googleClaims, a
 }
 
 // linkGoogle: POST /v1/me/identities/google {id_token}. A signed-in guest adds their Google account, so "Continue with Google" opens this
-// account from then on. A Google account already used by another BookDan account is not moved (IDENTITY_IN_USE).
+// account from then on. A Google account already used by another BOOKADDIS account is not moved (IDENTITY_IN_USE).
 func (s *Server) linkGoogle(w http.ResponseWriter, r *http.Request) error {
 	if err := s.googleOn(); err != nil {
 		return err
@@ -383,7 +383,7 @@ func (s *Server) linkGoogle(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if other != "" {
-			return fail(http.StatusConflict, codeIdentityInUse, "That Google account already signs in to another BookDan account")
+			return fail(http.StatusConflict, codeIdentityInUse, "That Google account already signs in to another BOOKADDIS account")
 		}
 		if _, err := tx.Exec(ctx, `UPDATE users SET google_sub = $2 WHERE id = $1`, uid, g.Sub); err != nil {
 			return err

@@ -310,7 +310,7 @@ func (s *Server) confirm(ctx context.Context, tx pgx.Tx, id, roomType, in, out s
 	if err != nil {
 		return err
 	}
-	// A coupon makes the guest pay less. The hotel still gets its share of the full price and BookDan pays for the discount, so the
+	// A coupon makes the guest pay less. The hotel still gets its share of the full price and BOOKADDIS pays for the discount, so the
 	// share and the commission come from what the guest paid plus the discount, and the discount is booked as a coupon cost.
 	var discount int64
 	if err := tx.QueryRow(ctx, `SELECT discount_santim FROM bookings WHERE id = $1`, id).Scan(&discount); err != nil {
@@ -319,8 +319,8 @@ func (s *Server) confirm(ctx context.Context, tx pgx.Tx, id, roomType, in, out s
 	return ledgerConfirmed(ctx, tx, id, payID, cur, "hotel accepted: our commission and the hotel's share", amount, discount)
 }
 
-// ledgerConfirmed books what the hotel earns from money the guest paid: the hotel's share, BookDan's commission and the VAT on it, from the commission
-// settings. discount is what BookDan pays for a coupon on top of amount (the hotel is paid on the full price). It is used when the hotel accepts, and
+// ledgerConfirmed books what the hotel earns from money the guest paid: the hotel's share, BOOKADDIS's commission and the VAT on it, from the commission
+// settings. discount is what BOOKADDIS pays for a coupon on top of amount (the hotel is paid on the full price). It is used when the hotel accepts, and
 // again for the extra payment of a date change.
 func ledgerConfirmed(ctx context.Context, tx pgx.Tx, bookingID, payID, cur, memo string, amount, discount int64) error {
 	var commBP, commVatBP int64

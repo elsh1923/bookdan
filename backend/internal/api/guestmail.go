@@ -106,7 +106,7 @@ func (s *Server) emailGuest(ctx context.Context, bookingID, kind string) {
 		intro = g.hotel + " answers within 15 minutes. If it cannot take you or does not answer in time, you get everything back automatically."
 	case "confirmed":
 		subject, title = "Booking confirmed at "+g.hotel, "Your booking is confirmed"
-		intro = g.hotel + " has confirmed your room. This email is your receipt. Open the BookDan app to see your voucher with the QR code and PIN: it also works with no internet."
+		intro = g.hotel + " has confirmed your room. This email is your receipt. Open the BOOKADDIS app to see your voucher with the QR code and PIN: it also works with no internet."
 	case "declined":
 		subject, title = "Booking not available at "+g.hotel, "The hotel could not accept your booking"
 		intro = g.hotel + " could not accept your request. " + back
@@ -115,14 +115,14 @@ func (s *Server) emailGuest(ctx context.Context, bookingID, kind string) {
 		intro = g.hotel + " did not answer in time. " + back
 	case "hotel_cancelled":
 		subject, title = "Your booking at "+g.hotel+" was cancelled by the hotel", "The hotel cancelled your booking"
-		intro = g.hotel + " had to cancel your booking and is sorry for it. " + back + " BookDan support can help you find another place: open Help and support in the app."
+		intro = g.hotel + " had to cancel your booking and is sorry for it. " + back + " BOOKADDIS support can help you find another place: open Help and support in the app."
 	case "needs_relocation":
 		subject, title = g.hotel+" cannot host you", "Your hotel cannot host you"
 		cancel := " You can also cancel the booking now and get a full refund."
 		if g.method == "pay_at_hotel" {
 			cancel = " You can also cancel the booking now; you had not paid anything online."
 		}
-		intro = g.hotel + " told us it cannot host you on your dates. BookDan support is finding you another place and will write to you in the app." + cancel
+		intro = g.hotel + " told us it cannot host you on your dates. BOOKADDIS support is finding you another place and will write to you in the app." + cancel
 	case "late_payment":
 		subject, title = "Your payment for "+g.hotel+" is being refunded", "Your payment arrived too late"
 		intro = "Your payment for " + g.hotel + " arrived after the 15-minute hold had ended and the room had been released. You get all of " + formatETB(g.total) + " back to the way you paid."
@@ -145,6 +145,6 @@ func (s *Server) emailGuest(ctx context.Context, bookingID, kind string) {
 		return
 	}
 	body := para(intro) + table
-	s.sendMail(ctx, g.email, emailContent{subject, intro + "\n\n" + text + "\nBookDan\n", frame(title, body)})
+	s.sendMail(ctx, g.email, emailContent{subject, intro + "\n\n" + text + "\nBOOKADDIS\n", frame(title, body)})
 	slog.Debug("guest email", "kind", kind)
 }

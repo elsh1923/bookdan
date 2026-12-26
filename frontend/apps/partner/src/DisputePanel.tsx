@@ -8,7 +8,7 @@ import { api } from './api';
 
 /**
  * A guest's dispute about this booking, as the hotel sees it: the reason, what the guest said, and a box for the hotel's own account.
- * The payment for the stay is held back until BookDan support decides. Support's own words are never shown here.
+ * The payment for the stay is held back until BOOKADDIS support decides. Support's own words are never shown here.
  */
 export function DisputePanel({ bookingId }: { bookingId: string }) {
   const { t } = useTranslation();

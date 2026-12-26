@@ -44,7 +44,7 @@ var activityText = map[string]string{
 }
 
 // adminActivity: the log of changes made to hotels, newest first. Hotels' owners change their own rooms, prices and photos straight away through the hotel portal,
-// so this is where BookDan staff see what changed, when and by whom. ?by=hotel shows only the hotels' own changes; ?property_id= one hotel.
+// so this is where BOOKADDIS staff see what changed, when and by whom. ?by=hotel shows only the hotels' own changes; ?property_id= one hotel.
 func (s *Server) adminActivity(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	limit := 100

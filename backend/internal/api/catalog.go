@@ -5,6 +5,7 @@ import (
 	"hash/fnv"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -77,6 +78,9 @@ type searchItem struct {
 	// nearMatchM is the distance to the closest landmark the guest's words name (nil when the words name none): with the
 	// recommended sort, hotels found through a landmark are listed closest first.
 	nearMatchM *int
+	// hood and centreM are what the neighbourhood and distance-from-centre filters look at (centreM is -1 for a city with no centre).
+	hood    string
+	centreM int
 }
 
 // placeRef is a landmark and how far it is.
@@ -247,6 +251,8 @@ type searchPlan struct {
 	minPrice         int64 // santim per night, 0 = no limit
 	maxPrice         int64
 	minRating        float64
+	areas            []string // neighbourhoods, any of them
+	maxCentreKm      float64  // 0 = no limit
 	sort             string
 	lat, lng         float64
 	hasPoint         bool
@@ -292,6 +298,17 @@ func readSearchPlan(q map[string][]string) (searchPlan, error) {
 			return p, fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "min_rating must be between 0 and 5")
 		}
 	}
+	// One area= per neighbourhood, not a comma list: an area a hotel typed may hold commas.
+	for _, a := range q["area"] {
+		if strings.TrimSpace(a) != "" {
+			p.areas = append(p.areas, neighbourhood(a))
+		}
+	}
+	if v := get("max_center_km"); v != "" {
+		if p.maxCentreKm, err = strconv.ParseFloat(v, 64); err != nil || !(p.maxCentreKm > 0 && p.maxCentreKm <= maxCentreKm) {
+			return p, fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "max_center_km must be a distance in kilometres, up to 100")
+		}
+	}
 	la, lo := get("lat"), get("lng")
 	if la != "" && lo != "" {
 		var e1, e2 error
@@ -318,6 +335,11 @@ func distanceM(lat1, lng1, lat2, lng2 float64) int {
 }
 
 const maxSearchCandidates = 500
+
+// maxCentreKm bounds the distance-from-centre filter; centreSteps are the distances the app offers, each with its count.
+const maxCentreKm = 100
+
+var centreSteps = []int{1, 3, 5}
 
 func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	checkIn, checkOut, guests, rooms, datesKnown, err := s.searchStay(r)
@@ -397,7 +419,13 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	facets := struct {
 		Types     map[string]int `json:"types"`
 		Amenities map[string]int `json:"amenities"`
-	}{map[string]int{}, map[string]int{}}
+		Areas     map[string]int `json:"areas"`
+		Center    map[string]int `json:"center"` // keyed by kilometres
+	}{map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}}
+	for _, km := range centreSteps {
+		facets.Center[strconv.Itoa(km)] = 0
+	}
+	hoods := map[string]string{} // lower case to the spelling shown, so "kirkos" and "Kirkos" are one filter
 	var pmin, pmax int64
 	var items []searchItem
 	marks, err := s.landmarks(r.Context())
@@ -424,7 +452,23 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 			it.Landmark = &near[0]
 		}
 		it.nearMatchM = nearestM(named, it.Lat, it.Lng)
+		it.hood = neighbourhood(it.Area)
+		if shown, ok := hoods[strings.ToLower(it.hood)]; ok {
+			it.hood = shown
+		} else {
+			hoods[strings.ToLower(it.hood)] = it.hood
+		}
+		it.centreM = -1
+		if la, lo, ok := cityCentre(it.City); ok {
+			it.centreM = distanceM(la, lo, it.Lat, it.Lng)
+		}
 		// The counts next to each filter describe what the words found, so they stay put while the guest ticks boxes.
+		facets.Areas[it.hood]++
+		for _, km := range centreSteps {
+			if it.centreM >= 0 && it.centreM <= km*1000 {
+				facets.Center[strconv.Itoa(km)]++
+			}
+		}
 		facets.Types[it.Type]++
 		for _, a := range it.Amenities {
 			facets.Amenities[a]++
@@ -485,7 +529,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// keeps reports whether a hotel passes the guest's type, amenity, price and rating filters.
+// keeps reports whether a hotel passes the guest's type, amenity, price, rating, neighbourhood and distance filters.
 func (p searchPlan) keeps(it searchItem) bool {
 	if (p.breakfast && !it.Breakfast) || (p.deals && !it.NonRefundable) {
 		return false
@@ -507,6 +551,12 @@ func (p searchPlan) keeps(it searchItem) bool {
 		if !has {
 			return false
 		}
+	}
+	if len(p.areas) > 0 && !slices.ContainsFunc(p.areas, func(a string) bool { return strings.EqualFold(a, it.hood) }) {
+		return false
+	}
+	if p.maxCentreKm > 0 && (it.centreM < 0 || float64(it.centreM) > p.maxCentreKm*1000) {
+		return false
 	}
 	if p.minRating > 0 && (it.Rating == nil || *it.Rating < p.minRating) {
 		return false
@@ -681,7 +731,7 @@ func (s *Server) property(w http.ResponseWriter, r *http.Request) error {
 		Rating float64 `json:"rating"`
 		Text   string  `json:"text"`
 		Date   string  `json:"date"`
-		// Verified: every review comes from a guest whose stay was booked and finished on BookDan.
+		// Verified: every review comes from a guest whose stay was booked and finished on BOOKADDIS.
 		Verified bool `json:"verified"`
 		// Reply is the hotel's public answer, if it wrote one.
 		Reply *replyOut `json:"reply"`

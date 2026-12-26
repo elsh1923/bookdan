@@ -24,7 +24,7 @@ const legalCSP = "default-src 'none'; script-src 'none'; style-src 'self'; base-
 
 func legalPage(title, body string) http.HandlerFunc {
 	page := "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-		"<title>" + html.EscapeString(title) + " | BookDan</title><link rel=\"stylesheet\" href=\"/legal.css\"></head><body><h1>" + html.EscapeString(title) + "</h1>" +
+		"<title>" + html.EscapeString(title) + " | BOOKADDIS</title><link rel=\"stylesheet\" href=\"/legal.css\"></head><body><h1>" + html.EscapeString(title) + "</h1>" +
 		"<p class=\"note\">Last updated: 18 December 2026</p>" + body + "</body></html>"
 	return func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -44,17 +44,17 @@ func legalStylesheet(w http.ResponseWriter, r *http.Request) {
 }
 
 func mountLegal(r chi.Router, cfg config.Config) {
-	contact := "our support team through the Help section of the BookDan app"
+	contact := "our support team through the Help section of the BOOKADDIS app"
 	if e := strings.TrimSpace(cfg.SupportEmail); e != "" {
 		contact = "us at <a href=\"mailto:" + html.EscapeString(e) + "\">" + html.EscapeString(e) + "</a>"
 	}
 
-	privacy := `<p>BookDan helps you find and book hotels in Ethiopia. This page explains what we collect, why, and the choices you have.</p>
+	privacy := `<p>BOOKADDIS helps you find and book hotels in Ethiopia. This page explains what we collect, why, and the choices you have.</p>
 <h2>What we collect</h2>
 <ul>
 <li><b>Sign-in details:</b> your phone number or email address, to send you a sign-in code. If you choose to continue with Google, we receive the email address of your Google account from Google. If you set a password, we keep only a protected form of it (never the password itself).</li>
 <li><b>Booking details:</b> your name, nationality and ID or passport number. Hotels in Ethiopia must record this for each guest.</li>
-<li><b>Booking and payment records:</b> which hotel, dates, price and payment status. Card and mobile-money details are handled by our payment partner (Chapa); BookDan does not see or store them.</li>
+<li><b>Booking and payment records:</b> which hotel, dates, price and payment status. Card and mobile-money details are handled by our payment partner (Chapa); BOOKADDIS does not see or store them.</li>
 <li><b>Location (only if you allow it):</b> to show hotels near you. We do not track you in the background.</li>
 <li><b>Reviews and messages</b> you write, such as reviews and help requests.</li>
 <li><b>Device information:</b> a device identifier and a notification token, so we can keep your sign-in safe and send booking alerts.</li>
@@ -79,11 +79,11 @@ func mountLegal(r chi.Router, cfg config.Config) {
 <li>Turn location and notifications off in your phone settings at any time.</li>
 </ul>
 <h2>Children</h2>
-<p>BookDan is for adults who can make a booking. We do not knowingly collect data from children.</p>
+<p>BOOKADDIS is for adults who can make a booking. We do not knowingly collect data from children.</p>
 <h2>Contact</h2>
 <p>Questions about your data? Contact ` + contact + `.</p>`
 
-	terms := `<p>By using BookDan you agree to these terms. BookDan is a booking service: the stay itself is provided by the hotel you book.</p>
+	terms := `<p>By using BOOKADDIS you agree to these terms. BOOKADDIS is a booking service: the stay itself is provided by the hotel you book.</p>
 <h2>Bookings</h2>
 <ul>
 <li>When you request a room, we hold it for up to 15 minutes for you to pay. Some hotels let you pay at the hotel instead.</li>
@@ -102,16 +102,16 @@ func mountLegal(r chi.Router, cfg config.Config) {
 <h2>Reviews</h2>
 <p>Reviews must be honest and about a stay you actually had. We may hide reviews that are abusive or false.</p>
 <h2>Our responsibility</h2>
-<p>We work to keep hotel information accurate, but hotels provide the rooms and services. To the extent the law allows, BookDan is not responsible for what happens during a stay, beyond refunds and help as described above.</p>
+<p>We work to keep hotel information accurate, but hotels provide the rooms and services. To the extent the law allows, BOOKADDIS is not responsible for what happens during a stay, beyond refunds and help as described above.</p>
 <h2>Changes</h2>
 <p>We may update these terms. Important changes will be shown in the app.</p>
 <h2>Contact</h2>
 <p>Contact ` + contact + `.</p>
 <p>See also our <a href="/privacy">Privacy Policy</a>.</p>`
 
-	deletion := `<p>You can delete your BookDan account and the personal data linked to it at any time.</p>
+	deletion := `<p>You can delete your BOOKADDIS account and the personal data linked to it at any time.</p>
 <h2>In the app (fastest)</h2>
-<ol><li>Open <b>BookDan</b> and sign in.</li><li>Go to <b>Profile</b>.</li><li>Tap <b>Delete my account</b> and confirm.</li></ol>
+<ol><li>Open <b>BOOKADDIS</b> and sign in.</li><li>Go to <b>Profile</b>.</li><li>Tap <b>Delete my account</b> and confirm.</li></ol>
 <h2>If you cannot use the app</h2>
 <p>Contact ` + contact + ` from the email address or phone number on your account, and ask us to delete it. We will confirm the request and complete it.</p>
 <h2>What is deleted, and what is kept</h2>
@@ -125,5 +125,5 @@ func mountLegal(r chi.Router, cfg config.Config) {
 	r.Get("/legal.css", legalStylesheet)
 	r.Get("/privacy", legalPage("Privacy Policy", privacy))
 	r.Get("/terms", legalPage("Terms of Use", terms))
-	r.Get("/delete-account", legalPage("Delete your BookDan account", deletion))
+	r.Get("/delete-account", legalPage("Delete your BOOKADDIS account", deletion))
 }

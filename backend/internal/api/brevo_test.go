@@ -37,7 +37,7 @@ func TestBrevoSendsTheCodeThroughItsWebAPI(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	b, err := newBrevoSender("xkeysib-good", "BookDan <bookdan.noreply@gmail.com>")
+	b, err := newBrevoSender("xkeysib-good", "BOOKADDIS <bookdan.noreply@gmail.com>")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestBrevoSendsTheCodeThroughItsWebAPI(t *testing.T) {
 	}
 	sender := got["sender"].(map[string]any)
 	to := got["to"].([]any)[0].(map[string]any)
-	if key != "xkeysib-good" || sender["email"] != "bookdan.noreply@gmail.com" || sender["name"] != "BookDan" || to["email"] != "guest@mailbox.test" {
+	if key != "xkeysib-good" || sender["email"] != "bookdan.noreply@gmail.com" || sender["name"] != "BOOKADDIS" || to["email"] != "guest@mailbox.test" {
 		t.Fatalf("wrong request: %v", got)
 	}
 	if !strings.Contains(got["subject"].(string), "482915") || !strings.Contains(got["htmlContent"].(string), "482915") || !strings.Contains(got["textContent"].(string), "482915") {
@@ -55,7 +55,7 @@ func TestBrevoSendsTheCodeThroughItsWebAPI(t *testing.T) {
 	}
 
 	// Brevo's reason is passed on (it contains no secrets), a wrong key is clear, and bad recipients never leave this server.
-	bad, _ := newBrevoSender("wrong-key", "BookDan <bookdan.noreply@gmail.com>")
+	bad, _ := newBrevoSender("wrong-key", "BOOKADDIS <bookdan.noreply@gmail.com>")
 	bad.url = srv.URL
 	if err := bad.Send(context.Background(), "email", "guest@mailbox.test", "111111"); err == nil || !strings.Contains(err.Error(), "401") || strings.Contains(err.Error(), "wrong-key") {
 		t.Fatalf("a refused key must be reported without echoing it: %v", err)
@@ -68,7 +68,7 @@ func TestBrevoSendsTheCodeThroughItsWebAPI(t *testing.T) {
 	if err := b.Send(context.Background(), "sms", "+251911000111", "111111"); err == nil {
 		t.Errorf("the email sender must not claim to send an SMS")
 	}
-	if _, err := newBrevoSender("", "BookDan <a@b.com>"); err == nil {
+	if _, err := newBrevoSender("", "BOOKADDIS <a@b.com>"); err == nil {
 		t.Errorf("a missing API key must be refused at startup")
 	}
 	if _, err := newBrevoSender("k", "not an address <<"); err == nil {

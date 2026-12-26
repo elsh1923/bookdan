@@ -126,6 +126,7 @@ const en = {
     shuffle: 'Show others',
   },
   home: {
+    where_to: 'Where to, this time?',
     offers: 'Offers for you',
     member_title: 'Member rewards',
     member_body: 'Stay more, save more with every level',
@@ -208,6 +209,10 @@ const en = {
     no_reviews: 'New',
   },
   filters: {
+    area: 'Neighbourhood',
+    center: 'Distance from city centre',
+    center_any: 'Any distance',
+    center_within: 'Under {{n}} km',
     offers: 'Offers',
     breakfast: 'Breakfast available',
     deals: 'Cheaper non-refundable rates',
@@ -225,7 +230,7 @@ const en = {
     apply: 'Apply',
     reset: 'Reset',
   },
-  type: { hotel: 'Hotel', guesthouse: 'Guesthouse', lodge: 'Lodge', resort: 'Resort' },
+  type: { hotel: 'Hotel', guesthouse: 'Guesthouse', lodge: 'Lodge', resort: 'Resort', other: 'Stay' },
   amenity: {
     water_tank: '24-hour water',
     generator: 'Generator',

@@ -1,4 +1,4 @@
-// Package ops tells the people who run BookDan when something is wrong: an unhandled panic, a burst of server errors, a refund that cannot be paid,
+// Package ops tells the people who run BOOKADDIS when something is wrong: an unhandled panic, a burst of server errors, a refund that cannot be paid,
 // a background job that fails. An alert goes to a chat webhook (Slack, Discord and Teams all accept it) and/or to email. Alerts are throttled so a
 // broken dependency produces one message every 15 minutes per problem instead of thousands, and capped per hour overall.
 //
@@ -101,7 +101,7 @@ func (n *notifier) report(kind, subject, detail string) {
 			defer n.wg.Done()
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			if err := send(ctx, "BookDan: "+subject, body); err != nil {
+			if err := send(ctx, "BOOKADDIS: "+subject, body); err != nil {
 				slog.Error("sending an alert failed", "kind", kind, "err", err)
 			}
 		}()

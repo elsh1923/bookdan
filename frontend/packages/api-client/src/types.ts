@@ -49,6 +49,10 @@ export interface SearchParams {
   /** Rooms wanted (default 1). Hotels without that many free rooms of one type are not offered. */
   rooms?: number;
   types?: PropertyType[];
+  /** Neighbourhoods, any of them, as named in the search's facets. */
+  areas?: string[];
+  /** Only hotels within this many kilometres of their city's centre. */
+  max_center_km?: number;
   amenities?: Amenity[];
   /** Order of the results. Hotels with no room for the party always come last. */
   sort?: SearchSort;
@@ -143,7 +147,7 @@ export interface Api extends AuthApi {
   getProperty(params: GetPropertyParams): Promise<PropertyDetail>;
   /** Landmarks, areas, cities and hotels matching what the guest has typed (with nothing typed: popular landmarks). */
   suggest(q: string): Promise<Suggestion[]>;
-  /** The display exchange rates (ETB per dollar and euro), set by BookDan. Empty or stale means the apps show ETB only. Public. */
+  /** The display exchange rates (ETB per dollar and euro), set by BOOKADDIS. Empty or stale means the apps show ETB only. Public. */
   getRates(): Promise<Rates>;
 
   createQuote(params: CreateQuoteParams): Promise<Quote>;
@@ -210,7 +214,7 @@ export interface Api extends AuthApi {
   replySupportTicket(id: string, message: string): Promise<void>;
   closeSupportTicket(id: string): Promise<void>;
   /**
-   * Tells BookDan the guest tapped "Call the hotel" on a confirmed booking (so it can see how often guests and hotels talk outside the app).
+   * Tells BOOKADDIS the guest tapped "Call the hotel" on a confirmed booking (so it can see how often guests and hotels talk outside the app).
    * The hotel's number is not on its page: it comes with the booking once the hotel has confirmed (booking.property_phone, empty before).
    */
   logHotelCall(bookingId: string): Promise<void>;
@@ -308,9 +312,9 @@ export interface PartnerApi extends AuthApi {
    * Cancels a confirmed booking the hotel cannot honour. Hotel owners only (FORBIDDEN for others). The guest is refunded in full and the
    * hotel bears the refund. Fails with INVALID_STATE for a booking that is not confirmed or whose stay is over.
    */
-  /** note: the hotel's own words for BookDan support (optional, up to 300 characters). */
+  /** note: the hotel's own words for BOOKADDIS support (optional, up to 300 characters). */
   cancelBooking(id: string, reason: HotelProblemReason, note?: string): Promise<PartnerBooking>;
-  /** Reports that the hotel cannot host the guest: BookDan support finds another place, and the guest may cancel for a full refund. */
+  /** Reports that the hotel cannot host the guest: BOOKADDIS support finds another place, and the guest may cancel for a full refund. */
   relocateBooking(id: string, reason: HotelProblemReason, note?: string): Promise<PartnerBooking>;
   /** The guest's dispute about this booking and the hotel's statements. Fails with NOT_FOUND when there is none. */
   getDispute(bookingId: string): Promise<HotelDispute>;

@@ -13,7 +13,7 @@ import (
 	"github.com/bookdan/backend/internal/httpx"
 )
 
-// Display currencies. Hotels price in ETB and BookDan charges and refunds in ETB only; the apps can show an approximate amount in one of the
+// Display currencies. Hotels price in ETB and BOOKADDIS charges and refunds in ETB only; the apps can show an approximate amount in one of the
 // currencies below (a guest picks one in the app, like in a travel booking app). The rates are served to everyone at GET /v1/rates. A rate older than
 // fxStaleAfter is marked stale, and the apps then show ETB only rather than a misleading number.
 // Where the rates come from: a platform admin can type one (it is then "manual" and nothing overwrites it), and the server fills the rest from a public

@@ -5,7 +5,7 @@ import { addDays, nightsBetween, holdRemainingMs } from './dates.ts';
 import { isoToEthiopian } from './ethiopianCalendar.ts';
 import { convertEtb, etb, formatMoney } from './money.ts';
 import { b64urlDecode, b64urlEncode, decodeVoucherPayload, encodeVoucherToken, newIdempotencyKey } from './voucher.ts';
-import { DateChangeQuoteSchema, MyIdentitiesSchema, QuoteSchema, VoucherSchema } from './schemas.ts';
+import { DateChangeQuoteSchema, MyIdentitiesSchema, QuoteSchema, SearchResponseSchema, VoucherSchema } from './schemas.ts';
 import { quoteLines } from './pricing.ts';
 import { OTP_COOLDOWN_MS, passwordProblem, resendSentAt, resendWaitSeconds, retryAfterSeconds, safeNext } from './auth.ts';
 import { DISPLAY_CURRENCIES, DISPLAY_CURRENCY_CODES, formatDisplayAmount, isDisplayCurrency } from './currencies.ts';
@@ -1073,9 +1073,9 @@ test('the earnings list says when a hotel has more than it shows, from the serve
 });
 
 test('an exported statement has a safe file name', () => {
-  assert.equal(statementFileName('2026-10', 'Meskel Square Palace Hotel'), 'bookdan-statement-2026-10-meskel-square-palace-hotel.csv');
-  assert.equal(statementFileName('2026-10', 'ሆቴል ሜስቀል'), 'bookdan-statement-2026-10.csv', 'a name with no Latin letters is left out');
-  assert.equal(statementFileName('2026-10', '  ../Bole "Garden"/Inn  '), 'bookdan-statement-2026-10-bole-garden-inn.csv', 'nothing that could climb out of a folder');
+  assert.equal(statementFileName('2026-10', 'Meskel Square Palace Hotel'), 'bookaddis-statement-2026-10-meskel-square-palace-hotel.csv');
+  assert.equal(statementFileName('2026-10', 'ሆቴል ሜስቀል'), 'bookaddis-statement-2026-10.csv', 'a name with no Latin letters is left out');
+  assert.equal(statementFileName('2026-10', '  ../Bole "Garden"/Inn  '), 'bookaddis-statement-2026-10-bole-garden-inn.csv', 'nothing that could climb out of a folder');
   assert.ok(statementFileName('2026-10', 'A'.repeat(200)).length <= 60, 'a very long name is cut short');
 });
 
@@ -1107,17 +1107,30 @@ test('a statement becomes the same spreadsheet the server gives: header, one row
     receipts: [{ date: '2026-10-20', amount_santim: 2_000, reference: 'RCPT-1' }],
   });
   const rows = csv.split('\r\n');
-  assert.equal(rows[0], 'BookDan statement,Bole Garden,2026-10');
+  assert.equal(rows[0], 'BOOKADDIS statement,Bole Garden,2026-10');
   assert.equal(rows[1], 'Opening balance (ETB),125.50');
   assert.equal(rows[2], '');
   assert.equal(rows[3].split(',')[0], 'Check-out');
-  assert.equal(rows[4], "2026-10-04,BD-AAAAAA,'=cmd|calc,2,paid online to BookDan,Completed,1000.00,0.00,100.00,15.00,885.00");
+  assert.equal(rows[4], "2026-10-04,BD-AAAAAA,'=cmd|calc,2,paid online to BOOKADDIS,Completed,1000.00,0.00,100.00,15.00,885.00");
   assert.equal(rows[5], '2026-10-09,BD-BBBBBB,"አበበ, ከበደ",1,paid at the hotel,No-show,500.00,0.00,50.00,7.50,-57.50');
   assert.ok(rows.includes('Online bookings: your share,885.00'));
-  assert.ok(rows.includes('Pay at hotel: commission you owe BookDan,50.00'));
+  assert.ok(rows.includes('Pay at hotel: commission you owe BOOKADDIS,50.00'));
   assert.ok(rows.includes('Paid to you 2026-10-15,800.00,TXN-1'));
   assert.ok(rows.includes('Received from you 2026-10-20,20.00,RCPT-1'));
-  assert.equal(rows[rows.length - 2], '"Closing balance (ETB): positive is owed to you, negative is owed to BookDan",-30.05', 'the label has a comma, so it is quoted');
+  assert.equal(rows[rows.length - 2], '"Closing balance (ETB): positive is owed to you, negative is owed to BOOKADDIS",-30.05', 'the label has a comma, so it is quoted');
   assert.equal(rows[rows.length - 1], '', 'the file ends with a line break');
   assert.ok(!csv.startsWith('\uFEFF'), 'the byte-order mark is added when the file is written, not here');
+});
+
+// A server newer than the installed app may name a kind of stay or a facility the app has never heard of. That must not break search.
+test('search results with an unknown property type or facility are still read', () => {
+  const item = {
+    id: 'p1', name: 'Sunny Flat', area: 'Bole', city: 'Addis Ababa', type: 'apartment', badge: 'none', from_price_santim: 100_000,
+    currency: 'ETB', available: true, amenities: ['wifi', 'sauna'], rating: null, review_count: 0, photo_url: null, lat: 9, lng: 38.7,
+  };
+  const r = SearchResponseSchema.parse({ items: [item], next_cursor: null, server_time: '2026-12-26T00:00:00Z' });
+  assert.equal(r.items[0]!.type, 'other');
+  assert.deepEqual(r.items[0]!.amenities, ['wifi']);
+  assert.equal(typeof en.type.other, 'string');
+  assert.equal(typeof am.type.other, 'string');
 });

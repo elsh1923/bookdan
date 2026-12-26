@@ -74,7 +74,7 @@ func TestProductionStartUpFromTheEnvironmentRefusesAMinimumVersionWithoutALink(t
 			"ID_ENCRYPTION_KEY": "k", "VOUCHER_SIGNING_SEED": "s", "PAYMENT_WEBHOOK_SECRET": "w", "PAYMENT_PROVIDER": "telebirr",
 			"OTP_PROVIDER": "africastalking", "AT_USERNAME": "bookdan", "AT_API_KEY": "atsk_test_value", "AT_SANDBOX": "false",
 			"PUSH_PROVIDER": "fcm", "FCM_SERVICE_ACCOUNT_B64": "key",
-			"EMAIL_PROVIDER": "smtp", "SMTP_USER": "u@example.com", "SMTP_PASSWORD": "p", "EMAIL_FROM": "BookDan <u@example.com>",
+			"EMAIL_PROVIDER": "smtp", "SMTP_USER": "u@example.com", "SMTP_PASSWORD": "p", "EMAIL_FROM": "BOOKADDIS <u@example.com>",
 			"ADMIN_PASSWORD": "", "ADMIN_OWNERS": "false", "CHAPA_SECRET_KEY": "",
 			"MIN_APP_VERSION_GUEST": "", "MIN_APP_VERSION_PARTNER": "", "GUEST_APP_URL": "", "PARTNER_APP_URL": "",
 		} {

@@ -11,7 +11,7 @@ import (
 	"github.com/bookdan/backend/internal/httpx"
 )
 
-// Users: BookDan's support and super admins can look a person up, suspend them (with a reason the audit log keeps), reinstate them, or sign them out
+// Users: BOOKADDIS's support and super admins can look a person up, suspend them (with a reason the audit log keeps), reinstate them, or sign them out
 // everywhere. A suspended account cannot sign in or refresh (the server re-checks the account on every request), its phones stop getting alerts, and its
 // bookings and money records stay as they were. Other admins are managed on the Admins page, so they are not touched here, and a person cannot act on
 // their own account.
@@ -134,7 +134,7 @@ func (s *Server) userForAction(r *http.Request, tx pgx.Tx, id string) (status st
 		return "", err
 	}
 	if role == "admin" {
-		return "", fail(http.StatusForbidden, codeForbidden, "BookDan admins are managed on the Admins page")
+		return "", fail(http.StatusForbidden, codeForbidden, "BOOKADDIS admins are managed on the Admins page")
 	}
 	if id == claimsFrom(r).Sub {
 		return "", fail(http.StatusBadRequest, httpx.CodeInvalidRequest, "You cannot do this to your own account")

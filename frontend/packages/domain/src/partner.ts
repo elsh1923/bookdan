@@ -57,7 +57,7 @@ export const PartnerBookingListSchema = z.object({
   server_time: z.string(),
 });
 
-/** One booking's share of a hotel's earnings. Amounts are santim: what the guest paid, BookDan's fee, VAT on the fee, and what the hotel receives. */
+/** One booking's share of a hotel's earnings. Amounts are santim: what the guest paid, BOOKADDIS's fee, VAT on the fee, and what the hotel receives. */
 export const EarningLineSchema = z.object({
   booking_id: z.string(),
   reference: z.string(),
@@ -66,7 +66,7 @@ export const EarningLineSchema = z.object({
   check_out: z.string(),
   status: z.string(),
   gross_santim: z.number().int(),
-  /** The part of the price BookDan paid with a coupon (0 when none). */
+  /** The part of the price BOOKADDIS paid with a coupon (0 when none). */
   discount_santim: z.number().int().default(0),
   commission_santim: z.number().int(),
   vat_santim: z.number().int(),
@@ -75,7 +75,7 @@ export const EarningLineSchema = z.object({
   ready: z.boolean(),
   /** Waiting for a new hotel or a dispute: not payable until it is settled. */
   held: z.boolean().default(false),
-  /** online, or pay_at_hotel: the guest paid the hotel (collected_santim) and the hotel owes BookDan the fee (a negative net). */
+  /** online, or pay_at_hotel: the guest paid the hotel (collected_santim) and the hotel owes BOOKADDIS the fee (a negative net). */
   method: z.enum(['online', 'pay_at_hotel']).default('online'),
   collected_santim: z.number().int().default(0),
 });
@@ -93,14 +93,14 @@ export const HotelEarningsSchema = z.object({
   id: z.string(),
   name: z.string(),
   currency: CurrencySchema,
-  /** Payable now (checked in or stay over), not payable yet (stay still to come), already paid, and what BookDan owes the hotel today. */
+  /** Payable now (checked in or stay over), not payable yet (stay still to come), already paid, and what BOOKADDIS owes the hotel today. */
   ready_santim: z.number().int(),
   upcoming_santim: z.number().int(),
   /** Waiting for a new hotel or a dispute. */
   held_santim: z.number().int().default(0),
   paid_santim: z.number().int(),
   to_pay_santim: z.number().int(),
-  /** Paid back to BookDan (commission on pay-at-hotel stays), and what the hotel still owes BookDan when that commission is more than BookDan owes it. */
+  /** Paid back to BOOKADDIS (commission on pay-at-hotel stays), and what the hotel still owes BOOKADDIS when that commission is more than BOOKADDIS owes it. */
   received_santim: z.number().int().default(0),
   owes_santim: z.number().int().default(0),
   last_paid_at: z.string().nullable(),
@@ -383,7 +383,7 @@ export const MAX_BLOCK_NIGHTS = 365;
 export const MAX_CHART_DAYS = 31;
 /** How many days the chart shows at a time. */
 export const CHART_PAGE_DAYS = 14;
-/** How far ahead the chart can be paged: BookDan sells (and keeps rooms for) one year ahead. */
+/** How far ahead the chart can be paged: BOOKADDIS sells (and keeps rooms for) one year ahead. */
 const CHART_AHEAD_DAYS = 365;
 
 /** The number of nights typed in a field: digits only, 1 to MAX_BLOCK_NIGHTS (a bigger number is cut to the longest), or null while it is empty or zero. */
@@ -443,10 +443,10 @@ export function statementMonths(today: string, count: number = STATEMENT_MONTHS)
   });
 }
 
-/** The name of an exported statement: bookdan-statement-2026-10.csv, with the hotel's name added when it is written in Latin letters. */
+/** The name of an exported statement: bookaddis-statement-2026-10.csv, with the hotel's name added when it is written in Latin letters. */
 export function statementFileName(month: string, hotel: string): string {
-  const slug = hotel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '');
-  return `bookdan-statement-${month}${slug ? `-${slug}` : ''}.csv`;
+  const slug = hotel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28).replace(/-+$/, '');
+  return `bookaddis-statement-${month}${slug ? `-${slug}` : ''}.csv`;
 }
 
 const STATUS_WORDS: Record<string, string> = {
@@ -469,22 +469,22 @@ export function csvCell(v: string): string {
 /** A statement as a spreadsheet, the same layout the server's ?format=csv gives: a header, one row per stay, then the totals. Amounts are in birr. */
 export function statementToCsv(s: Statement): string {
   const rows: string[][] = [
-    ['BookDan statement', s.hotel, s.month],
+    ['BOOKADDIS statement', s.hotel, s.month],
     ['Opening balance (ETB)', birr(s.opening_santim)],
     [],
-    ['Check-out', 'Reference', 'Guest', 'Nights', 'How paid', 'Status', 'Price', 'Coupon discount', 'BookDan commission', 'VAT on commission', 'Added to your balance'],
-    ...s.lines.map((l) => [l.date, l.reference, l.guest_name, String(l.nights), l.method === 'pay_at_hotel' ? 'paid at the hotel' : 'paid online to BookDan', STATUS_WORDS[l.status] ?? l.status, birr(l.gross_santim), birr(l.discount_santim), birr(l.commission_santim), birr(l.vat_santim), birr(l.net_santim)]),
+    ['Check-out', 'Reference', 'Guest', 'Nights', 'How paid', 'Status', 'Price', 'Coupon discount', 'BOOKADDIS commission', 'VAT on commission', 'Added to your balance'],
+    ...s.lines.map((l) => [l.date, l.reference, l.guest_name, String(l.nights), l.method === 'pay_at_hotel' ? 'paid at the hotel' : 'paid online to BOOKADDIS', STATUS_WORDS[l.status] ?? l.status, birr(l.gross_santim), birr(l.discount_santim), birr(l.commission_santim), birr(l.vat_santim), birr(l.net_santim)]),
     [],
-    ['Online bookings: the guests paid BookDan', birr(s.online_gross_santim)],
-    ['Online bookings: BookDan commission', birr(s.online_commission_santim)],
+    ['Online bookings: the guests paid BOOKADDIS', birr(s.online_gross_santim)],
+    ['Online bookings: BOOKADDIS commission', birr(s.online_commission_santim)],
     ['Online bookings: VAT on the commission', birr(s.online_vat_santim)],
     ['Online bookings: your share', birr(s.online_hotel_share_santim)],
     ['Pay at hotel: collected by the hotel', birr(s.pay_at_hotel_collected_santim)],
-    ['Pay at hotel: commission you owe BookDan', birr(s.pay_at_hotel_commission_santim)],
+    ['Pay at hotel: commission you owe BOOKADDIS', birr(s.pay_at_hotel_commission_santim)],
     ['Pay at hotel: VAT on that commission', birr(s.pay_at_hotel_vat_santim)],
     ...s.payouts.map((p) => [`Paid to you ${p.date}`, birr(p.amount_santim), p.reference]),
     ...s.receipts.map((p) => [`Received from you ${p.date}`, birr(p.amount_santim), p.reference]),
-    ['Closing balance (ETB): positive is owed to you, negative is owed to BookDan', birr(s.closing_santim)],
+    ['Closing balance (ETB): positive is owed to you, negative is owed to BOOKADDIS', birr(s.closing_santim)],
   ];
   return rows.map((r) => r.map(csvCell).join(',') + '\r\n').join('');
 }

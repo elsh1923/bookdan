@@ -461,7 +461,7 @@ var guestMessages = map[string][2]string{
 	"declined":         {"Booking not available", "%s could not accept your request. You will get a full refund."},
 	"no_response":      {"The hotel did not answer in time", "%s did not answer in time. You will get a full refund."},
 	"hotel_cancelled":  {"The hotel cancelled your booking", "%s had to cancel your booking. You are refunded in full."},
-	"needs_relocation": {"Your hotel cannot host you", "%s cannot host you. BookDan support is finding you another place, or you can cancel for a full refund."},
+	"needs_relocation": {"Your hotel cannot host you", "%s cannot host you. BOOKADDIS support is finding you another place, or you can cancel for a full refund."},
 }
 
 // withoutRefund rewrites the refund promises of an alert for a pay-at-hotel booking, which took no money.

@@ -107,6 +107,17 @@ function toItem(s: (typeof SEED)[number]): SearchItem {
   return { ...item, rooms_left: cheapest?.rooms_left ?? 0, landmark: placesNear(s.lat, s.lng, 15000, 1)[0] ?? null, breakfast: extras, nonrefundable: extras, reply_minutes: null } as SearchItem;
 }
 
+// The city centres the demo hotels are measured from (the real server has its own list).
+const CITY_CENTRES: Record<string, [number, number]> = {
+  'Addis Ababa': [9.0108, 38.7613], 'Bahir Dar': [11.5936, 37.3906], Lalibela: [12.0319, 39.0473],
+  Gondar: [12.603, 37.4667], Hawassa: [7.0504, 38.4763], Adama: [8.5414, 39.2689],
+};
+const CENTRE_STEPS = [1, 3, 5];
+const fromCentreM = (s: { city: string; lat: number; lng: number }) => {
+  const c = CITY_CENTRES[s.city];
+  return c ? metres(c[0], c[1], s.lat, s.lng) : Infinity;
+};
+
 function summarize(reviews: { rating: number }[]) {
   const distribution = [0, 0, 0, 0, 0];
   for (const r of reviews) distribution[Math.min(5, Math.max(1, Math.round(r.rating))) - 1]++;
@@ -664,21 +675,25 @@ export function createMockApi(opts: MockOptions = {}): Api {
       const terms = searchTerms(needle);
       const direct = (s: (typeof SEED)[number]) => needle !== '' && [s.name, s.area, s.city].some((f) => matchesTerms(f, terms));
       let found = SEED.filter((s) => matches(p.q ?? '', s)).sort((a, b) => Number(direct(b)) - Number(direct(a)));
-      if (p.types?.length) found = found.filter((s) => p.types!.includes(s.type));
+      if (p.types?.length) found = found.filter((s) => (p.types as readonly string[]).includes(s.type));
       if (p.amenities?.length) found = found.filter((s) => p.amenities!.every((a) => s.amenities.includes(a)));
       const wanted = p.rooms ?? 1;
       found = found.filter((s) => s.rooms.some((r) => r.capacity * wanted >= p.guests && r.rooms_left >= wanted) || !s.available);
 
       // Counts behind each filter describe what the words found; price bounds cover the hotels that have a room.
-      const facets = { types: {} as Record<string, number>, amenities: {} as Record<string, number> };
+      const facets = { types: {} as Record<string, number>, amenities: {} as Record<string, number>, areas: {} as Record<string, number>, center: {} as Record<string, number> };
+      for (const km of CENTRE_STEPS) facets.center[km] = found.filter((s) => fromCentreM(s) <= km * 1000).length;
       for (const s of found) {
         facets.types[s.type] = (facets.types[s.type] ?? 0) + 1;
+        facets.areas[s.area] = (facets.areas[s.area] ?? 0) + 1;
         for (const a of s.amenities) facets.amenities[a] = (facets.amenities[a] ?? 0) + 1;
       }
       const prices = found.filter((s) => s.available).map((s) => s.from_price_santim);
 
-      if (p.types?.length) found = found.filter((s) => p.types!.includes(s.type));
+      if (p.types?.length) found = found.filter((s) => (p.types as readonly string[]).includes(s.type));
       if (p.amenities?.length) found = found.filter((s) => p.amenities!.every((a) => s.amenities.includes(a)));
+      if (p.areas?.length) found = found.filter((s) => p.areas!.some((a) => a.toLowerCase() === s.area.toLowerCase()));
+      if (p.max_center_km) found = found.filter((s) => fromCentreM(s) <= p.max_center_km! * 1000);
       if (p.min_rating) found = found.filter((s) => s.rating != null && s.rating >= p.min_rating!);
       if (p.min_price) found = found.filter((s) => s.from_price_santim >= p.min_price!);
       if (p.max_price) found = found.filter((s) => s.from_price_santim <= p.max_price!);

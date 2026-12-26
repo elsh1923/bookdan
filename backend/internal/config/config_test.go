@@ -11,7 +11,7 @@ func safeProduction() Config {
 		Env: "production", DatabaseURL: "postgres://x", PublicURL: "https://api.example.com",
 		JWTSecret: "0123456789abcdef0123456789abcdef", IDKey: "k", VoucherSeedB64: "s", PaymentWebhookSecret: "w",
 		OTPProvider: "africastalking", ATUsername: "bookdan", ATAPIKey: "atsk_live", PaymentProvider: "telebirr", PushProvider: "fcm", FCMServiceAccountB64: "key",
-		EmailProvider: "smtp", SMTPUser: "u@x.com", SMTPPassword: "p", EmailFrom: "BookDan <u@x.com>",
+		EmailProvider: "smtp", SMTPUser: "u@x.com", SMTPPassword: "p", EmailFrom: "BOOKADDIS <u@x.com>",
 	}
 }
 

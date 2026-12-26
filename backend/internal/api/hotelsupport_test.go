@@ -138,7 +138,7 @@ func TestAHotelsSupportMessagesAreSignedAsTheHotelAndTheHotelNamedMustBeTheirs(t
 		return out
 	}
 
-	// 1. A question about Bole: filed under Bole, signed "hotel:Bole Garden Guesthouse", and not as BookDan's staff.
+	// 1. A question about Bole: filed under Bole, signed "hotel:Bole Garden Guesthouse", and not as BOOKADDIS's staff.
 	b := owner.do("POST", "/partner/support/tickets", map[string]any{"kind": "question", "subject": "About the Bole rooms", "message": "How do I close a room?", "property_id": strings.ToUpper(bole)})
 	if b.status != 200 {
 		t.Fatalf("a question about Bole (the id in capitals): %d %s", b.status, b.raw)

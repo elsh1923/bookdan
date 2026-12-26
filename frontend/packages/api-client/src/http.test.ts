@@ -2,7 +2,7 @@
 // Run with: npm test (from frontend/).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createHttpPartnerApi } from './http.ts';
+import { createHttpApi, createHttpPartnerApi } from './http.ts';
 import { ApiError } from './types.ts';
 
 type Call = { url: string; method: string };
@@ -27,8 +27,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 test('a statement CSV is asked for with the month, the hotel and the csv format, and arrives as text', async () => {
   const calls: Call[] = [];
-  const api = client(() => text('BookDan statement,Bole,2026-10\r\n'), calls);
-  assert.equal(await api.getStatementCsv('2026-10', 'a0000000-0000-0000-0000-000000000002'), 'BookDan statement,Bole,2026-10\r\n');
+  const api = client(() => text('BOOKADDIS statement,Bole,2026-10\r\n'), calls);
+  assert.equal(await api.getStatementCsv('2026-10', 'a0000000-0000-0000-0000-000000000002'), 'BOOKADDIS statement,Bole,2026-10\r\n');
   assert.equal(calls.length, 1);
   const url = new URL(calls[0].url);
   assert.equal(url.origin + url.pathname, 'https://api.example.test/v1/partner/statements');
@@ -55,4 +55,22 @@ test('signing out the other devices posts to the hotel route and returns how man
   assert.deepEqual(await api.logoutOtherDevices(), { revoked: 3 });
   assert.equal(calls[0].method, 'POST');
   assert.equal(new URL(calls[0].url).pathname, '/v1/partner/sessions/revoke-others');
+});
+
+test('search sends one area= for each neighbourhood, so a comma inside one stays whole, and the distance from the centre', async () => {
+  const calls: Call[] = [];
+  const api = createHttpApi({
+    baseUrl: 'https://api.example.test/', app: 'guest', deviceId: 'device-12345678', platform: 'web',
+    fetchImpl: (async (url: string) => {
+      calls.push({ url, method: 'GET' });
+      return json({ items: [], next_cursor: null, server_time: '2026-12-26T00:00:00Z' });
+    }) as unknown as typeof fetch,
+  });
+  const r = await api.search({ check_in: '2027-01-15', check_out: '2027-01-16', guests: 1, areas: ['Bole', 'Kebele 11, near the lake'], max_center_km: 3 });
+  const q = new URL(calls[0]!.url).searchParams;
+  assert.deepEqual(q.getAll('area'), ['Bole', 'Kebele 11, near the lake']);
+  assert.equal(q.get('max_center_km'), '3');
+  // A server from before these filters sends no counts for them: the app then offers nothing to tick.
+  assert.deepEqual(r.facets.areas, {});
+  assert.deepEqual(r.facets.center, {});
 });

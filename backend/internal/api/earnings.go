@@ -15,13 +15,13 @@ import (
 
 // What a hotel earns, from the ledger.
 //
-// For each online-paid booking the ledger holds the hotel's share (property_payable), BookDan's commission and the VAT on it.
+// For each online-paid booking the ledger holds the hotel's share (property_payable), BOOKADDIS's commission and the VAT on it.
 // A cancelled booking reverses all of it, so its share is zero. A hotel's money is in one of three states:
 //   - upcoming: a confirmed stay that has not happened yet (the guest can still cancel, so it is not payable);
 //   - ready:    the guest has checked in, or the stay is over, or the guest cancelled too late for a refund (the hotel keeps its share): payable;
 //   - held:     the hotel cannot host the guest (waiting for a new hotel) or the guest opened a dispute: not payable until it is settled;
 //   - paid:     already transferred to the hotel (hotel_payouts).
-// What BookDan owes the hotel today is ready minus paid. A stay paid at the hotel adds only the commission the hotel owes BookDan
+// What BOOKADDIS owes the hotel today is ready minus paid. A stay paid at the hotel adds only the commission the hotel owes BOOKADDIS
 // (a negative share) once the guest has stayed.
 
 // bookingMoneySQL is one row per booking that has money in the ledger. $1 limits it to hotels (NULL = all).
@@ -51,8 +51,8 @@ type balance struct {
 	Held     int64 `json:"held_santim"`
 	Paid     int64 `json:"paid_santim"`
 	ToPay    int64 `json:"to_pay_santim"`
-	// Received is what the hotel paid BookDan back (commission on pay-at-hotel stays). Owes is what the hotel still owes BookDan when its pay-at-hotel
-	// commission is more than BookDan owes it (ToPay is then 0).
+	// Received is what the hotel paid BOOKADDIS back (commission on pay-at-hotel stays). Owes is what the hotel still owes BOOKADDIS when its pay-at-hotel
+	// commission is more than BOOKADDIS owes it (ToPay is then 0).
 	Received int64   `json:"received_santim"`
 	Owes     int64   `json:"owes_santim"`
 	LastPaid *string `json:"last_paid_at"`
@@ -88,7 +88,7 @@ func (s *Server) balances(ctx context.Context, q interface {
 		if err := rows.Scan(&b.PropertyID, &b.Name, &b.Ready, &b.Upcoming, &b.Held, &b.Paid, &b.Received, &last); err != nil {
 			return nil, err
 		}
-		// What BookDan owes the hotel, after the commission on pay-at-hotel stays and what the hotel has paid back.
+		// What BOOKADDIS owes the hotel, after the commission on pay-at-hotel stays and what the hotel has paid back.
 		switch net := b.Ready - b.Paid + b.Received; {
 		case net >= 0:
 			b.ToPay = net
@@ -111,7 +111,7 @@ type earningLine struct {
 	CheckIn   string `json:"check_in"`
 	CheckOut  string `json:"check_out"`
 	Status    string `json:"status"`
-	// Gross is the booking's full price (what the guest paid plus any coupon); Discount is the part of it BookDan paid with a coupon.
+	// Gross is the booking's full price (what the guest paid plus any coupon); Discount is the part of it BOOKADDIS paid with a coupon.
 	Gross      int64 `json:"gross_santim"`
 	Discount   int64 `json:"discount_santim"`
 	Commission int64 `json:"commission_santim"`
@@ -166,7 +166,7 @@ func (s *Server) payoutsPage(ctx context.Context, propertyID string, limit, offs
 	return out, more, nil
 }
 
-// receiptLine is money the hotel paid back to BookDan (the fee on its pay-at-hotel stays), as the hotel sees it: no internal note.
+// receiptLine is money the hotel paid back to BOOKADDIS (the fee on its pay-at-hotel stays), as the hotel sees it: no internal note.
 type receiptLine struct {
 	ID         string `json:"id"`
 	Amount     int64  `json:"amount_santim"`
@@ -207,7 +207,7 @@ func (s *Server) receiptsRecent(ctx context.Context, propertyID string, limit in
 const (
 	defaultEarningItems, maxEarningItems     = 60, 200
 	defaultEarningPayouts, maxEarningPayouts = 20, 100
-	// defaultEarningReceipts: how many of the hotel's payments back to BookDan the Earnings page lists.
+	// defaultEarningReceipts: how many of the hotel's payments back to BOOKADDIS the Earnings page lists.
 	defaultEarningReceipts = 20
 )
 
@@ -257,7 +257,7 @@ func (s *Server) partnerEarnings(w http.ResponseWriter, r *http.Request) error {
 		// ItemsHasMore and PayoutsHasMore: older bookings or payouts exist beyond this page.
 		ItemsHasMore   bool `json:"items_has_more"`
 		PayoutsHasMore bool `json:"payouts_has_more"`
-		// Receipts are the latest payments the hotel sent back to BookDan (the full list is in the monthly statements).
+		// Receipts are the latest payments the hotel sent back to BOOKADDIS (the full list is in the monthly statements).
 		Receipts        []receiptLine `json:"receipts"`
 		ReceiptsHasMore bool          `json:"receipts_has_more"`
 	}
@@ -464,12 +464,12 @@ func (s *Server) mailPayout(ctx context.Context, propertyID, hotel string, amoun
 		return
 	}
 	defer rows.Close()
-	text := "BookDan has paid " + formatETB(amount) + " to " + hotel + ".\n\nTransfer reference: " + reference + "\n\nYou can see every booking behind your earnings in the BookDan Partner app, under Earnings.\n\nBookDan\n"
-	body := para("BookDan has paid "+formatETB(amount)+" to "+hotel+".") + para("Transfer reference: "+reference) + para("You can see every booking behind your earnings in the BookDan Partner app, under Earnings.")
+	text := "BOOKADDIS has paid " + formatETB(amount) + " to " + hotel + ".\n\nTransfer reference: " + reference + "\n\nYou can see every booking behind your earnings in the BOOKADDIS Partner app, under Earnings.\n\nBOOKADDIS\n"
+	body := para("BOOKADDIS has paid "+formatETB(amount)+" to "+hotel+".") + para("Transfer reference: "+reference) + para("You can see every booking behind your earnings in the BOOKADDIS Partner app, under Earnings.")
 	for rows.Next() {
 		var to string
 		if rows.Scan(&to) == nil && to != "" {
-			s.sendMail(ctx, to, emailContent{"BookDan paid " + formatETB(amount) + " to " + hotel, text, frame("A payout was sent", body)})
+			s.sendMail(ctx, to, emailContent{"BOOKADDIS paid " + formatETB(amount) + " to " + hotel, text, frame("A payout was sent", body)})
 		}
 	}
 }

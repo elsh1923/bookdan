@@ -74,7 +74,7 @@ var checkinRefusals = map[string]string{
 	"ended":     "This stay is over: it can no longer be checked in.",
 	"cancelled": "This booking was cancelled or declined.",
 	"waiting":   "The hotel has not accepted this booking yet. Accept it first.",
-	"disputed":  "The guest has opened a dispute about this booking. BookDan support is looking into it: do not check the guest in until it is settled.",
+	"disputed":  "The guest has opened a dispute about this booking. BOOKADDIS support is looking into it: do not check the guest in until it is settled.",
 	"not_ready": "This booking cannot be checked in.",
 }
 
@@ -147,7 +147,7 @@ func (s *Server) partnerCheckinLookup(w http.ResponseWriter, r *http.Request) er
 			return fail(http.StatusConflict, codeVoucherExpired, "This voucher has expired.")
 		}
 		if err != nil {
-			return fail(http.StatusBadRequest, codeInvalidVoucher, "This is not a BookDan voucher, or it was changed.")
+			return fail(http.StatusBadRequest, codeInvalidVoucher, "This is not a BOOKADDIS voucher, or it was changed.")
 		}
 		mine := false
 		for _, pid := range propIDs {

@@ -1,4 +1,4 @@
-// BookDan admin page. Plain JavaScript, no libraries. Every piece of text from the server is put on the page with textContent,
+// BOOKADDIS admin page. Plain JavaScript, no libraries. Every piece of text from the server is put on the page with textContent,
 // never as HTML, so a hotel name can never run code.
 (function () {
   'use strict';
@@ -6,6 +6,8 @@
   var API = '/v1';
   var AMENITIES = [['generator', 'Generator'], ['hot_water', 'Hot water'], ['wifi', 'Wi-Fi'], ['parking', 'Parking'], ['pay_at_hotel', 'Pay at hotel'], ['ac', 'Air conditioning'], ['pool', 'Swimming pool'], ['restaurant', 'Restaurant'], ['gym', 'Gym'], ['spa', 'Spa'], ['airport_shuttle', 'Airport shuttle'], ['laundry', 'Laundry'], ['front_desk_24h', '24-hour front desk'], ['water_tank', '24-hour water']];
   var TYPES = [['hotel', 'Hotel'], ['guesthouse', 'Guesthouse'], ['lodge', 'Lodge'], ['resort', 'Resort']];
+  // Offered in the area field, so hotels in one neighbourhood are spelled alike (the server's areaAliases).
+  var AREAS = ['Bole', 'Piassa', 'Kazanchis', 'Sarbet', 'Megenagna', 'Arat Kilo', 'Merkato', 'CMC', 'Gerji'];
   var STATUSES = [['draft', 'Draft (not shown to guests)'], ['active', 'Published'], ['hidden', 'Hidden']];
 
   var state = { token: null, role: null, contact: '', adminRole: '', can: {}, mfa: false, hasAccount: false, mustChange: false, mustSetupMfa: false, recoveryLeft: 0, config: { password: false, owners: false } };
@@ -151,7 +153,7 @@
     var box = h('div', { class: 'card login' });
     function paint(note) {
       clear(box);
-      add(box, h('h1', {}, 'BookDan Admin'));
+      add(box, h('h1', {}, 'BOOKADDIS Admin'));
       add(box, h('p', { class: 'soft' }, 'Manage hotels, rooms, prices and photos.'));
       if (banner) add(box, msg('warn', banner));
       if (state.config.password && state.config.owners) {
@@ -267,7 +269,7 @@
     });
     var roleName = state.role === 'admin' ? { super: 'Super admin', support: 'Support', finance: 'Finance' }[state.adminRole] || 'Platform admin' : 'Hotel owner';
     return h('div', { class: 'layout' },
-      h('aside', {}, h('div', { class: 'brand' }, h('b', {}, 'BookDan', h('span', {}, 'Admin'))), nav,
+      h('aside', {}, h('div', { class: 'brand' }, h('b', {}, 'BOOKADDIS', h('span', {}, 'Admin'))), nav,
         h('div', { class: 'who' }, h('div', { class: 'soft' }, state.contact), h('div', {}, h('span', { class: 'chip' }, roleName)), h('button', { class: 'ghost', onclick: signOut }, 'Sign out'))),
       h('main', {}, recoveryNotice(), content));
   }
@@ -326,7 +328,7 @@
       add(holder, summary, list);
     }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
     return shell(h('div', {},
-      h('div', { class: 'pagehead' }, h('div', {}, h('h1', {}, 'Hotels'), h('p', {}, state.role === 'admin' ? 'Every hotel on BookDan. Open one to manage its rooms, prices, photos and team.' : 'Your hotels.')),
+      h('div', { class: 'pagehead' }, h('div', {}, h('h1', {}, 'Hotels'), h('p', {}, state.role === 'admin' ? 'Every hotel on BOOKADDIS. Open one to manage its rooms, prices, photos and team.' : 'Your hotels.')),
         can('hotels_write') ? h('button', { onclick: function () { go('#/new'); } }, '+ Add a hotel') : null),
       toolbar, holder));
   }
@@ -427,7 +429,7 @@
       name: h('input', { value: hotel.name, maxlength: '120', placeholder: 'For example: Lake View Lodge' }),
       type: select(TYPES, hotel.type),
       city: h('input', { value: hotel.city, placeholder: 'For example: Bahir Dar' }),
-      area: h('input', { value: hotel.area, placeholder: 'For example: Kebele 11, near the lake' }),
+      area: h('input', { value: hotel.area, list: 'area-names', placeholder: 'For example: Bole' }),
       address: h('input', { value: hotel.address, placeholder: 'For example: Papyrus Road, Bahir Dar' }),
       phone: h('input', { value: hotel.phone, placeholder: '+251 11 123 4567' }),
       lat: h('input', { value: hotel.lat === '' ? '' : String(hotel.lat), inputmode: 'decimal', placeholder: '9.0108' }),
@@ -471,6 +473,7 @@
     } },
       h('div', { class: 'grid' },
         field('Name', f.name), field('Type', f.type), field('City', f.city), field('Area or neighbourhood', f.area),
+        h('datalist', { id: 'area-names' }, AREAS.map(function (a) { return h('option', { value: a }); })),
         field('Street address', f.address), field('Phone for guests', f.phone),
         field('Check-in from', f.checkIn, 'Shown to guests on the hotel page and in their booking (Addis Ababa time).'), field('Check-out until', f.checkOut)),
       field('Location on the map', locationPicker(f.lat, f.lng), 'Guests see this pin on the hotel page and in the map view.'),
@@ -481,7 +484,7 @@
       field('House rules', f.rules, 'Type each rule on its own line. Guests see these before they book.'),
       h('div', { class: 'field' }, h('label', {}, 'Features'), h('div', { class: 'checks' }, amen.map(function (a) { return h('label', { class: 'check' }, a.box, a.label); }))),
       h('div', { class: 'field' }, h('label', { class: 'check' }, f.pay, 'Guests may choose to pay at the hotel (also shows the "Pay at hotel" label to guests)')),
-      state.role === 'admin' ? h('div', { class: 'field' }, h('label', { class: 'check' }, f.verified, 'Verified by BookDan (shows a "Verified" badge)')) : null,
+      state.role === 'admin' ? h('div', { class: 'field' }, h('label', { class: 'check' }, f.verified, 'Verified by BOOKADDIS (shows a "Verified" badge)')) : null,
       isNew ? null : field('Status', f.status, 'To publish a hotel it needs at least one room with a price, and (set by a platform admin) its business and payout details.'),
       h('div', { class: 'field' }, btn), out);
     return form;
@@ -590,7 +593,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     return wrap;
   }
 
-  var API_BASE = '/admin'; // where this page manages hotels: /admin for BookDan staff, /partner for hotel owners
+  var API_BASE = '/admin'; // where this page manages hotels: /admin for BOOKADDIS staff, /partner for hotel owners
   // ---- calendar pricing: the base price never expires; a weekend price, named seasons and single-date prices sit on top of it.
   // Each night takes the first of: the price for that date, a season, the weekend price, the base price.
   var WEEKDAYS = [[1, 'Mon', 'Monday'], [2, 'Tue', 'Tuesday'], [3, 'Wed', 'Wednesday'], [4, 'Thu', 'Thursday'], [5, 'Fri', 'Friday'], [6, 'Sat', 'Saturday'], [0, 'Sun', 'Sunday']];
@@ -821,7 +824,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     var wrap = h('div', {});
     add(wrap, h('p', { class: 'soft' }, isAdmin
       ? 'Owners manage this hotel here and answer booking requests in the hotel app. Receptionists only answer requests in the hotel app. Everyone gets an invitation email and signs in to the hotel app with the email you enter here.'
-      : 'Add your receptionists here: they answer booking requests in the hotel app. They get an invitation email and sign in with that email. Owners are added by BookDan.'));
+      : 'Add your receptionists here: they answer booking requests in the hotel app. They get an invitation email and sign in with that email. Owners are added by BOOKADDIS.'));
     if (hotel.staff.length) {
       var table = h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Person'), h('th', {}, 'Role'), h('th', {}, 'Status'), h('th', {}))));
       var body = h('tbody', {});
@@ -905,7 +908,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     var shown = h('div', {});
     var btn = h('button', { type: 'submit' }, 'Save business details');
     var wrap = h('div', {});
-    add(wrap, h('p', { class: 'soft' }, 'Who the business is and where BookDan pays it. Required before the hotel can be published. The payout account number is stored encrypted; only its last four digits are shown here.'));
+    add(wrap, h('p', { class: 'soft' }, 'Who the business is and where BOOKADDIS pays it. Required before the hotel can be published. The payout account number is stored encrypted; only its last four digits are shown here.'));
     add(wrap, h('form', { onsubmit: function (e) {
       e.preventDefault(); btn.disabled = true; clear(out);
       call('PUT', '/admin/hotels/' + hotel.id + '/business', {
@@ -915,7 +918,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     } },
       h('div', { class: 'grid' }, field('Legal name of the business', f.legal), field('Trade licence number', f.license), field('Tax number (TIN), optional', f.tin),
         field('Contact person', f.cname), field('Contact phone', f.cphone), field('Contact email', f.cmail)),
-      h('h3', { style: 'margin-top:20px' }, 'Where BookDan pays this hotel'),
+      h('h3', { style: 'margin-top:20px' }, 'Where BOOKADDIS pays this hotel'),
       h('div', { class: 'grid' }, field('Method', f.method), field('Name on the account', f.aname), field('Account or phone number', f.anumber)),
       hotel.business ? h('div', { class: 'field' }, h('button', { type: 'button', class: 'secondary', onclick: function () {
         if (!confirm('Show the full account number? This is recorded in the audit log.')) return;
@@ -1001,14 +1004,14 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     var holder = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
     var items = [], filter = 'all';
     var owed = function (x) { return x.to_pay_santim > 0; }, owing = function (x) { return x.owes_santim > 0; };
-    var bar = pills([['all', 'All', function () { return items.length; }], ['owed', 'BookDan owes the hotel', function () { return items.filter(owed).length; }], ['owing', 'The hotel owes BookDan', function () { return items.filter(owing).length; }]],
+    var bar = pills([['all', 'All', function () { return items.length; }], ['owed', 'BOOKADDIS owes the hotel', function () { return items.filter(owed).length; }], ['owing', 'The hotel owes BOOKADDIS', function () { return items.filter(owing).length; }]],
       function () { return filter; }, function (v) { filter = v; paint(); }, 'Show hotels where');
     var toolbar = h('div', { class: 'toolbar' }, bar.el);
     var list = h('div', {}), reloadFn = null;
     function paint() {
       clear(list);
       var shown = items.filter(function (x) { return filter === 'all' || (filter === 'owed' ? owed(x) : owing(x)); });
-      if (!shown.length) add(list, h('div', { class: 'card' }, h('p', {}, filter === 'owed' ? 'BookDan owes no hotel anything today.' : 'No hotel owes BookDan anything today.')));
+      if (!shown.length) add(list, h('div', { class: 'card' }, h('p', {}, filter === 'owed' ? 'BOOKADDIS owes no hotel anything today.' : 'No hotel owes BOOKADDIS anything today.')));
       shown.forEach(function (x) { add(list, payoutCard(x, reloadFn)); });
     }
     function load() {
@@ -1016,7 +1019,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         clear(holder);
         items = res.hotels; reloadFn = load;
         if (!res.hotels.length) { add(holder, h('div', { class: 'card' }, h('p', {}, 'No hotel has earned anything yet. Money appears here once a hotel accepts a booking that was paid online.'))); return; }
-        add(holder, h('p', { class: 'soft' }, 'To pay is what BookDan owes a hotel today: bookings where the guest has checked in or the stay is over, minus what was already paid. Money for stays still to come is not payable yet, because the guest can still cancel. Make the transfer yourself (bank or Telebirr), then record it here with its reference.'));
+        add(holder, h('p', { class: 'soft' }, 'To pay is what BOOKADDIS owes a hotel today: bookings where the guest has checked in or the stay is over, minus what was already paid. Money for stays still to come is not payable yet, because the guest can still cancel. Make the transfer yourself (bank or Telebirr), then record it here with its reference.'));
         bar.draw(); paint();
         add(holder, toolbar, list);
       }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
@@ -1033,7 +1036,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       return res.blob();
     }).then(function (blob) {
       var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'bookdan-statement-' + month + '.csv';
+      a.href = URL.createObjectURL(blob); a.download = 'bookaddis-statement-' + month + '.csv';
       document.body.appendChild(a); a.click(); a.remove();
     }).catch(function (err) { add(out, msg('err', err.message)); });
   }
@@ -1045,8 +1048,8 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     var out = h('div', {});
     var btn = h('button', { type: 'submit' }, 'Record payment received');
     return h('div', { class: 'card', style: 'background:var(--soft,#fff7e6)' },
-      h('h3', {}, 'This hotel owes BookDan ' + etb(x.owes_santim)),
-      h('p', { class: 'soft' }, 'The commission on its pay-at-hotel stays is more than BookDan owes it. When the hotel has paid, record the transfer here: it lowers what it owes.'),
+      h('h3', {}, 'This hotel owes BOOKADDIS ' + etb(x.owes_santim)),
+      h('p', { class: 'soft' }, 'The commission on its pay-at-hotel stays is more than BOOKADDIS owes it. When the hotel has paid, record the transfer here: it lowers what it owes.'),
       h('form', { onsubmit: function (e) {
         e.preventDefault(); clear(out);
         var santim = Math.round(parseFloat(String(amount.value).replace(/,/g, '')) * 100);
@@ -1127,7 +1130,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     function load() {
       call('GET', '/admin/loyalty').then(function (res) {
         clear(holder);
-        add(holder, h('p', { class: 'soft' }, 'A guest moves up when they have finished stays at this many different hotels. The discount comes off the room price at checkout when they pay online and use no coupon. BookDan pays it, and the hotel keeps its full share.'));
+        add(holder, h('p', { class: 'soft' }, 'A guest moves up when they have finished stays at this many different hotels. The discount comes off the room price at checkout when they pay online and use no coupon. BOOKADDIS pays it, and the hotel keeps its full share.'));
         var out = h('div', {});
         var rows = res.tiers.map(function (t) {
           return { name: h('input', { value: t.name, disabled: !canEdit }), min: h('input', { value: String(t.min_hotels), inputmode: 'numeric', style: 'width:110px', disabled: !canEdit }), pct: h('input', { value: String(t.discount_bps / 100), inputmode: 'decimal', style: 'width:110px', disabled: !canEdit }) };
@@ -1169,7 +1172,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
           } }, c.active ? 'Switch off' : 'Switch on');
           if (!edit) btn = null;
           add(holder, h('div', { class: 'card' }, h('div', { class: 'row between' },
-            h('div', {}, h('h3', {}, c.code), h('div', { class: 'soft' }, couponRule(c)), h('div', { class: 'muted' }, 'Used ' + c.uses + ' time' + (c.uses === 1 ? '' : 's') + ' · BookDan paid ' + birr(c.discounted_santim) + ' ETB in discounts')),
+            h('div', {}, h('h3', {}, c.code), h('div', { class: 'soft' }, couponRule(c)), h('div', { class: 'muted' }, 'Used ' + c.uses + ' time' + (c.uses === 1 ? '' : 's') + ' · BOOKADDIS paid ' + birr(c.discounted_santim) + ' ETB in discounts')),
             h('div', {}, h('span', { class: 'chip ' + (c.active ? 'active' : 'hidden') }, c.active ? 'On' : 'Off'), ' ', btn))));
         });
       }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
@@ -1210,7 +1213,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       h('div', { class: 'field' }, h('label', { class: 'check' }, f.first, 'First booking only')),
       h('div', { class: 'field' }, btn), out);
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Coupons'),
-      h('p', { class: 'soft' }, 'The discount comes off the room price before VAT. BookDan pays for it: the hotel still receives its full share. Coupons work with online payment only.'),
+      h('p', { class: 'soft' }, 'The discount comes off the room price before VAT. BOOKADDIS pays for it: the hotel still receives its full share. Coupons work with online payment only.'),
       holder, edit ? h('div', { class: 'card' }, h('h3', {}, 'Create a coupon'), form) : h('p', { class: 'muted' }, 'Only a super admin can create or switch off coupons.')));
   }
 
@@ -1248,7 +1251,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     }
     load();
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Payment issues'),
-      h('p', { class: 'soft' }, 'A guest paid, but the amount or currency is not what BookDan asked for. The booking is NOT confirmed. Decide with the guest whether to refund or ask for the difference, then write what you decided.'),
+      h('p', { class: 'soft' }, 'A guest paid, but the amount or currency is not what BOOKADDIS asked for. The booking is NOT confirmed. Decide with the guest whether to refund or ask for the difference, then write what you decided.'),
       holder));
   }
 
@@ -1260,8 +1263,8 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     NO_SHOW: 'No-show', DISPUTED: 'Disputed', NEEDS_RELOCATION: 'Needs a new hotel', EXPIRED: 'Expired', DECLINED_REFUNDED: 'Declined by the hotel', CANCELLED_REFUNDED: 'Cancelled' };
   var reasonLabel = { not_as_described: 'The stay was not as described', refused_entry: 'The hotel refused a room', charged_wrong: 'Charged the wrong amount',
     no_show_wrong: 'Marked as a no-show but came', other: 'Something else' };
-  var outcomeLabel = { rejected: 'Not upheld', refunded_hotel_pays: 'Refunded in full, the hotel pays', refunded_platform_pays: 'Refunded in full, BookDan pays',
-    refunded_partial_hotel_pays: 'Refunded in part, the hotel pays', refunded_partial_platform_pays: 'Refunded in part, BookDan pays', withdrawn: 'Withdrawn by the guest',
+  var outcomeLabel = { rejected: 'Not upheld', refunded_hotel_pays: 'Refunded in full, the hotel pays', refunded_platform_pays: 'Refunded in full, BOOKADDIS pays',
+    refunded_partial_hotel_pays: 'Refunded in part, the hotel pays', refunded_partial_platform_pays: 'Refunded in part, BOOKADDIS pays', withdrawn: 'Withdrawn by the guest',
     relocation_restored: 'Restored: the hotel can host after all', relocation_refunded: 'Refunded in full, the hotel pays' };
   function day(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   // What the Support list can show; the counts on Analytics link to the matching choice (#/support?show=dispute).
@@ -1335,7 +1338,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
           add(holder, h('div', { class: 'card' }, h('div', { class: 'field' }, h('label', {}, 'Your answer'), box), send, close ? ' ' : null, close, out));
           var partialOK = ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW'].indexOf(t.booking ? t.booking.status : '') >= 0;
           if (t.kind !== 'dispute' && t.booking && partialOK && t.booking.left_santim > 0) {
-            var gPayer = h('select', {}, h('option', { value: 'platform' }, 'BookDan pays (the hotel keeps its share)'), h('option', { value: 'hotel' }, 'The hotel pays its share of it'));
+            var gPayer = h('select', {}, h('option', { value: 'platform' }, 'BOOKADDIS pays (the hotel keeps its share)'), h('option', { value: 'hotel' }, 'The hotel pays its share of it'));
             var gAmount = h('input', { type: 'number', step: '0.01', min: '0.01', placeholder: 'Amount in birr' });
             var gWhy = h('textarea', { rows: '2', maxlength: '1000', placeholder: 'The reason. The guest reads it.' });
             var gOut = h('div', {});
@@ -1360,7 +1363,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
               call('POST', '/admin/support/tickets/' + id + '/relocation', { outcome: rOutcome.value, note: rWhy.value }).then(saved('Saved.', load), function (err) { rBtn.disabled = false; add(rOut, msg('err', err.message)); });
             } }, 'Settle the relocation');
             add(holder, h('div', { class: 'card' }, h('h3', {}, 'Settle the relocation'),
-              h('p', { class: 'soft' }, 'The hotel told BookDan it cannot host this guest. Find the guest another place and tell them in the answer box above, then settle it here. The guest can also cancel for a full refund at any time.'),
+              h('p', { class: 'soft' }, 'The hotel told BOOKADDIS it cannot host this guest. Find the guest another place and tell them in the answer box above, then settle it here. The guest can also cancel for a full refund at any time.'),
               h('div', { class: 'field' }, h('label', {}, 'Outcome'), rOutcome), h('div', { class: 'field' }, h('label', {}, 'Reason'), rWhy), rBtn, rOut));
           }
           if (t.kind === 'dispute') {
@@ -1368,9 +1371,9 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
             var outcome = h('select', {},
               h('option', { value: 'rejected' }, 'Reject: nothing changes, the booking goes back to what it was'),
               paid ? h('option', { value: 'refunded_hotel_pays' }, 'Refund in full: the hotel pays (its share and our commission are reversed)') : null,
-              paid ? h('option', { value: 'refunded_platform_pays' }, 'Refund in full: BookDan pays (the hotel keeps its share)') : null,
+              paid ? h('option', { value: 'refunded_platform_pays' }, 'Refund in full: BOOKADDIS pays (the hotel keeps its share)') : null,
               paid ? h('option', { value: 'refunded_partial_hotel_pays' }, 'Refund part: the hotel pays its share of it, the booking stands') : null,
-              paid ? h('option', { value: 'refunded_partial_platform_pays' }, 'Refund part: BookDan pays, the booking stands') : null);
+              paid ? h('option', { value: 'refunded_partial_platform_pays' }, 'Refund part: BOOKADDIS pays, the booking stands') : null);
             var amountBox = h('input', { type: 'number', step: '0.01', min: '0.01', placeholder: 'Amount in birr (for a part refund)' });
             var why = h('textarea', { rows: '3', maxlength: '1000', placeholder: 'The reason for your decision. The guest reads it.' });
             var dout = h('div', {});
@@ -1392,7 +1395,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/support'); } }, '← All requests'), holder));
   }
 
-  // ---- hotel changes (super admin): what hotels' owners changed through the hotel portal, and what BookDan staff changed
+  // ---- hotel changes (super admin): what hotels' owners changed through the hotel portal, and what BOOKADDIS staff changed
   function activityView() {
     var holder = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
     var only = h('input', { type: 'checkbox', checked: true });
@@ -1410,7 +1413,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
           if (a.action === 'admin_hotel_updated' && d.changed) extra.push(d.changed.length ? 'changed: ' + d.changed.join(', ') : 'nothing changed');
           else if (d.status && a.action === 'admin_hotel_updated') extra.push('status ' + d.status);
           add(body, h('tr', {}, h('td', {}, new Date(a.at).toLocaleString()), h('td', {}, a.hotel ? h('a', { href: '#/hotel/' + a.property_id }, a.hotel) : ''),
-            h('td', {}, a.who, ' ', h('span', { class: 'chip ' + (a.by_hotel ? 'draft' : 'active') }, a.by_hotel ? 'Hotel' : 'BookDan')), h('td', {}, a.description || a.action, extra.length ? ' (' + extra.join(', ') + ')' : '')));
+            h('td', {}, a.who, ' ', h('span', { class: 'chip ' + (a.by_hotel ? 'draft' : 'active') }, a.by_hotel ? 'Hotel' : 'BOOKADDIS')), h('td', {}, a.description || a.action, extra.length ? ' (' + extra.join(', ') + ')' : '')));
         });
         add(table, body);
         add(holder, h('div', { class: 'card' }, h('div', { style: 'overflow-x:auto' }, table)));
@@ -1477,7 +1480,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     }
     load();
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Exchange rates'),
-      h('p', { class: 'soft' }, 'Guests can choose to see prices in about thirty currencies (dollars, euros, pounds, dirhams, riyals and more) next to the birr price. It is only a guide: BookDan always charges and refunds in birr. A rate you do not update for 30 days stops being shown, and the currency leaves the guests\' list.'),
+      h('p', { class: 'soft' }, 'Guests can choose to see prices in about thirty currencies (dollars, euros, pounds, dirhams, riyals and more) next to the birr price. It is only a guide: BOOKADDIS always charges and refunds in birr. A rate you do not update for 30 days stops being shown, and the currency leaves the guests\' list.'),
       holder));
   }
 
@@ -1505,7 +1508,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     days.onchange = load;
     load();
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Calls'),
-      h('p', { class: 'soft' }, 'A guest sees the hotel\'s number only once a booking is confirmed, and the app tells BookDan when they tap "Call the hotel". A hotel whose guests call it far more often than others may be arranging bookings outside BookDan. A tap is not proof of a call.'),
+      h('p', { class: 'soft' }, 'A guest sees the hotel\'s number only once a booking is confirmed, and the app tells BOOKADDIS when they tap "Call the hotel". A hotel whose guests call it far more often than others may be arranging bookings outside BOOKADDIS. A tap is not proof of a call.'),
       h('div', { class: 'field' }, days), holder));
   }
 
@@ -1544,7 +1547,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       if (forced === true) return;
       var mfaOut = h('div', {});
       var box = h('div', { class: 'card' }, h('h3', {}, 'Authenticator app (second step)'));
-      if (forced === 'mfa') add(box, h('div', { class: 'msg warn' }, 'BookDan requires the authenticator app for every admin. Set it up to continue.'));
+      if (forced === 'mfa') add(box, h('div', { class: 'msg warn' }, 'BOOKADDIS requires the authenticator app for every admin. Set it up to continue.'));
       add(box, h('p', { class: 'soft' }, state.mfa
         ? 'On. Signing in needs the 6-digit code from your authenticator app as well as the password.'
         : 'Off. Add an authenticator app (Google Authenticator, Microsoft Authenticator, Authy…) so a stolen password is not enough to get in.'));
@@ -1568,7 +1571,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
           call('POST', '/admin/me/mfa/setup').then(function (res) {
             var code2 = h('input', { type: 'text', inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code' });
             clear(mfaOut);
-            add(mfaOut, h('p', {}, 'In your authenticator app choose "Enter a setup key" and type this key (account: BookDan, type: time based):'),
+            add(mfaOut, h('p', {}, 'In your authenticator app choose "Enter a setup key" and type this key (account: BOOKADDIS, type: time based):'),
               h('p', {}, h('code', { style: 'font-size:16px;word-break:break-all' }, res.secret)),
               h('div', { class: 'field' }, h('label', {}, 'Then type the 6-digit code the app shows'), code2),
               h('button', { onclick: function () {
@@ -1640,7 +1643,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
       } }, 'Add admin'), out);
     load();
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Admins'),
-      h('p', { class: 'soft' }, 'Everyone who works at BookDan has their own sign-in. Super admins can do everything; Support answers guests and hotels, settles disputes and removes abusive reviews; Finance handles payouts, statements, payment issues and exchange rates. A disabled admin is signed out at once, and five wrong passwords lock an account for 15 minutes.'),
+      h('p', { class: 'soft' }, 'Everyone who works at BOOKADDIS has their own sign-in. Super admins can do everything; Support answers guests and hotels, settles disputes and removes abusive reviews; Finance handles payouts, statements, payment issues and exchange rates. A disabled admin is signed out at once, and five wrong passwords lock an account for 15 minutes.'),
       notice, create, holder));
   }
 
@@ -1672,7 +1675,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
           add(actions, h('button', { class: 'ghost', onclick: function (ev) { if (confirm('Sign ' + who + ' out of every phone and browser? They can sign in again.')) act(u.id + '/sign-out', undefined, ev.currentTarget); } }, 'Sign out everywhere'));
         }
       }
-      var roleName = { guest: 'Guest', owner: 'Hotel owner', receptionist: 'Receptionist', admin: 'BookDan admin' }[u.role] || u.role;
+      var roleName = { guest: 'Guest', owner: 'Hotel owner', receptionist: 'Receptionist', admin: 'BOOKADDIS admin' }[u.role] || u.role;
       return h('tr', {},
         h('td', {}, h('strong', {}, who), u.phone && u.email ? h('div', { class: 'muted', style: 'font-size:12px' }, u.phone) : null, u.name ? h('div', { class: 'muted', style: 'font-size:12px' }, u.name) : null),
         h('td', {}, roleName, u.hotels ? h('div', { class: 'muted', style: 'font-size:12px' }, u.hotels) : null),
@@ -1700,7 +1703,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     }
     var go_ = h('form', { class: 'row', onsubmit: function (e) { e.preventDefault(); search(); } }, h('div', { style: 'flex:1;min-width:220px' }, words), status, role, h('button', { type: 'submit' }, 'Search'));
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Users'),
-      h('p', { class: 'soft' }, 'A suspended person cannot sign in, and every phone they use is signed out at once. Their bookings and money records stay as they were. Other BookDan admins are managed on the Admins page.'),
+      h('p', { class: 'soft' }, 'A suspended person cannot sign in, and every phone they use is signed out at once. Their bookings and money records stay as they were. Other BOOKADDIS admins are managed on the Admins page.'),
       h('div', { class: 'card' }, go_), holder));
   }
 
@@ -1777,7 +1780,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
             attention.length ? h('p', { class: 'muted' }, (a.awaiting_hotel_now === 1 ? '1 booking waits' : a.awaiting_hotel_now + ' bookings wait') + ' for a hotel to answer.') : null),
           h('div', { style: 'display:flex;flex-wrap:wrap' },
             stat('Booking value (GMV)', etb(a.gmv_santim), 'confirmed by hotels'),
-            stat('BookDan commission', etb(a.commission_santim), '+ VAT ' + etb(a.commission_vat_santim)),
+            stat('BOOKADDIS commission', etb(a.commission_santim), '+ VAT ' + etb(a.commission_vat_santim)),
             stat('Refunded to guests', etb(a.refunded_santim)),
             stat('Average booking', etb(a.avg_booking_santim), a.avg_nights.toFixed(1) + ' nights')),
           h('div', { class: 'card' }, h('h3', {}, 'From price to stay'),
@@ -1795,7 +1798,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
               h('tr', {}, h('td', {}, 'Hotel did not answer in time'), h('td', {}, String(a.no_response))),
               h('tr', {}, h('td', {}, 'Cancelled by the guest'), h('td', {}, String(a.cancelled_by_guest))),
               h('tr', {}, h('td', {}, 'Cancelled by the hotel'), h('td', {}, String(a.cancelled_by_hotel))),
-              h('tr', {}, h('td', {}, 'Cancelled by BookDan'), h('td', {}, String(a.cancelled_by_admin))),
+              h('tr', {}, h('td', {}, 'Cancelled by BOOKADDIS'), h('td', {}, String(a.cancelled_by_admin))),
               h('tr', {}, h('td', {}, 'Guest did not come'), h('td', {}, String(a.no_shows)))))),
           h('div', { class: 'card' }, h('h3', {}, 'Booking value per day'), bars(a.daily, 'gmv_santim', etb),
             h('div', { class: 'row between muted' }, h('span', {}, a.from), h('span', {}, a.to))),
@@ -1811,7 +1814,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
         });
         add(table, body);
         add(holder, h('div', { class: 'card', style: 'overflow-x:auto' }, h('h3', {}, 'Hotels'), table,
-          h('p', { class: 'muted' }, 'A request is a booking that was paid and waited for the hotel in this period. Hotels that often do not answer, or that cancel confirmed bookings, cost BookDan guests.')));
+          h('p', { class: 'muted' }, 'A request is a booking that was paid and waited for the hotel in this period. Hotels that often do not answer, or that cancel confirmed bookings, cost BOOKADDIS guests.')));
       }, function (err) { clear(holder); add(holder, msg('err', err.message)); });
     }
     days.onchange = load;
@@ -1872,7 +1875,7 @@ var del = h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: func
     }
     load();
     return shell(h('div', {}, h('button', { class: 'ghost', onclick: function () { go('#/'); } }, '← All hotels'), h('h1', {}, 'Hotel applications'),
-      h('p', { class: 'soft' }, 'Approving creates a hidden draft hotel and emails the owner an invitation to the BookDan Partner app. The hotel goes public only when you have set its map pin, rooms, prices, photos and business details and published it.'), holder));
+      h('p', { class: 'soft' }, 'Approving creates a hidden draft hotel and emails the owner an invitation to the BOOKADDIS Partner app. The hotel goes public only when you have set its map pin, rooms, prices, photos and business details and published it.'), holder));
   }
 
   // ---- routing

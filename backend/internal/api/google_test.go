@@ -131,10 +131,10 @@ func TestGoogleSignInCreatesAGuestAndFindsItAgain(t *testing.T) {
 	if rf := c.do("POST", "/auth/refresh", map[string]string{"refresh_token": r.str("refresh_token")}); rf.status != 200 {
 		t.Fatalf("refresh: %d %s", rf.status, rf.raw)
 	}
-	// The same Google account later (even if its email changed at Google) opens the same BookDan account.
+	// The same Google account later (even if its email changed at Google) opens the same BOOKADDIS account.
 	again := googleSignIn(newClient(t, "guest"), googleToken(sub, uniqueEmail("renamed")))
 	if again.status != 200 || tokenSub(t, again.str("token")) != first {
-		t.Fatalf("same Google account, same BookDan account: %d %s", again.status, again.raw)
+		t.Fatalf("same Google account, same BOOKADDIS account: %d %s", again.status, again.raw)
 	}
 }
 

@@ -22,12 +22,12 @@ import (
 //
 // What the new dates cost decides what happens (the guest sees it first, with POST .../change-dates/quote, and confirms the new total):
 //   - same price:   the booking moves, nothing else changes;
-//   - cheaper:      the booking moves, is repriced, and the difference goes back to the guest as a partial refund the hotel bears (its share, BookDan's
+//   - cheaper:      the booking moves, is repriced, and the difference goes back to the guest as a partial refund the hotel bears (its share, BOOKADDIS's
 //     commission and the VAT shrink in proportion, as if the booking had been made at the new price);
 //   - dearer:       the guest pays the difference (a second payment, kind date_change). The new nights are held for 15 minutes; when the payment arrives
 //     the booking moves, is repriced, and the hotel's share and the commission on the extra money are booked. If the payment does not arrive in time the
 //     request ends and the booking stays as it was; money that arrives later is refunded. The request can be cancelled at any time before it is paid;
-//   - paid at the hotel, or a price that changes only the balance due at the hotel: the booking moves and is repriced, no money moves through BookDan.
+//   - paid at the hotel, or a price that changes only the balance due at the hotel: the booking moves and is repriced, no money moves through BOOKADDIS.
 //
 // The hotel is alerted and the guest is emailed once the booking has moved; the first dates stay in original_check_in/out and the change is in the audit log.
 
@@ -242,7 +242,7 @@ func (s *Server) planDateChange(ctx context.Context, tx pgx.Tx, m movingBooking,
 	case p.Base == m.Base && p.Service == m.Service && p.VAT == m.VAT && p.Total == m.Total && p.Deposit == m.Deposit:
 		plan.Kind = "same_price"
 	case m.Paid <= 0 || plan.Delta == 0:
-		plan.Kind = "reprice" // nothing is paid through BookDan, or the change only moves the balance due at the hotel
+		plan.Kind = "reprice" // nothing is paid through BOOKADDIS, or the change only moves the balance due at the hotel
 	case plan.Delta < 0:
 		plan.Kind = "refund"
 	default:
@@ -634,7 +634,7 @@ func (s *Server) settleDateChangePayment(ctx context.Context, tx pgx.Tx, payID, 
 	if err := repriceBooking(ctx, tx, bookingID, ci, co, ni, no, base, service, vat, total, deposit, balance); err != nil {
 		return false, err
 	}
-	// The hotel earns on the extra money like on any payment: its share, BookDan's commission and the VAT on it.
+	// The hotel earns on the extra money like on any payment: its share, BOOKADDIS's commission and the VAT on it.
 	if err := ledgerConfirmed(ctx, tx, bookingID, payID, cur, "dates changed: our commission and the hotel's share of the extra payment", amount, 0); err != nil {
 		return false, err
 	}

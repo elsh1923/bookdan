@@ -59,7 +59,7 @@ func TestHotelStaffSignOutOfOtherDevicesCountsThemAndTouchesNoOneElse(t *testing
 	}
 }
 
-// B3: what a hotel has paid BookDan back (the commission on stays paid at the hotel) shows in the owner's Earnings, and what it still owes goes down.
+// B3: what a hotel has paid BOOKADDIS back (the commission on stays paid at the hotel) shows in the owner's Earnings, and what it still owes goes down.
 func TestEarningsShowWhatTheHotelPaidBackAndWhatItStillOwes(t *testing.T) {
 	ctx := context.Background()
 	n := time.Now().UnixNano()

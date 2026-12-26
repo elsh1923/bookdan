@@ -533,7 +533,7 @@ func TestEveryTableHasRowLevelSecurity(t *testing.T) {
 func TestReferenceDataIsInPlace(t *testing.T) {
 	var accounts int
 	conn.QueryRow(`SELECT count(*) FROM app.ledger_accounts`).Scan(&accounts)
-	if accounts != 8 { // six for the money flow, plus the cost of coupons and the cost of disputes BookDan settles itself
+	if accounts != 8 { // six for the money flow, plus the cost of coupons and the cost of disputes BOOKADDIS settles itself
 		t.Fatalf("expected 8 ledger accounts, got %d", accounts)
 	}
 	var confirmed bool

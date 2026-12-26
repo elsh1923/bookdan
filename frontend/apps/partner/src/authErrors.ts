@@ -4,7 +4,7 @@ import { retryAfterSeconds, type PasswordProblem } from '@bookdan/domain';
 
 /**
  * The person's words for a hotel sign-in error. context: what was being done (a lock while signing in with a password reads differently).
- * The hotel app never makes an account, so a wrong or unknown address is told to ask BookDan to add the hotel, never to "sign up".
+ * The hotel app never makes an account, so a wrong or unknown address is told to ask BOOKADDIS to add the hotel, never to "sign up".
  */
 export function authMessage(t: TFunction, e: unknown, context: 'code' | 'password' | 'google' = 'code'): string {
   if (!(e instanceof ApiError)) return context === 'google' ? t('auth.google_failed') : t('results.error_body');

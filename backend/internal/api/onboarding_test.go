@@ -76,7 +76,7 @@ func TestAnOwnerManagesTheirHotelAndTheirReceptionistsOnly(t *testing.T) {
 		t.Fatalf("add owner: %d %s", r.status, r.raw)
 	}
 	inv := mails.to(ownerEmail)
-	if len(inv) != 1 || !strings.Contains(inv[0].subject, "You were added to Owner One") || !strings.Contains(inv[0].text, ownerEmail) || !strings.Contains(inv[0].text, "BookDan Partner") {
+	if len(inv) != 1 || !strings.Contains(inv[0].subject, "You were added to Owner One") || !strings.Contains(inv[0].text, ownerEmail) || !strings.Contains(inv[0].text, "BOOKADDIS Partner") {
 		t.Fatalf("the owner should receive an invitation that says how to sign in: %+v", inv)
 	}
 	statusOf := func(email string) string {

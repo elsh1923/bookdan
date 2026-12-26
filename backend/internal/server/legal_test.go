@@ -58,12 +58,12 @@ func TestLegalStylesheetIsServedAsCSS(t *testing.T) {
 		t.Errorf("/legal.css Content-Type = %q", ct)
 	}
 	if body := rec.Body.String(); !strings.Contains(body, "#0B192C") || !strings.Contains(body, "#E05A47") {
-		t.Errorf("/legal.css lost the BookDan colours: %s", body)
+		t.Errorf("/legal.css lost the BOOKADDIS colours: %s", body)
 	}
 }
 
 func TestLegalPages(t *testing.T) {
-	for path, want := range map[string]string{"/privacy": "Privacy Policy", "/terms": "Terms of Use", "/delete-account": "Delete your BookDan account"} {
+	for path, want := range map[string]string{"/privacy": "Privacy Policy", "/terms": "Terms of Use", "/delete-account": "Delete your BOOKADDIS account"} {
 		body := legalBody(t, path)
 		if !strings.Contains(body, want) || !strings.Contains(body, "help@example.com") {
 			t.Errorf("%s: missing %q or contact", path, want)

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The hotel portal: an owner runs their own hotel through the partner sign-in, and BookDan keeps what only BookDan decides.
+// The hotel portal: an owner runs their own hotel through the partner sign-in, and BOOKADDIS keeps what only BOOKADDIS decides.
 func TestAnOwnerRunsTheirOwnHotelButCannotPublishOrVerifyIt(t *testing.T) {
 	owner := hotelFor(t)
 	admin := adminClient(t)
@@ -79,7 +79,7 @@ func TestAnOwnerRunsTheirOwnHotelButCannotPublishOrVerifyIt(t *testing.T) {
 		t.Fatalf("a guest must now be quoted the new price (%d): %d %s", newPrice, q.status, q.raw)
 	}
 
-	// Business details, payout accounts and coupons stay with BookDan.
+	// Business details, payout accounts and coupons stay with BOOKADDIS.
 	if r := owner.do("GET", "/partner/hotels/"+meskel+"/business", nil); r.status == 200 {
 		t.Fatalf("an owner must not reach the business details: %s", r.raw)
 	}
@@ -107,7 +107,7 @@ func TestAnOwnerRunsTheirOwnHotelButCannotPublishOrVerifyIt(t *testing.T) {
 		}
 	}
 
-	// BookDan sees what the owner changed, and the log says the hotel did it.
+	// BOOKADDIS sees what the owner changed, and the log says the hotel did it.
 	log := admin.do("GET", "/admin/activity?by=hotel&property_id="+meskel, nil)
 	if log.status != 200 {
 		t.Fatalf("activity: %d %s", log.status, log.raw)

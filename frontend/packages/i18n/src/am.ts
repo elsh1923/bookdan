@@ -129,6 +129,7 @@ const am: Resources = {
     shuffle: 'ሌሎችን አሳይ',
   },
   home: {
+    where_to: 'በዚህ ጊዜ ወዴት?',
     offers: 'ለእርስዎ ቅናሾች',
     member_title: 'የአባል ሽልማቶች',
     member_body: 'በእያንዳንዱ ደረጃ ብዙ ይቆዩ፣ ብዙ ይቆጥቡ',
@@ -211,6 +212,10 @@ const am: Resources = {
     no_reviews: 'አዲስ',
   },
   filters: {
+    area: 'ሰፈር',
+    center: 'ከከተማ መሃል ያለው ርቀት',
+    center_any: 'ማንኛውም ርቀት',
+    center_within: 'ከ{{n}} ኪ.ሜ በታች',
     offers: 'ቅናሾች',
     breakfast: 'ቁርስ ይገኛል',
     deals: 'ርካሽ የማይመለስ ዋጋ',
@@ -228,7 +233,7 @@ const am: Resources = {
     apply: 'ተግብር',
     reset: 'መልስ',
   },
-  type: { hotel: 'ሆቴል', guesthouse: 'እንግዳ ማረፊያ', lodge: 'ሎጅ', resort: 'ሪዞርት' },
+  type: { hotel: 'ሆቴል', guesthouse: 'እንግዳ ማረፊያ', lodge: 'ሎጅ', resort: 'ሪዞርት', other: 'ማረፊያ' },
   amenity: {
     water_tank: 'የ24 ሰዓት ውሃ',
     generator: 'ጄኔሬተር',

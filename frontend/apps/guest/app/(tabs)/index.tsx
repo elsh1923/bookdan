@@ -9,7 +9,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PropertyType, SearchItem } from '@bookdan/domain';
 import { addDays, rankForHome, todayAddis } from '@bookdan/domain';
 import { useTranslation } from '@bookdan/i18n';
-import { Chip, EmptyState, PressableScale, Reveal, Skeleton, T, colors, gradients, radius, shadow, spacing } from '@bookdan/ui';
+import { Chip, EmptyState, PressableScale, Reveal, Skeleton, T, colors, gradients, radius, shadow, spacing, fonts } from '@bookdan/ui';
+import { DestinationStamps } from '../../src/DestinationStamps';
 import { CurrencyChip } from '../../src/CurrencyChip';
 import { StayCard } from '../../src/StayCard';
 import { useAllProperties, useServerCheck } from '../../src/queries';
@@ -37,23 +38,6 @@ function Pill(props: { label: string; icon: keyof typeof Ionicons.glyphMap; sele
   return <Chip {...props} />;
 }
 
-// One tappable field inside the search card.
-function SearchField({ icon, label, value, onPress, style }: {
-  icon: keyof typeof Ionicons.glyphMap; label: string; value: string; onPress: () => void; style?: object;
-}) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} style={[{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, style]}>
-      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={icon} size={17} color={colors.primaryInk} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <T variant="label" color={colors.muted}>{label}</T>
-        <T variant="h3" color={colors.ink} numberOfLines={1}>{value}</T>
-      </View>
-    </Pressable>
-  );
-}
-
 /** A quick-action tile: an icon in a soft circle, a short label. */
 function QuickTile({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
   return (
@@ -67,21 +51,22 @@ function QuickTile({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyph
 }
 
 /** A promo card with a soft gradient, a title, one line of text and a call to action. */
-function OfferCard({ icon, title, body, cta, gradient, width, onPress }: {
+function OfferCard({ icon, title, body, cta, gradient, ink, width, onPress }: {
+  ink: string;
   icon: keyof typeof Ionicons.glyphMap; title: string; body: string; cta: string; gradient: readonly [string, string, ...string[]]; width: number; onPress: () => void;
 }) {
   return (
     <PressableScale onPress={onPress} accessibilityRole="button" scaleTo={0.98} style={{ width, borderRadius: radius.lg, overflow: 'hidden' }}>
       <LinearGradient colors={gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: spacing.lg, minHeight: 150, justifyContent: 'space-between' }}>
         <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name={icon} size={20} color="#FFFFFF" />
+          <Ionicons name={icon} size={20} color={ink} />
         </View>
         <View style={{ marginTop: spacing.md }}>
-          <T variant="h3" color="#FFFFFF">{title}</T>
-          <T variant="small" color="rgba(255,255,255,0.88)" style={{ marginTop: 2 }}>{body}</T>
+          <T variant="h3" color={ink}>{title}</T>
+          <T variant="small" color={ink} style={{ marginTop: 2 }}>{body}</T>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.sm }}>
-            <T variant="small" color="#FFFFFF" style={{ fontWeight: '700' }}>{cta}</T>
-            <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
+            <T variant="small" color={ink} style={{ fontWeight: '700' }}>{cta}</T>
+            <Ionicons name="arrow-forward" size={14} color={ink} />
           </View>
         </View>
       </LinearGradient>
@@ -118,7 +103,7 @@ export default function Home() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  // Light status-bar icons while the dark hero band is at the top of the screen.
+  // Dark status-bar icons over the light page.
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const { width } = useWindowDimensions();
@@ -155,7 +140,7 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-      {focused ? <StatusBar style="light" /> : null}
+      {focused ? <StatusBar style="dark" /> : null}
       <ScrollView
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
         showsVerticalScrollIndicator={false}
@@ -170,73 +155,51 @@ export default function Home() {
           />
         }
       >
-        {/* Hero: logo, a short welcome, and the search card floating over the navy band. */}
-        <View>
-          <LinearGradient
-            colors={gradients.header}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={{ paddingTop: insets.top + spacing.md, paddingBottom: 88, paddingHorizontal: spacing.lg, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                <Image source={require('../../assets/icon.png')} accessibilityLabel="BOOKADDIS" style={{ width: 36, height: 36, borderRadius: 11 }} />
-                <T variant="h2" color="#FFFFFF">BOOKADDIS</T>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                <CurrencyChip onDark />
-                <Pressable
-                  onPress={() => router.navigate('/profile')}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('tabs.profile')}
-                  style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <Ionicons name="person-outline" size={20} color="#FFFFFF" />
-                </Pressable>
-              </View>
+        {/* Top of the page: the logo, a greeting, the search bar and the three places as stamps. */}
+        <View style={{ paddingTop: insets.top + spacing.md, paddingHorizontal: spacing.lg, gap: spacing.lg }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <Image source={require('../../assets/icon.png')} accessibilityLabel="BOOKADDIS" style={{ width: 36, height: 36, borderRadius: 11 }} />
+              <T variant="h3" style={{ letterSpacing: 2, fontFamily: fonts.bold }}>BOOKADDIS</T>
             </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <CurrencyChip />
+              <Pressable
+                onPress={() => router.navigate('/profile')}
+                accessibilityRole="button"
+                accessibilityLabel={t('tabs.profile')}
+                style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Ionicons name="person-outline" size={20} color={colors.ink} />
+              </Pressable>
+            </View>
+          </View>
 
-            <Reveal>
-              <T variant="display" color="#FFFFFF" style={{ marginTop: spacing.xl }}>{t('home.welcome')}</T>
-              <T variant="small" color="rgba(255,255,255,0.82)" style={{ marginTop: spacing.xs }}>{t('home.tagline')}</T>
-            </Reveal>
-          </LinearGradient>
+          <Reveal>
+            <T color={colors.muted}>ሰላም</T>
+            <T variant="display" style={{ fontSize: 42, lineHeight: 48 }}>{t('home.where_to')}</T>
+          </Reveal>
 
-          {/* The search card: one container with the three fields and a full-width search button. */}
+          <PressableScale
+            onPress={() => router.push('/search')}
+            accessibilityRole="search"
+            accessibilityLabel={t('search.submit')}
+            scaleTo={0.98}
+            style={[{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, paddingLeft: spacing.lg, paddingRight: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.ink }, shadow.card]}
+          >
+            <T color="#FFFFFF" numberOfLines={1} style={{ flex: 1 }}>{t('search.placeholder')}</T>
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="search" size={20} color={colors.onPrimary} />
+            </View>
+          </PressableScale>
+
           <Reveal index={1}>
-            <PressableScale
-              onPress={() => router.push('/search')}
-              accessibilityRole="search"
-              scaleTo={0.99}
-              style={[{ marginTop: -60, marginHorizontal: spacing.lg, backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, borderWidth: 1, borderColor: colors.line }, shadow.card]}
-            >
-              <SearchField icon="location-outline" label={t('search.heading')} value={t('search.placeholder')} onPress={() => router.push('/search')} />
-              <View style={{ height: 1, backgroundColor: colors.hairline, marginVertical: spacing.md }} />
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <SearchField icon="calendar-outline" label={t('search.check_in')} value={t('home.dates')} onPress={() => router.push('/search')} style={{ flex: 1 }} />
-                <View style={{ width: 1, height: 40, backgroundColor: colors.hairline, marginHorizontal: spacing.sm }} />
-                <SearchField icon="person-outline" label={t('search.guests')} value={String(DEFAULT_HOME_GUESTS)} onPress={() => router.push('/search')} style={{ flex: 1 }} />
-              </View>
-              <View style={{ marginTop: spacing.lg }}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => router.push('/search')}
-                  style={{ height: 52, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <LinearGradient colors={gradients.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                    <Ionicons name="search" size={18} color="#FFFFFF" />
-                    <T variant="h3" color="#FFFFFF">{t('search.submit')}</T>
-                  </View>
-                </Pressable>
-              </View>
-            </PressableScale>
+            <DestinationStamps onPick={(q) => router.push({ pathname: '/results', params: { q, in: today, out: checkOut, guests: String(DEFAULT_HOME_GUESTS) } })} />
           </Reveal>
         </View>
 
-        {/* Quick actions: the three things most guests come here for. */}
+        {/* Quick actions: two things guests often come here for. */}
         <View style={{ flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, marginTop: spacing.xl }}>
-          <QuickTile icon="search-outline" label={t('search.submit')} onPress={() => router.push('/search')} />
           <QuickTile icon="navigate-outline" label={t('search.use_gps')} onPress={() => router.push({ pathname: '/search', params: { gps: '1' } })} />
           <QuickTile icon="receipt-outline" label={t('bookings.title')} onPress={() => router.navigate('/bookings')} />
         </View>
@@ -252,8 +215,8 @@ export default function Home() {
         <View style={{ marginTop: spacing.xl }}>
           <SectionHeader title={t('home.offers')} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={offerWidth + spacing.md} decelerationRate="fast" contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
-            <OfferCard icon="pricetag-outline" title={t('home.deal_title')} body={t('home.deal_body')} cta={t('home.see_all')} gradient={['#EE8C74', '#E05A47']} width={offerWidth} onPress={() => router.push({ pathname: '/results', params: { in: today, out: checkOut, guests: String(DEFAULT_HOME_GUESTS), amenities: 'pay_at_hotel' } })} />
-            <OfferCard icon="ribbon-outline" title={t('home.member_title')} body={t('home.member_body')} cta={t('home.see_all')} gradient={['#15243D', '#24304A']} width={offerWidth} onPress={() => router.navigate('/profile')} />
+            <OfferCard icon="pricetag-outline" title={t('home.deal_title')} body={t('home.deal_body')} cta={t('home.see_all')} gradient={gradients.deal} ink={colors.onPrimary} width={offerWidth} onPress={() => router.push({ pathname: '/results', params: { in: today, out: checkOut, guests: String(DEFAULT_HOME_GUESTS), amenities: 'pay_at_hotel' } })} />
+            <OfferCard icon="ribbon-outline" title={t('home.member_title')} body={t('home.member_body')} cta={t('home.see_all')} gradient={gradients.header} ink="#FFFFFF" width={offerWidth} onPress={() => router.navigate('/profile')} />
           </ScrollView>
         </View>
 

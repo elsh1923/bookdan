@@ -14,7 +14,7 @@ import (
 	"github.com/bookdan/backend/internal/httpx"
 )
 
-// Admin accounts: BookDan staff each have their own sign-in, a role, and optionally an authenticator-app code.
+// Admin accounts: BOOKADDIS staff each have their own sign-in, a role, and optionally an authenticator-app code.
 //
 //   - super:   everything, including adding and disabling other admins;
 //   - support: the support queue (answers, disputes, goodwill refunds, relocations) and review moderation;

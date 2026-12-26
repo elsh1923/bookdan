@@ -19,9 +19,9 @@ import (
 
 // Monthly statements for hotels, and the commission on pay-at-hotel stays.
 //
-// Pay at hotel: the guest pays the hotel directly, so BookDan holds nothing for the stay. When the stay is completed, BookDan books its commission
-// (and the VAT on it) against the hotel: a debit on property_payable, so it reduces what BookDan owes the hotel for online bookings, and if the hotel has
-// only pay-at-hotel stays the balance goes negative: the hotel owes BookDan (balance.owes_santim). The hotel pays that by transfer and an admin
+// Pay at hotel: the guest pays the hotel directly, so BOOKADDIS holds nothing for the stay. When the stay is completed, BOOKADDIS books its commission
+// (and the VAT on it) against the hotel: a debit on property_payable, so it reduces what BOOKADDIS owes the hotel for online bookings, and if the hotel has
+// only pay-at-hotel stays the balance goes negative: the hotel owes BOOKADDIS (balance.owes_santim). The hotel pays that by transfer and an admin
 // records it as a receipt (the opposite of a payout). The commission is figured as for an online booking, on the booking's total.
 //
 // A statement covers one calendar month (Addis Ababa): the stays that ended in it (online ones with the hotel's share, commission and VAT; pay-at-hotel
@@ -37,7 +37,7 @@ type statementLine struct {
 	Nights     int    `json:"nights"`
 	Method     string `json:"method"` // online | pay_at_hotel
 	Status     string `json:"status"`
-	Gross      int64  `json:"gross_santim"` // the booking's price: paid to BookDan (online) or to the hotel (pay at hotel)
+	Gross      int64  `json:"gross_santim"` // the booking's price: paid to BOOKADDIS (online) or to the hotel (pay at hotel)
 	Discount   int64  `json:"discount_santim"`
 	Commission int64  `json:"commission_santim"`
 	VAT        int64  `json:"vat_santim"`
@@ -59,7 +59,7 @@ type statementOut struct {
 	Currency   string `json:"currency"`
 	Opening    int64  `json:"opening_santim"`
 	Closing    int64  `json:"closing_santim"`
-	// Online stays: what the guests paid BookDan and how it splits.
+	// Online stays: what the guests paid BOOKADDIS and how it splits.
 	OnlineGross      int64 `json:"online_gross_santim"`
 	OnlineCommission int64 `json:"online_commission_santim"`
 	OnlineVAT        int64 `json:"online_vat_santim"`
@@ -236,24 +236,24 @@ func statementCSV(st statementOut) string {
 		}
 		b.WriteString("\r\n")
 	}
-	row("BookDan statement", st.Hotel, st.Month)
+	row("BOOKADDIS statement", st.Hotel, st.Month)
 	row("Opening balance (ETB)", birr(st.Opening))
 	row()
-	row("Check-out", "Reference", "Guest", "Nights", "How paid", "Status", "Price", "Coupon discount", "BookDan commission", "VAT on commission", "Added to your balance")
+	row("Check-out", "Reference", "Guest", "Nights", "How paid", "Status", "Price", "Coupon discount", "BOOKADDIS commission", "VAT on commission", "Added to your balance")
 	for _, l := range st.Lines {
-		how := "paid online to BookDan"
+		how := "paid online to BOOKADDIS"
 		if l.Method == "pay_at_hotel" {
 			how = "paid at the hotel"
 		}
 		row(l.Date, l.Reference, l.Guest, fmt.Sprint(l.Nights), how, cmp.Or(statusWords[l.Status], l.Status), birr(l.Gross), birr(l.Discount), birr(l.Commission), birr(l.VAT), birr(l.Net))
 	}
 	row()
-	row("Online bookings: the guests paid BookDan", birr(st.OnlineGross))
-	row("Online bookings: BookDan commission", birr(st.OnlineCommission))
+	row("Online bookings: the guests paid BOOKADDIS", birr(st.OnlineGross))
+	row("Online bookings: BOOKADDIS commission", birr(st.OnlineCommission))
 	row("Online bookings: VAT on the commission", birr(st.OnlineVAT))
 	row("Online bookings: your share", birr(st.OnlineShare))
 	row("Pay at hotel: collected by the hotel", birr(st.PayAtHotelCollected))
-	row("Pay at hotel: commission you owe BookDan", birr(st.PayAtHotelCommission))
+	row("Pay at hotel: commission you owe BOOKADDIS", birr(st.PayAtHotelCommission))
 	row("Pay at hotel: VAT on that commission", birr(st.PayAtHotelVAT))
 	for _, p := range st.Payouts {
 		row("Paid to you "+p.Date, birr(p.Amount), p.Reference)
@@ -261,7 +261,7 @@ func statementCSV(st statementOut) string {
 	for _, p := range st.Receipts {
 		row("Received from you "+p.Date, birr(p.Amount), p.Reference)
 	}
-	row("Closing balance (ETB): positive is owed to you, negative is owed to BookDan", birr(st.Closing))
+	row("Closing balance (ETB): positive is owed to you, negative is owed to BOOKADDIS", birr(st.Closing))
 	return b.String()
 }
 
@@ -282,7 +282,7 @@ func (s *Server) parseMonth(r *http.Request) (string, error) {
 func respondStatements(w http.ResponseWriter, r *http.Request, list []statementOut) {
 	if r.URL.Query().Get("format") == "csv" && len(list) == 1 {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="bookdan-statement-`+list[0].Month+`.csv"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="bookaddis-statement-`+list[0].Month+`.csv"`)
 		_, _ = w.Write([]byte(csvBOM + statementCSV(list[0])))
 		return
 	}
@@ -346,9 +346,9 @@ func (s *Server) adminStatement(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// ---- pay at hotel: the commission BookDan books, and the money the hotel pays back
+// ---- pay at hotel: the commission BOOKADDIS books, and the money the hotel pays back
 
-// accrueHotelCommissions books BookDan's commission on completed pay-at-hotel stays that have none yet (also catches stays completed before this existed).
+// accrueHotelCommissions books BOOKADDIS's commission on completed pay-at-hotel stays that have none yet (also catches stays completed before this existed).
 func (s *Server) accrueHotelCommissions(ctx context.Context) {
 	rows, err := s.pool.Query(ctx, `SELECT id FROM bookings WHERE status = 'COMPLETED' AND payment_method = 'pay_at_hotel' AND hotel_commission_booked_at IS NULL ORDER BY check_out LIMIT 500`)
 	if err != nil {
@@ -384,7 +384,7 @@ func (s *Server) accrueHotelCommissions(ctx context.Context) {
 			commission := (total*commBP + 5000) / 10000
 			vat := (commission*commVatBP + 5000) / 10000
 			if commission+vat > 0 {
-				if err := ledger(ctx, tx, id, "", "adjustment", "pay at hotel: the hotel owes BookDan's commission and its VAT", cur,
+				if err := ledger(ctx, tx, id, "", "adjustment", "pay at hotel: the hotel owes BOOKADDIS's commission and its VAT", cur,
 					entry{"property_payable", commission + vat}, entry{"commission_revenue", -commission}, entry{"vat_on_commission_payable", -vat}); err != nil {
 					return err
 				}
@@ -399,7 +399,7 @@ func (s *Server) accrueHotelCommissions(ctx context.Context) {
 	}
 }
 
-// adminRecordReceipt writes down money a hotel paid BookDan (the commission on its pay-at-hotel stays). It cannot exceed what the hotel owes.
+// adminRecordReceipt writes down money a hotel paid BOOKADDIS (the commission on its pay-at-hotel stays). It cannot exceed what the hotel owes.
 func (s *Server) adminRecordReceipt(w http.ResponseWriter, r *http.Request) error {
 	if err := requireAdmin(r); err != nil {
 		return err
@@ -442,7 +442,7 @@ func (s *Server) adminRecordReceipt(w http.ResponseWriter, r *http.Request) erro
 			return err
 		}
 		if len(bals) == 0 || in.Amount > bals[0].Owes {
-			return fail(http.StatusConflict, codeInvalidState, "That is more than this hotel owes BookDan")
+			return fail(http.StatusConflict, codeInvalidState, "That is more than this hotel owes BOOKADDIS")
 		}
 		var txID string
 		if err := tx.QueryRow(ctx, `INSERT INTO ledger_transactions (property_id, kind, memo) VALUES ($1, 'payout', $2) RETURNING id`, id, "received from the hotel: "+in.Reference).Scan(&txID); err != nil {
@@ -516,7 +516,7 @@ func (s *Server) emailStatements(ctx context.Context) {
 			rr.Close()
 			text := statementText(st)
 			for _, e := range to {
-				if err := s.QueueMail(ctx, e, "Your BookDan statement for "+st.Month+": "+st.Hotel, text, ""); err != nil {
+				if err := s.QueueMail(ctx, e, "Your BOOKADDIS statement for "+st.Month+": "+st.Hotel, text, ""); err != nil {
 					slog.Error("statement emails: send", "to", e, "err", err)
 					continue
 				}
@@ -535,21 +535,21 @@ func (s *Server) emailStatements(ctx context.Context) {
 // statementText is the statement as an email: the summary and the CSV below it (a spreadsheet can import it).
 func statementText(st statementOut) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "BookDan statement for %s: %s\n\n", st.Month, st.Hotel)
+	fmt.Fprintf(&b, "BOOKADDIS statement for %s: %s\n\n", st.Month, st.Hotel)
 	fmt.Fprintf(&b, "Balance at the start of the month: %s ETB\n", birr(st.Opening))
 	fmt.Fprintf(&b, "Stays that ended this month: %d\n", len(st.Lines))
-	fmt.Fprintf(&b, "Your share of online bookings: %s ETB (BookDan commission %s, VAT on it %s)\n", birr(st.OnlineShare), birr(st.OnlineCommission), birr(st.OnlineVAT))
+	fmt.Fprintf(&b, "Your share of online bookings: %s ETB (BOOKADDIS commission %s, VAT on it %s)\n", birr(st.OnlineShare), birr(st.OnlineCommission), birr(st.OnlineVAT))
 	if st.PayAtHotelCollected > 0 {
-		fmt.Fprintf(&b, "Pay at hotel: you collected %s ETB and owe BookDan %s ETB commission (VAT %s)\n", birr(st.PayAtHotelCollected), birr(st.PayAtHotelCommission), birr(st.PayAtHotelVAT))
+		fmt.Fprintf(&b, "Pay at hotel: you collected %s ETB and owe BOOKADDIS %s ETB commission (VAT %s)\n", birr(st.PayAtHotelCollected), birr(st.PayAtHotelCommission), birr(st.PayAtHotelVAT))
 	}
 	fmt.Fprintf(&b, "Paid to you: %s ETB\nReceived from you: %s ETB\n", birr(st.Paid), birr(st.Received))
 	if st.Closing >= 0 {
 		fmt.Fprintf(&b, "Balance at the end of the month: %s ETB, owed to you\n", birr(st.Closing))
 	} else {
-		fmt.Fprintf(&b, "Balance at the end of the month: %s ETB, owed to BookDan\n", birr(-st.Closing))
+		fmt.Fprintf(&b, "Balance at the end of the month: %s ETB, owed to BOOKADDIS\n", birr(-st.Closing))
 	}
-	b.WriteString("\nThe same statement is in the BookDan Partner app, under Earnings, where you can also download it.\n\n--- spreadsheet (CSV) ---\n")
+	b.WriteString("\nThe same statement is in the BOOKADDIS Partner app, under Earnings, where you can also download it.\n\n--- spreadsheet (CSV) ---\n")
 	b.WriteString(statementCSV(st))
-	b.WriteString("\nBookDan\n")
+	b.WriteString("\nBOOKADDIS\n")
 	return b.String()
 }

@@ -34,7 +34,7 @@ export function PropertyCard({ item, bestPrice, onPress }: { item: SearchItem; b
           ) : null}
           {/* Rooms-left badge on the photo, so the scarcity is seen before the card is opened. */}
           {low ? (
-            <View accessibilityLabel={t('results.rooms_left', { count: item.rooms_left })} style={{ position: 'absolute', left: spacing.md, bottom: spacing.md, backgroundColor: 'rgba(184,67,47,0.95)', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 }}>
+            <View accessibilityLabel={t('results.rooms_left', { count: item.rooms_left })} style={{ position: 'absolute', left: spacing.md, bottom: spacing.md, backgroundColor: 'rgba(11,36,85,0.92)', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 }}>
               <T variant="label" color="#FFFFFF">{t('results.rooms_left', { count: item.rooms_left })}</T>
             </View>
           ) : null}

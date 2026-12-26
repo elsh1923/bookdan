@@ -20,15 +20,15 @@ func homeGet(t *testing.T, cfg config.Config, method string) *httptest.ResponseR
 }
 
 // What Google's app check (and a store reviewer) looks for: it answers without a sign-in, names the app, says what it is for and links to the policies.
-func TestTheHomePageExplainsBookDanAndLinksToThePolicies(t *testing.T) {
+func TestTheHomePageExplainsBOOKADDISAndLinksToThePolicies(t *testing.T) {
 	rec := homeGet(t, config.Config{SupportEmail: "help@example.com"}, "GET")
 	body := rec.Body.String()
-	for _, want := range []string{"<h1>BookDan</h1>", "hotel booking app for Ethiopia", `href="/privacy"`, `href="/terms"`, `href="/delete-account"`, "help@example.com"} {
+	for _, want := range []string{"<h1>BOOKADDIS</h1>", "hotel booking app for Ethiopia", `href="/privacy"`, `href="/terms"`, `href="/delete-account"`, "help@example.com"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the home page lacks %q", want)
 		}
 	}
-	if strings.Contains(strings.ToLower(body), "bookdan partner") == false {
+	if strings.Contains(strings.ToLower(body), "bookaddis partner") == false {
 		t.Errorf("the home page should mention the hotel app")
 	}
 	if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, "text/html") {

@@ -103,7 +103,7 @@ func (s *Server) mergeCheck(ctx context.Context, tx pgx.Tx, drop string) (mergeF
 	}
 	switch {
 	case role != "guest" || staff || admin:
-		return f, fail(http.StatusForbidden, codeNotMergeable, "That belongs to a hotel or BookDan team account, which cannot be merged with a guest account.")
+		return f, fail(http.StatusForbidden, codeNotMergeable, "That belongs to a hotel or BOOKADDIS team account, which cannot be merged with a guest account.")
 	case status != "active":
 		return f, fail(http.StatusForbidden, codeNotMergeable, "That account is suspended, so it cannot be merged.")
 	case busy:
@@ -246,7 +246,7 @@ func (s *Server) linkConfirm(w http.ResponseWriter, r *http.Request) error {
 		}
 		if !in.Merge {
 			label := map[string]string{"email": "address", "phone": "number"}[id.Type]
-			return failWith(http.StatusConflict, codeIdentityInUse, fmt.Sprintf("That %s already has a BookDan account with %s. Merge it into this account? Its bookings, saved hotels and details move here, and the other account is closed.",
+			return failWith(http.StatusConflict, codeIdentityInUse, fmt.Sprintf("That %s already has a BOOKADDIS account with %s. Merge it into this account? Its bookings, saved hotels and details move here, and the other account is closed.",
 				label, plural(facts.bookings, "booking", "bookings")), map[string]any{"bookings": facts.bookings})
 		}
 		if err := s.mergeGuests(r, tx, uid, other, id); err != nil {

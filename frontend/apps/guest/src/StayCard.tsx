@@ -59,7 +59,7 @@ export function StayCard({ item, width, height, large, onPress }: {
         ) : null}
         <View style={{ position: 'absolute', left: pad, right: pad, bottom: pad }}>
           {!item.available ? (
-            <View style={{ alignSelf: 'flex-start', marginBottom: spacing.xs, paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: 'rgba(184,67,47,0.95)' }}>
+            <View style={{ alignSelf: 'flex-start', marginBottom: spacing.xs, paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: 'rgba(11,36,85,0.92)' }}>
               <T variant="label" color="#FFFFFF">{t('results.sold_out')}</T>
             </View>
           ) : payAtHotel ? (

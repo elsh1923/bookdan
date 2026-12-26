@@ -12,11 +12,11 @@ import (
 // emailContent is one message: subject, plain text and HTML.
 type emailContent struct{ subject, text, html string }
 
-// frame wraps the HTML body of an email in the BookDan look.
+// frame wraps the HTML body of an email in the BOOKADDIS look.
 func frame(title, body string) string {
 	return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f1b33;line-height:1.5">` +
-		`<h2 style="margin:0 0 4px;color:#1d4ed8">BookDan</h2><h3 style="margin:0 0 16px">` + html.EscapeString(title) + `</h3>` + body +
-		`<p style="color:#7b8aa3;font-size:12px;margin-top:28px">You received this email because of an action on BookDan. If it was not you, you can ignore it.</p></div>`
+		`<h2 style="margin:0 0 4px;color:#1d4ed8">BOOKADDIS</h2><h3 style="margin:0 0 16px">` + html.EscapeString(title) + `</h3>` + body +
+		`<p style="color:#7b8aa3;font-size:12px;margin-top:28px">You received this email because of an action on BOOKADDIS. If it was not you, you can ignore it.</p></div>`
 }
 
 func esc(s string) string { return html.EscapeString(s) }
@@ -32,13 +32,13 @@ func (s *Server) staffInvitedEmail(role, hotel, email string) emailContent {
 	if role == "owner" {
 		what = "manage and answer booking requests for"
 	}
-	install := "Install the BookDan Partner app (we will send you the download link)."
+	install := "Install the BOOKADDIS Partner app (we will send you the download link)."
 	if s.cfg.PartnerAppURL != "" {
-		install = "Install the BookDan Partner app: " + s.cfg.PartnerAppURL
+		install = "Install the BOOKADDIS Partner app: " + s.cfg.PartnerAppURL
 	}
-	text := fmt.Sprintf("You were added to %q on BookDan and can now %s it.\n\n1. %s\n2. Open it and sign in with this email address (%s). We send you a code each time.\n\nBookDan\n", hotel, what, install, email)
-	body := para("You were added to \""+hotel+"\" on BookDan and can now "+what+" it.") + `<ol><li>` + esc(install) + `</li><li>` + esc("Open it and sign in with this email address ("+email+"). We send you a code each time.") + `</li></ol>`
-	return emailContent{"You were added to " + hotel + " on BookDan", text, frame("You were added to a hotel", body)}
+	text := fmt.Sprintf("You were added to %q on BOOKADDIS and can now %s it.\n\n1. %s\n2. Open it and sign in with this email address (%s). We send you a code each time.\n\nBOOKADDIS\n", hotel, what, install, email)
+	body := para("You were added to \""+hotel+"\" on BOOKADDIS and can now "+what+" it.") + `<ol><li>` + esc(install) + `</li><li>` + esc("Open it and sign in with this email address ("+email+"). We send you a code each time.") + `</li></ol>`
+	return emailContent{"You were added to " + hotel + " on BOOKADDIS", text, frame("You were added to a hotel", body)}
 }
 
 // isDemoAddress reports whether an address is one of the demo domains that have no inbox (only while demo mode is on).

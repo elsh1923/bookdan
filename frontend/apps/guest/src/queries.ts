@@ -11,6 +11,8 @@ export interface SearchCriteria {
   guests: number;
   rooms?: number;
   types: PropertyType[];
+  areas?: string[];
+  max_center_km?: number;
   amenities: Amenity[];
   sort?: SearchSort;
   min_price?: number;

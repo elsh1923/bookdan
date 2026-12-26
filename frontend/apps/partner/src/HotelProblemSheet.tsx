@@ -7,7 +7,7 @@ import { Button, PressableScale, T, colors, fonts, radius, spacing } from '@book
 
 /**
  * Bottom sheet for the two things a hotel can do when it cannot keep a confirmed booking: cancel it (the guest is refunded in full)
- * or report that it cannot host the guest (BookDan support finds another place). A reason is required.
+ * or report that it cannot host the guest (BOOKADDIS support finds another place). A reason is required.
  */
 export function HotelProblemSheet({ visible, busy, title, note, confirmLabel, error, onClose, onConfirm }: {
   visible: boolean;

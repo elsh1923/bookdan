@@ -276,6 +276,7 @@ export default function PropertyScreen() {
             <Pressable onPress={() => goTo('reviews')} accessibilityRole="button" style={{ marginTop: spacing.md }}>
               <RatingBadge rating={prop.rating} count={prop.review_count} />
             </Pressable>
+            <View style={{ height: 2, borderRadius: 1, backgroundColor: colors.primary, marginTop: spacing.md }} />
             {prop.reply_minutes != null ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.xs }}>
                 <Ionicons name="flash-outline" size={16} color={colors.success} />

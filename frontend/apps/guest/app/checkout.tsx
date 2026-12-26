@@ -89,7 +89,7 @@ function Stepper({ step, labels }: { step: number; labels: string[] }) {
           <View key={label} style={{ flex: 1, alignItems: 'center' }}>
             {i < labels.length - 1 ? <View style={{ position: 'absolute', top: 13, left: '50%', right: '-50%' }}><ProgressFill progress={done ? 1 : 0} /></View> : null}
             <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: done || active ? colors.primary : colors.fill }}>
-              {done ? <Pop><Ionicons name="checkmark" size={16} color="#fff" /></Pop> : <T variant="small" color={active ? '#fff' : colors.muted}>{i + 1}</T>}
+              {done ? <Pop><Ionicons name="checkmark" size={16} color={colors.onPrimary} /></Pop> : <T variant="small" color={active ? colors.onPrimary : colors.muted}>{i + 1}</T>}
             </View>
             <T variant="small" color={active ? colors.ink : colors.muted} numberOfLines={1} style={{ marginTop: 4 }}>{label}</T>
           </View>

@@ -81,7 +81,7 @@ export function Button({
       scaleTo={0.96}
       style={[
         styles.button,
-        // Primary: a solid terracotta fill with a soft lift. Secondary: white with a fine slate border. Ghost: text only.
+        // Primary: a solid gold fill with a soft lift. Secondary: white with a fine slate border. Ghost: text only.
         primary && { backgroundColor: colors.primary },
         variant === 'secondary' && { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong },
         variant === 'ghost' && { minHeight: 44, paddingHorizontal: spacing.md },
@@ -117,7 +117,7 @@ export function Chip({
   onPress?: () => void;
   icon?: keyof typeof Ionicons.glyphMap;
 }) {
-  const fg = selected ? '#FFFFFF' : colors.inkSoft;
+  const fg = selected ? colors.onPrimary : colors.inkSoft;
   return (
     <PressableScale
       accessibilityRole="button"

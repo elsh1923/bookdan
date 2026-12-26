@@ -17,7 +17,7 @@ type Way = 'code' | 'password';
 
 /**
  * Staff sign-in: Continue with Google, a code by SMS or email, or a password. Only staff the platform knows can get in (the server decides,
- * NOT_STAFF), and nobody signs up here: hotels are added by BookDan. A password is set with "Forgot password?", which sends a code first.
+ * NOT_STAFF), and nobody signs up here: hotels are added by BOOKADDIS. A password is set with "Forgot password?", which sends a code first.
  */
 export default function Login() {
   const { t } = useTranslation();
@@ -303,7 +303,7 @@ export default function Login() {
           {/* The same navy header as every other page, with the logo on the right and what the sign-in is for underneath. */}
           <ScreenHeader
             title={t('partner.login_title')}
-            right={<Pop><Image source={require('../assets/icon.png')} accessibilityLabel="BookDan" style={{ width: 44, height: 44, borderRadius: radius.md }} /></Pop>}
+            right={<Pop><Image source={require('../assets/icon.png')} accessibilityLabel="BOOKADDIS" style={{ width: 44, height: 44, borderRadius: radius.md }} /></Pop>}
           >
             <T color={dark.textSoft} style={{ marginTop: spacing.xs }}>{t('partner.login_subtitle')}</T>
           </ScreenHeader>

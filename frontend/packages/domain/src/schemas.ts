@@ -18,6 +18,11 @@ export const PropertyTypeSchema = z.enum(['hotel', 'guesthouse', 'lodge', 'resor
 export const AmenitySchema = z.enum(['generator', 'hot_water', 'wifi', 'parking', 'pay_at_hotel', 'ac', 'pool', 'restaurant', 'gym', 'spa', 'airport_shuttle', 'laundry', 'front_desk_24h', 'water_tank']);
 export const ALL_AMENITIES = AmenitySchema.options;
 
+// The server can learn a new kind of stay or a new facility before an installed app does. The app must still show the hotel, so what it
+// does not know becomes "other" (type) or is left out (facility) instead of rejecting the whole answer.
+const ShownTypeSchema = z.enum([...PropertyTypeSchema.options, 'other']).catch('other');
+const KnownAmenitiesSchema = z.array(z.string()).transform((list) => list.filter((a): a is z.infer<typeof AmenitySchema> => (ALL_AMENITIES as readonly string[]).includes(a)));
+
 /** A well-known place and how far it is from a hotel, in metres. */
 export const PlaceRefSchema = z.object({ name: z.string(), name_am: z.string().optional(), distance_m: z.number().int() });
 
@@ -36,12 +41,12 @@ export const SearchItemSchema = z.object({
   name: z.string(),
   area: z.string(),
   city: z.string(),
-  type: PropertyTypeSchema,
+  type: ShownTypeSchema,
   badge: z.enum(['verified', 'none']),
   from_price_santim: z.number().int(),
   currency: CurrencySchema,
   available: z.boolean(),
-  amenities: z.array(AmenitySchema),
+  amenities: KnownAmenitiesSchema,
   rating: z.number().nullable(),
   review_count: z.number().int(),
   photo_url: z.string().nullable(),
@@ -84,7 +89,13 @@ export const SearchResponseSchema = z.object({
   total: z.number().int().optional(),
   price_min_santim: z.number().int().default(0),
   price_max_santim: z.number().int().default(0),
-  facets: z.object({ types: z.record(z.number().int()).default({}), amenities: z.record(z.number().int()).default({}) }).default({ types: {}, amenities: {} }),
+  facets: z.object({
+    types: z.record(z.number().int()).default({}),
+    amenities: z.record(z.number().int()).default({}),
+    /** Hotels in each neighbourhood, and within each distance (in km) of their city's centre. Older servers send neither. */
+    areas: z.record(z.number().int()).default({}),
+    center: z.record(z.number().int()).default({}),
+  }).default({ types: {}, amenities: {}, areas: {}, center: {} }),
   /** Hotels that are full for the dates asked but have rooms on nearby dates, each with the stays it can sell (first page only). */
   other_dates: z.array(SearchItemSchema).default([]),
   server_time: z.string(),
@@ -121,7 +132,7 @@ export const ReviewSchema = z.object({
   rating: z.number(),
   text: z.string(),
   date: z.string(),
-  /** The review comes from a guest whose stay was booked and finished on BookDan. */
+  /** The review comes from a guest whose stay was booked and finished on BOOKADDIS. */
   verified: z.boolean().default(true),
   /** The hotel's public answer, if it wrote one. */
   reply: z.object({ text: z.string(), date: z.string() }).nullable().default(null),
@@ -375,12 +386,12 @@ export const VoucherSchema = z.object({
 export type Voucher = z.infer<typeof VoucherSchema>;
 
 /** Support: a guest writes to the platform and support answers. One ticket is one conversation, optionally about a booking. */
-/** relocation: opened by BookDan when the hotel cannot host the guest (the guest answers in it but cannot open one). */
+/** relocation: opened by BOOKADDIS when the hotel cannot host the guest (the guest answers in it but cannot open one). */
 export const SupportKindSchema = z.enum(['question', 'problem', 'dispute', 'relocation']);
 export const SupportStatusSchema = z.enum(['open', 'answered', 'closed']);
 export const SupportMessageSchema = z.object({
   from_staff: z.boolean(),
-  /** Who wrote it: the guest, the hotel (a statement in a dispute) or BookDan support. */
+  /** Who wrote it: the guest, the hotel (a statement in a dispute) or BOOKADDIS support. */
   role: z.enum(['guest', 'hotel', 'support']).default('guest'),
   author: z.string(),
   body: z.string(),

@@ -47,7 +47,7 @@ type Config struct {
 	SMTPPort      string
 	SMTPUser      string
 	SMTPPassword  string
-	EmailFrom     string // for example: BookDan <you@example.com> (Gmail only sends as the signed-in address)
+	EmailFrom     string // for example: BOOKADDIS <you@example.com> (Gmail only sends as the signed-in address)
 	// DemoAccountDomains are email domains with no real inbox (the demo hotel owner, test addresses). When DEMO_MODE is on they keep
 	// the fixed code 123456 and nothing is emailed to them. Every other address gets a real random code.
 	DemoAccountDomains []string
@@ -59,7 +59,7 @@ type Config struct {
 	// with that password. Hotel owners may also use it for their own hotels, signing in with a code, but only when ADMIN_OWNERS=true:
 	// turn that on only when sign-in codes are real (a fixed demo code would let anyone in).
 	AdminEmails []string
-	// AlertWebhookURL and AlertEmails are where BookDan tells its operators about a panic, a burst of server errors or a refund that cannot be paid
+	// AlertWebhookURL and AlertEmails are where BOOKADDIS tells its operators about a panic, a burst of server errors or a refund that cannot be paid
 	// (see internal/ops). The webhook is a Slack, Discord or Teams incoming-webhook URL. With no ALERT_EMAIL the admins (ADMIN_EMAILS) are emailed.
 	AlertWebhookURL string
 	AlertEmails     []string
@@ -67,7 +67,7 @@ type Config struct {
 	SupportEmail  string
 	AdminPassword string
 	AdminOwners   bool
-	// PartnerAppURL is where hotel staff download the BookDan Partner app (a link to the APK today, the Play Store later). It goes in invitation emails.
+	// PartnerAppURL is where hotel staff download the BOOKADDIS Partner app (a link to the APK today, the Play Store later). It goes in invitation emails.
 	PartnerAppURL string
 	// MinAppVersionGuest and MinAppVersionPartner are the oldest app versions (like 0.3.0) the server still serves. A build older than this is told to update (426,
 	// UPGRADE_REQUIRED) and the app shows an update screen. Empty = every version is served. Builds that do not send their version are never refused.

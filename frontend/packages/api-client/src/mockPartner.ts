@@ -407,7 +407,7 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
       let ref: string | undefined;
       if ('token' in query) {
         ref = decodeVoucherPayload(query.token)?.code;
-        if (!ref) throw new ApiError('INVALID_VOUCHER', 'This is not a BookDan voucher, or it was changed.');
+        if (!ref) throw new ApiError('INVALID_VOUCHER', 'This is not a BOOKADDIS voucher, or it was changed.');
       } else {
         if (!/^[0-9]{4}$/.test(query.pin.trim())) throw new ApiError('INVALID_PIN', 'The PIN is 4 digits.');
         ref = query.reference.trim().toUpperCase();
@@ -421,7 +421,7 @@ export function createMockPartnerApi(opts: MockPartnerOptions = {}): PartnerApi 
     async getEarnings() {
       await gate();
       auth.identityOf();
-      // Demo: a 10% BookDan fee plus 15% VAT on the fee, on every booking the hotel confirmed.
+      // Demo: a 10% BOOKADDIS fee plus 15% VAT on the fee, on every booking the hotel confirmed.
       const today = todayAddis();
       const items = [...rows.values()]
         .filter((r) => r.status === 'CONFIRMED' || r.status === 'CHECKED_IN' || r.status === 'COMPLETED')

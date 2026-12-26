@@ -74,7 +74,7 @@ func TestTheAdminDashboardCountsTheFunnelTheMoneyAndHowHotelsAnswer(t *testing.T
 		t.Errorf("both were paid online: %d", d)
 	}
 	if num(after, "commission_santim") <= num(before, "commission_santim") {
-		t.Errorf("BookDan earned commission: %d -> %d", num(before, "commission_santim"), num(after, "commission_santim"))
+		t.Errorf("BOOKADDIS earned commission: %d -> %d", num(before, "commission_santim"), num(after, "commission_santim"))
 	}
 	if num(after, "refunded_santim") <= num(before, "refunded_santim") {
 		t.Errorf("money went back to guests: %d -> %d", num(before, "refunded_santim"), num(after, "refunded_santim"))

@@ -201,6 +201,8 @@ function searchQuery(p: SearchParams): string {
   if (p.q) q.set('q', p.q);
   if (p.rooms && p.rooms > 1) q.set('rooms', String(p.rooms));
   if (p.types?.length) q.set('types', p.types.join(','));
+  for (const area of p.areas ?? []) q.append('area', area);
+  if (p.max_center_km) q.set('max_center_km', String(p.max_center_km));
   if (p.amenities?.length) q.set('amenities', p.amenities.join(','));
   if (p.sort && p.sort !== 'recommended') q.set('sort', p.sort);
   if (p.min_price) q.set('min_price', String(p.min_price));

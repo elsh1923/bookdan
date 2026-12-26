@@ -28,18 +28,20 @@ export function RoomOptionPicker({ options, value, currency, ratesVary = false, 
             onPress={() => onChange(o)}
             style={{
               minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, borderWidth: 1.5,
-              borderColor: selected ? colors.primary : colors.line, backgroundColor: selected ? colors.primarySoft : colors.surface,
+              borderColor: selected ? colors.ink : colors.line, backgroundColor: selected ? colors.surface : colors.background,
             }}
           >
-            <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? colors.primary : colors.muted} />
+            <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: selected ? colors.ink : colors.muted, backgroundColor: selected ? colors.ink : 'transparent' }}>
+              {selected ? <Ionicons name="checkmark" size={14} color={colors.primary} /> : null}
+            </View>
             <View style={{ flex: 1 }}>
-              <T variant="h3" color={selected ? colors.primaryInk : colors.ink}>{t(o.meal === 'breakfast' ? 'property.option_breakfast' : 'property.option_room_only')}</T>
+              <T variant="h3">{t(o.meal === 'breakfast' ? 'property.option_breakfast' : 'property.option_room_only')}</T>
               {o.refundable
                 ? <T variant="small" color={colors.success}>✓ {t('property.option_free_cancel')}</T>
                 : <T variant="small" color={colors.danger}>{t('property.option_nonrefundable')} · {t('property.option_nonrefundable_note')}</T>}
             </View>
             <View style={{ alignItems: 'flex-end' }}>
-              <T variant="h3" color={colors.primaryInk}>{price(o.price_santim, currency)}</T>
+              <T variant="h3">{price(o.price_santim, currency)}</T>
               <T variant="label" color={colors.muted}>{t(ratesVary ? 'property.rates_vary_avg' : 'common.per_night')}</T>
             </View>
           </Pressable>

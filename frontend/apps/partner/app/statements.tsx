@@ -23,7 +23,7 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 
 function summaryText(s: Statement, t: (k: string, o?: Record<string, unknown>) => string, mo: string[]): string {
   const lines = [
-    `BookDan · ${s.hotel} · ${monthLabel(s.month, mo)}`,
+    `BOOKADDIS · ${s.hotel} · ${monthLabel(s.month, mo)}`,
     `${t('partner.st_opening')}: ${price(s.opening_santim)}`,
     `${t('partner.st_online_share')}: ${price(s.online_hotel_share_santim)}`,
     `${t('partner.st_online_commission')}: ${price(s.online_commission_santim)}`,

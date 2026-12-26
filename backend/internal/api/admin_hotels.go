@@ -462,7 +462,7 @@ func (s *Server) adminUpdateHotel(w http.ResponseWriter, r *http.Request) error 
 	rules, _ := json.Marshal(in.HouseRules)
 	err := s.tx(r.Context(), func(tx pgx.Tx) error {
 		if !isAdmin {
-			// Whether a hotel is visible to guests is BookDan's decision: an owner edits the hotel without changing its status.
+			// Whether a hotel is visible to guests is BOOKADDIS's decision: an owner edits the hotel without changing its status.
 			if err := tx.QueryRow(r.Context(), `SELECT status FROM properties WHERE id = $1`, id).Scan(&in.Status); err != nil {
 				return err
 			}
@@ -689,7 +689,7 @@ func (s *Server) adminSetPrice(w http.ResponseWriter, r *http.Request) error {
 // ---- staff
 
 // A platform admin adds and removes anyone. A hotel owner adds and removes only the receptionists of their own hotel: owners are
-// always chosen by the platform, so a hotel can never hand ownership (and the admin page) to someone BookDan has not approved.
+// always chosen by the platform, so a hotel can never hand ownership (and the admin page) to someone BOOKADDIS has not approved.
 
 func (s *Server) adminAddStaff(w http.ResponseWriter, r *http.Request) error {
 	id := chi.URLParam(r, "id")

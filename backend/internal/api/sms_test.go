@@ -31,7 +31,7 @@ func TestAfricasTalkingSendsTheCodeAndReadsItsAnswer(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	at, err := newAfricasTalking("bookdan", "atsk_good", "BookDan", false)
+	at, err := newAfricasTalking("bookdan", "atsk_good", "BOOKADDIS", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestAfricasTalkingSendsTheCodeAndReadsItsAnswer(t *testing.T) {
 	if err := at.Send(ctx, "sms", "+251911223344", "482913"); err != nil {
 		t.Fatalf("send: %v", err)
 	}
-	if form.Get("to") != "+251911223344" || form.Get("username") != "bookdan" || form.Get("from") != "BookDan" || ctype != "application/x-www-form-urlencoded" {
+	if form.Get("to") != "+251911223344" || form.Get("username") != "bookdan" || form.Get("from") != "BOOKADDIS" || ctype != "application/x-www-form-urlencoded" {
 		t.Errorf("the request: %v %s", form, ctype)
 	}
 	if m := form.Get("message"); !strings.Contains(m, "482913") || !strings.Contains(m, "5 minutes") || len(m) > 160 {
@@ -179,7 +179,7 @@ func TestTheProviderSettingChoosesTheRealSMSSender(t *testing.T) {
 	}
 	// The email sender is kept when a phone provider is chosen too.
 	both := tw
-	both.EmailProvider, both.BrevoAPIKey, both.EmailFrom = "brevo", "k", "BookDan <a@b.com>"
+	both.EmailProvider, both.BrevoAPIKey, both.EmailFrom = "brevo", "k", "BOOKADDIS <a@b.com>"
 	if p, err := ProvidersFor(both); err != nil || !p.SMSReal || !p.EmailReal {
 		t.Errorf("both real: %v %v %v", err, p.SMSReal, p.EmailReal)
 	}

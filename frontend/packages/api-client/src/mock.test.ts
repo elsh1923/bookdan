@@ -210,9 +210,9 @@ test('the hotel app mock gives a statement as a CSV for one hotel and one month,
   api.setToken((await api.verifyOtp(email('books'), MOCK_OTP)).token);
   const csv = await api.getStatementCsv('2026-10', 'demo');
   const rows = csv.split('\r\n');
-  assert.equal(rows[0], 'BookDan statement,Demo hotel,2026-10');
+  assert.equal(rows[0], 'BOOKADDIS statement,Demo hotel,2026-10');
   assert.ok(rows.includes('Opening balance (ETB),0.00'));
-  assert.ok(rows.some((r) => r.startsWith('"Closing balance (ETB): positive is owed to you, negative is owed to BookDan",')), 'the label has a comma, so it is quoted');
+  assert.ok(rows.some((r) => r.startsWith('"Closing balance (ETB): positive is owed to you, negative is owed to BOOKADDIS",')), 'the label has a comma, so it is quoted');
   assert.ok(csv.endsWith('\r\n'), 'every row, the last one too, ends with a line break');
   await fails(api.getStatementCsv('2999-01', 'demo'), 'INVALID_REQUEST');
   await fails(api.getStatementCsv('last month', 'demo'), 'INVALID_REQUEST');
@@ -250,4 +250,22 @@ test('the hotel app mock signs what the hotel writes to support as the hotel, as
     assert.ok(m.author.startsWith('hotel:'));
     assert.equal(m.from_staff, false);
   }
+});
+
+test('mock: search filters by neighbourhood and by distance from the city centre, with a count for each', async () => {
+  const api = fresh();
+  const base = { q: 'Addis', check_in: '2027-01-15', check_out: '2027-01-16', guests: 1 };
+  const names = (r: { items: { name: string }[] }) => r.items.map((i) => i.name);
+
+  const all = await api.search(base);
+  assert.equal(all.facets.areas.Bole, 1);
+  assert.equal(all.facets.areas.Piassa, 1);
+  assert.equal(all.facets.center['5'], 3);
+
+  const two = await api.search({ ...base, areas: ['Bole', 'Piassa'] });
+  assert.deepEqual(names(two).sort(), ['Bole Garden Guesthouse', 'Piassa Heritage Inn']);
+
+  const near = await api.search({ ...base, max_center_km: 1 });
+  assert.deepEqual(names(near), ['Meskel Square Palace Hotel']);
+  assert.equal(all.facets.center['1'], near.items.length);
 });

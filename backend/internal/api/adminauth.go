@@ -168,6 +168,6 @@ func totpAccept(secret []byte, code string, now time.Time, lastStep int64) (int6
 
 // totpURI is what an authenticator app reads (it can also be typed in by hand as the secret).
 func totpURI(email string, secret []byte) string {
-	label := url.PathEscape("BookDan:" + email)
-	return "otpauth://totp/" + label + "?secret=" + b32.EncodeToString(secret) + "&issuer=BookDan&algorithm=SHA1&digits=6&period=30"
+	label := url.PathEscape("BOOKADDIS:" + email)
+	return "otpauth://totp/" + label + "?secret=" + b32.EncodeToString(secret) + "&issuer=BOOKADDIS&algorithm=SHA1&digits=6&period=30"
 }

@@ -25,7 +25,7 @@ export function formatMoney(m: Money): string {
 }
 
 /**
- * Display currencies (see currencies.ts). BookDan charges and refunds in ETB only; another currency is an approximate amount shown next to the birr price,
+ * Display currencies (see currencies.ts). BOOKADDIS charges and refunds in ETB only; another currency is an approximate amount shown next to the birr price,
  * computed with a rate the server provides (never a rate written in the app).
  */
 
